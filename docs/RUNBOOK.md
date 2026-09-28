@@ -207,11 +207,11 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
    落在区间内的陈旧句柄被误判为活对象。
    修：`WrappingPool::IsMember`（必须正好落在对象边界）+ 销毁路径一律用 `IS_OUR_WRAPPER`；
    非本层句柄仅在"看起来像句柄"（8 字节对齐且高于 32 位范围）时才转交驱动，否则丢弃并记日志。
+   实测这条修复是充分条件：把探测实例也挂上（injectfrom=1）同样不崩、同样能截帧。
 
-### 新的可用配方（在旧配方基础上只多一条属性）
+### 新的可用配方（与旧配方相同，不需要额外属性）
 ```
 su -c '/data/adb/ksu/bin/resetprop ro.force.debuggable 1'
-su -c '/data/adb/ksu/bin/resetprop debug.rdoc.injectfrom 2'      # 跳过引擎的能力探测实例
 settings put global enable_gpu_debug_layers 1
 settings put global gpu_debug_app com.hottagames.yh.laohu
 settings put global gpu_debug_layers_gles libVkLayer_GLES_RenderDoc.so
@@ -219,6 +219,11 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
 # 层 so 放游戏 native lib 目录（loader 会作为 app-local global layer 自动发现）
 ```
 - 屏幕 3040x1904 横屏，"进入游戏"按钮坐标 **(1519,1566)**（旧文档里的 2560x1600 假设是错的）。
+- **实测两种注入面都可用**：默认（每个实例都挂层，探测实例也挂）与
+  `resetprop debug.rdoc.injectfrom 2`（跳过引擎的能力探测实例）都能活着截到帧
+  （22:52 frame=3462 / 22:56 frame=3473 两次成功，游戏均存活 2 分钟以上）。
+  说明崩溃的真正来源是"陈旧句柄被误判为本层对象"，不是"挂了探测实例"；
+  `injectfrom` 保留为诊断开关（默认 1），日常投送不需要它。
 - 一键复现：`bash D:\Projects\renderdoc\.zcode\scratch\round.sh <so路径>`（部署→启动→点击→截帧→判读），
   日志判读 `vkcheck.sh`，产物校验 `verify_rdc.py`。
 
