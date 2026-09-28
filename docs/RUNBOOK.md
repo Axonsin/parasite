@@ -74,6 +74,9 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 
 ## NTE 截帧的未解问题（2026-09-28 状态）
 
+> **本节的"yhwrapper 直连 vendor 驱动 / GLES 路径"结论已被当晚更新推翻**：NTE 是纯 Vulkan 应用，
+> present 走标准 loader 链。修正后的根因见文末「2026-09-28 深夜更新：真实根因」。
+
 隐藏判定已通过，但 NTE 截帧尚未打通。已定位的完整因果链：
 1. NTE 的 `libyhwrapper.so` 运行时用 dlsym 替 UE 解析 EGL 函数 → UE 的 swap 调用
    （eglSwapBuffers/WithDamage）绕过 PLT/GOT hook，capture 触发标志无人消费。
@@ -131,6 +134,8 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 - 实测：游戏带完整捕获武装稳定运行（10-25 分钟，TP 无感，零崩溃），但截帧仍未完成。
 
 ### 剩余缺口与下一步（按优先级）
+> **第 1 条已被推翻**（"present 走 QGL 内部路径绕过 loader 链"是误判）：present 就是 vkQueuePresentKHR，
+> 走 loader 层链；真正的问题是层没被启用（注入只做一次被探测实例吃掉），见文末更新。
 1. **QGL 内部 present 的拦截**：层已在实例链中且初始化成功
    （"Initialised capture layer in Vulkan instance"），但 present 走 QGL 内部路径绕过
    loader 包装链。下一步：内联钩 libvulkan.so 的 vkQueuePresentKHR（BTI 修复已就位），
@@ -140,3 +145,84 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 3. libframeestimationVK/GL、libMFRC_SDK、libPatcherSDK 与层的兼容性需持续观察。
 4. 部署 so 路径不变；WSL 构建配方（JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64 +
    android-ndk-r16b + llvm install_arm64）见 renderdic 仓库构建记录。
+
+## 2026-09-28 深夜更新：真实根因 = 层注入只做一次，被启动早期探测实例吃掉
+
+### 推翻的旧结论
+- 旧判断："NTE 是 QGL(GLES-on-VK)，present 绕过 loader 包装链，需要去钩 QGL 内部提交"。
+- 现结论：**NTE 是原生 Vulkan 应用**。游戏用的是 `com.epicgames.unreal.GameActivity`
+  （GameActivity 本身是 Vulkan-only 的活动类），经系统 loader(`/system/lib64/libvulkan.so`)
+  → ICD(`/vendor/lib64/hw/vulkan.adreno.so`) 渲染；present 就是标准 `vkQueuePresentKHR`，
+  走 loader 层链，**没有任何东西绕过它**。GLES 上下文只服务辅助模块（插帧/视频）。
+
+### 实证（本机实测）
+- simpleperf 采样正在运行的游戏（登录界面，进程内无 renderdoc）：
+  `libUnreal.so` 64.8%、**`vulkan.adreno.so` 10.3%**、libc 9.5%；vendor GLES 库不在采样前列。
+- `libUnreal.so` 字符串含 `VK_LAYER_MFRC`：游戏创建实例时**显式启用联想帧率层**。
+- 游戏写 `VulkanProgramBinaryCache/VulkanPSO_*.5143.44050001`（213MB PSO 缓存；5143:44050001 = Adreno 830）。
+- 层 so 是**被 Android Vulkan loader 的 app-local 层发现机制自动加载**的（无需 debuggable、无需 settings）：
+  logcat：`D vulkan: added global layer 'VK_LAYER_RENDERDOC_Capture' from library
+  '/data/app/~~<hash>/com.hottagames.yh.laohu-<hash>/lib/arm64/libVkLayer_GLES_RenderDoc.so'`。
+  即：把 so 放进游戏 native lib 目录，loader 就会发现它；但**"发现"≠"启用"**，启用仍靠注入层名。
+
+### 根因（renderdic fork `renderdoc/driver/vulkan/vk_layer.cpp`）
+`hooked_vkCreateInstance_inject` 里的 `static bool injected` **只对进程内第一个 `vkCreateInstance`
+注入层名**。上一次武装运行（injonce_run.log，20:13:11）日志：
+1. 唯一一次 `vkCreateInstance intercepted - injecting VK_LAYER_RENDERDOC_Capture`；
+2. 同秒内 `Adding Vulkan device frame capturer` → `Initialised capture layer in Vulkan instance.`
+   → `Removing device frame capturer` → `Clearing Vulkan frame capturer (0 remaining)`
+   —— 该实例创建 device 后立刻销毁，是启动早期的能力探测（大概率是联想 MFRC/帧率模块）；
+3. 之后到日志结束再无任何 `vk_*` 记录，而游戏后续仍在跑 Vulkan（PSO 缓存持续更新）。
+→ 游戏**真实渲染实例**创建时注入已被跳过，层不在链里 → 没有 present → 截不到帧。
+
+### 修复方向（待上机验证）
+- 把"只注入第一个实例"改成**注入所有实例**（保留 `IsReplayApp()` 判断），并在注入/跳过两条路径都打日志
+  （`pApplicationInfo->pApplicationName`、线程、实例指针），用于分辨哪个实例是渲染实例。
+- present 路径加低成本探针日志（前 5 次 + 之后每 600 帧一次），确认 present 确实进入层。
+- 风险：MFRC/frameest 辅助实例也会挂层。实测该探测实例在挂层状态下并没有引发崩溃
+  （20:13:11 那次就是挂着层跑完并销毁的）；若出现不稳定，按 `pApplicationName` 把辅助实例排除。
+- 另一个可用的判据：**游戏渲染实例会请求 `VK_LAYER_MFRC`**，可用它精确挑选要注入的实例。
+
+## 2026-09-29 凌晨：截帧打通（首个 .rdc 落盘 + overlay 显示 + 不被踢）
+
+**结论：三个目标全部达成。** renderdic fork 提交 `d8eb45b56`。
+
+### 实测结果（游戏进程存活 3 分钟以上，TP 无感）
+- 截帧产物：`/storage/emulated/0/Android/media/com.hottagames.yh.laohu/files/RenderDoc/com.hottagames.yh.laohu_2026.09.28_22.52_frame3462.rdc`
+  （592,647,325 字节；宿主 pymodule 打开成功，识别为 Vulkan / Adreno 830；
+  PC 端 NVIDIA 卡因缺 `VK_QCOM_render_pass_shader_resolve` 无法回放——跨厂商限制，非文件损坏）
+- overlay：进游戏后设备屏幕上可见 `Capturing Vulkan. | 32 ms (30 FPS) | Frame: 4829 | Captures saved.`
+- 稳定性：`am start` 后 frame 计数器持续增长（frame 600 @+14s、1200 @+34s、2400 @+78s、3600 @+121s），
+  进程 3 分钟以上仍在，无崩溃、无被踢。
+
+### 打通前卡住的两个缺陷（都在 renderdic fork 里修掉）
+1. **层没进游戏真实渲染实例**：`hooked_vkCreateInstance_inject` 只给进程第一个 vkCreateInstance
+   注入层名，而引擎第一个实例是能力探测（同毫秒内建/销 device），真实渲染实例
+   （ICD banner `Application=HT / Engine=UnrealEngine5.6`）创建时注入额度已用尽 → 层不在链里 → 无 present。
+   修：注入覆盖前若干个实例，并支持 `debug.rdoc.injectfrom=N` 跳过前 N-1 个（本机用 N=2 跳过探测实例）；
+   每次 create 都记录 app/engine 名、线程与调用库。
+2. **挂上层后帧生成模块崩溃**：`libframeestimationVK.so` 用非本层的句柄销毁 pipeline——
+   一个被 `wrapped_pool.h:116` 判为 "not a member of this pool"，另一个是截断值 `0xCAF65C66`，
+   直接送进驱动 → SIGSEGV at 0xcaf65c72（RHIThread）。根因：`IsWrappedHandle` 只比较池地址区间，
+   落在区间内的陈旧句柄被误判为活对象。
+   修：`WrappingPool::IsMember`（必须正好落在对象边界）+ 销毁路径一律用 `IS_OUR_WRAPPER`；
+   非本层句柄仅在"看起来像句柄"（8 字节对齐且高于 32 位范围）时才转交驱动，否则丢弃并记日志。
+
+### 新的可用配方（在旧配方基础上只多一条属性）
+```
+su -c '/data/adb/ksu/bin/resetprop ro.force.debuggable 1'
+su -c '/data/adb/ksu/bin/resetprop debug.rdoc.injectfrom 2'      # 跳过引擎的能力探测实例
+settings put global enable_gpu_debug_layers 1
+settings put global gpu_debug_app com.hottagames.yh.laohu
+settings put global gpu_debug_layers_gles libVkLayer_GLES_RenderDoc.so
+settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
+# 层 so 放游戏 native lib 目录（loader 会作为 app-local global layer 自动发现）
+```
+- 屏幕 3040x1904 横屏，"进入游戏"按钮坐标 **(1519,1566)**（旧文档里的 2560x1600 假设是错的）。
+- 一键复现：`bash D:\Projects\renderdoc\.zcode\scratch\round.sh <so路径>`（部署→启动→点击→截帧→判读），
+  日志判读 `vkcheck.sh`，产物校验 `verify_rdc.py`。
+
+### 判定成功的日志特征
+- `VKINJECT: skip (index 0 < injectfrom-1 1) app='UE'` + `VKINJECT: injecting ... app='HT' engine='UnrealEngine5.6'`
+- `vk_wsi_funcs.cpp: VKPRESENT: frame N ... swapchains 1`
+- 不再出现 `wrapped_pool.h(116) - Error - Resource being deleted through wrong pool`
