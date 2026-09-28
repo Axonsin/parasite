@@ -102,3 +102,41 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
   构建命令：见 renderdic 仓库 `build-android-arm64/`（cmake+ninja+NDK r30）
 - `scripts/setup_nte.ps1` / `cleanup_nte.ps1` / `capture_nte.py` — 一键部署/还原/截帧
 - `module/` — KSU 兼容模块壳（customize.sh，非 Magisk update-binary）
+
+## 2026-09-28 深度攻坚更新：QGL GLES-on-VK 真相与 VK 层路线
+
+### 颠覆性因果链修正（IDA + simpleperf + tombstone 实证）
+1. **libyhwrapper.so 无罪**：纯 JNI 转发壳，全库 0 个 egl*/gl* 符号（导入表/dynsym/字符串
+   三重验证，交叉复核确认）。真正主库 = libUnreal.so（yhwrapper nativeLoadLibrary dlopen，
+   运行时 logcat 行 "load ===> <路径>" 可直接读到）。
+2. **NTE 的"GLES"实际是高通 QGL（GLES-on-VK）**：simpleperf 采样 RHIThread 调用栈出现
+   qglinternal::vkCmd* ；渲染命令与 present 全部走 vulkan.adreno.so。GLES 上下文仅 Aux
+   （视频/插帧）。
+3. **present 不经过任何可钩的 EGL 入口**：系统 libEGL 与 vendor libEGL_adreno 的
+   eglSwapBuffers（GOT 重写 + dlsym 拦截 + 内联钩三路全布防）均零命中——present 是 QGL
+   内部直接提交 Vulkan。
+
+### 本轮落地（renderdic fork 提交 0dce0b0f1）
+- **interceptor-lib BTI/PAC 修复**：识别 HINT 空间指令；入口保留 paciasp/bti；跳板间接跳回
+  槽写 bti。修复前所有内联钩在 Android 15 全部失败（hint #25 unhandled）。
+- **入口自 GOT 跳过**：dl_iterate 回调跳过导出库自身（libEGL 内部驱动加载路径自重入
+  egl_init_drivers 死锁根因）。
+- **dlsym 放宽**：RTLD_DEFAULT/RTLD_NEXT 与解析落点在 libEGL_adreno 的钩子符号返回包装器。
+- **vendor swap 内联钩**：sphal 命名空间不可 dlopen，经 /proc/self/maps + 磁盘 dynsym 定位
+  libEGL_adreno 的 swap 族并内联钩（eglGetDisplay 后触发）。
+- **vkCreateInstance 注入（一次性）**：注入 VK_LAYER_RENDERDOC_Capture；进程内多个 VK 实例
+  （qgl 主实例 + frameest 辅助实例）只链第一个，混链会崩。
+- **DESTROY_IMPL 外来句柄守卫**：frameest 预层资源销毁不再崩（vkDestroyPipelineCache/
+  Pipeline 实证）。
+- 实测：游戏带完整捕获武装稳定运行（10-25 分钟，TP 无感，零崩溃），但截帧仍未完成。
+
+### 剩余缺口与下一步（按优先级）
+1. **QGL 内部 present 的拦截**：层已在实例链中且初始化成功
+   （"Initialised capture layer in Vulkan instance"），但 present 走 QGL 内部路径绕过
+   loader 包装链。下一步：内联钩 libvulkan.so 的 vkQueuePresentKHR（BTI 修复已就位），
+   在钩子内查询已武装层的资源管理器执行捕获逻辑（swapchain 经 loader 创建应已被层跟踪）。
+2. TP 对 debug.vulkan.layers 全局属性敏感（设置后 2 秒干净退出）——避免全局属性足迹；
+   /data/local/debug/vulkan 隐式层目录该 loader 不扫描。
+3. libframeestimationVK/GL、libMFRC_SDK、libPatcherSDK 与层的兼容性需持续观察。
+4. 部署 so 路径不变；WSL 构建配方（JAVA_HOME=/usr/lib/jvm/java-8-openjdk-amd64 +
+   android-ndk-r16b + llvm install_arm64）见 renderdic 仓库构建记录。
