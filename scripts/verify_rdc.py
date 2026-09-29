@@ -74,41 +74,62 @@ if res2 != rd.ResultCode.Succeeded:
         sys.exit(0)
     print("FAILED to replay"); sys.exit(2)
 
-print("frame number:", sdf.GetFrameNumber())
-rm = sdf.GetResourceManager()
-print("resources:", len(rm.GetResources()))
-print("textures:", len(rm.GetTextures()))
-print("buffers:", len(rm.GetBuffers()))
-print("pipelines:", len(rm.GetPipelines()))
-print("API props:", sdf.GetAPIProperties().pipelineType if hasattr(sdf.GetAPIProperties(), "pipelineType") else "?")
-
-# walk the top-level actions and count draws/dispatches
-
-
-def walk(acts, depth=0, acc=None):
-    if acc is None:
-        acc = {"draw": 0, "dispatch": 0, "clear": 0, "other": 0, "total": 0}
-    for a in acts:
-        acc["total"] += 1
-        fl = a.flags
-        if fl & rd.ActionFlags.Drawcall:
-            acc["draw"] += 1
-        elif fl & rd.ActionFlags.Dispatch:
-            acc["dispatch"] += 1
-        elif fl & rd.ActionFlags.Clear:
-            acc["clear"] += 1
-        else:
-            acc["other"] += 1
-        walk(a.children, depth + 1, acc)
-    return acc
+# The introspection API differs between renderdoc python module versions (e.g. GetFrameNumber is
+# absent on the older 1.4x module shipped for this workflow). Print what this module offers instead
+# of dying after a successful OpenCapture - the open/replay result is the thing being verified.
+def show(label, fn, *args):
+    if not hasattr(sdf, fn):
+        print("%s: (not available in this pymodule)" % label)
+        return None
+    try:
+        return getattr(sdf, fn)(*args)
+    except Exception as e:  # noqa: BLE001 - report, don't fail the verification
+        print("%s: (error: %s)" % (label, e))
+        return None
 
 
-acc = walk(sdf.GetRootActions())
-print("actions total:", acc["total"], "| draws:", acc["draw"], "| dispatches:", acc["dispatch"], "| clears:", acc["clear"])
+show("frame number", "GetFrameNumber")
+rm = show("resource manager", "GetResourceManager")
+if rm is not None:
+    try:
+        print("resources:", len(rm.GetResources()))
+        print("textures:", len(rm.GetTextures()))
+        print("buffers:", len(rm.GetBuffers()))
+        print("pipelines:", len(rm.GetPipelines()))
+    except Exception as e:  # noqa: BLE001
+        print("resource counts: (error: %s)" % e)
+
+acts = show("root actions", "GetRootActions")
+if acts is not None:
+    # count draws/dispatches over the action tree
+    def walk(actions, depth=0, acc=None):
+        if acc is None:
+            acc = {"draw": 0, "dispatch": 0, "clear": 0, "other": 0, "total": 0}
+        for a in actions:
+            acc["total"] += 1
+            fl = a.flags
+            if fl & rd.ActionFlags.Drawcall:
+                acc["draw"] += 1
+            elif fl & rd.ActionFlags.Dispatch:
+                acc["dispatch"] += 1
+            elif fl & rd.ActionFlags.Clear:
+                acc["clear"] += 1
+            else:
+                acc["other"] += 1
+            walk(a.children, depth + 1, acc)
+        return acc
+
+    acc = walk(acts)
+    print("actions total:", acc["total"], "| draws:", acc["draw"], "| dispatches:", acc["dispatch"],
+          "| clears:", acc["clear"])
 
 # swapchain / output info
-sw = sdf.GetSwapchain()
-print("swapchain:", sw.width, "x", sw.height, "| images:", len(sw.images))
+sw = show("swapchain", "GetSwapchain")
+if sw is not None:
+    try:
+        print("swapchain:", sw.width, "x", sw.height, "| images:", len(sw.images))
+    except Exception as e:  # noqa: BLE001
+        print("swapchain: (error: %s)" % e)
 
 sdf.Shutdown()
 print("VERIFY_OK")
