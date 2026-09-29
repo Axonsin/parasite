@@ -60,6 +60,9 @@ fi
 
 # ---------------------------------------------------------------- build
 cd "$APP"
+# pub get on every build: the generated package_config.json records absolute paths, so a moved or
+# freshly cloned checkout needs it before the toolchain can resolve anything
+"$FLUTTER" pub get >/dev/null
 echo "building APK ($MODE)…"
 "$FLUTTER" build apk "--$MODE"
 
