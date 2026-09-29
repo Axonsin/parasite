@@ -34,6 +34,7 @@ module/
   uninstall.sh           卸载：删除已投送的层、还原属性/settings、清理 /data/adb/rdoc_hider
   bin/rdoc.sh            全部动作的唯一实现（status/arm/disarm/trigger/launch/captures/delete/log/set/action）
   bin/rdoc-trigger       arm64 静态小工具：在设备上直连层的 target control 抽象 socket 触发截帧
+  bin/rdoc-agent.sh      root 侧代理：手机 App 通过它执行 rdoc.sh（本 ROM 上应用看不到 su）
   src/rdoc_trigger.c     上面这个工具的源码（CMakeLists.txt 同目录，NDK 交叉编译）
   webroot/index.html     WebUI（单文件，内联 CSS/JS，无外部依赖）
   tools/libVkLayer_GLES_RenderDoc.so   要投送的捕获层（打包时从仓库 tools/ 拷入）
@@ -73,6 +74,21 @@ sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh disarm
 | `so_file` | `libVkLayer_GLES_RenderDoc.so` | 从 `tools/` 里投送哪个文件 |
 | `trigger_wait` | `90` | 截帧等待上限（秒） |
 | `launch_activity` | 空 | 显式指定启动 Activity；留空则交给包管理器解析 |
+
+## 两种触发模式（`trigger_mode`）
+
+| 值 | 行为 |
+| --- | --- |
+| `prop`（层支持时用这个） | 写 `debug.rdoc.capturenow=<序号>[:帧数]`，层的 `Tick()` 每帧读一次属性，值一变就截帧。**不需要 socket、不需要那个 276KB 工具** |
+| `socket` | 用 `bin/rdoc-trigger` 直连层的 target control 抽象 socket（下面的实现说明） |
+| `auto`（默认） | 层的 `.so` 里有 `debug.rdoc.capturenow` 字样就先用属性模式，失败再退回 socket |
+
+属性模式是给手机侧用的：App 只要 `setprop` 一句话。它依赖 2026-09-30 那次层改动
+（`renderdoc/core/core.cpp` 的 `Tick()` 里读属性），旧层会自动被 `auto` 识别并走 socket
+（`status` 里的 `layer.prop_trigger` 就是这个能力探测）。
+
+另外新增 `debug.rdoc.overlay`（`0` 隐藏 / `1` 显示 / 空 = 层默认显示），用来开关游戏里那行
+`Capturing Vulkan. ... Frame: N` 文字；它同样由层每帧读一次，所以改完立即生效。
 
 ## 设备端截帧是怎么做到的
 
@@ -130,6 +146,12 @@ sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh disarm
   覆盖 `tools/libVkLayer_GLES_RenderDoc_patched.so` 后重新打 zip 即可，脚本不用改。
 - **协议版本**：`rdoc-trigger` 硬编码协议版本 9（renderdoc 1.46）。换用其它 renderdoc 版本的层
   时，需要改 `src/rdoc_trigger.c` 里的 `PROTOCOL_VERSION` 重新编译。
+
+## 手机 App（RD 控制台）
+
+`app/` 是一个 Flutter 工程，作为模块的"大头设置 + 悬浮窗"界面；它不直接调 su，而是通过
+`bin/rdoc-agent.sh` 这个 root 侧代理执行 `rdoc.sh`。安装、权限、已知问题和实测记录见
+[APP.md](APP.md)。
 
 ## 维护说明（两个仓库的分工）
 

@@ -1,0 +1,56 @@
+package com.renderdochider.console
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import org.json.JSONObject
+
+/**
+ * Shared state between the Flutter side and the overlay service. Both live in the same process, so
+ * a singleton is enough - the overlay does its own `su` calls and this only carries the last status
+ * snapshot and the summary line.
+ */
+object OverlayBridge {
+
+    @Volatile
+    var lastStatusJson: String = ""
+
+    /** Why the last start failed (e.g. a SecurityException from addView), shown by the app. */
+    @Volatile
+    var lastError: String = ""
+
+    /** Compact one-liner for the overlay header, derived from the last `rdoc.sh status` snapshot. */
+    fun stateSummary(): String {
+        if (lastStatusJson.isBlank()) return "读取状态…"
+        return try {
+            val j = JSONObject(lastStatusJson)
+            val armed = j.optBoolean("armed", false)
+            val targets = j.optJSONArray("targets")
+            val pkg = if (targets != null && targets.length() > 0)
+                targets.getJSONObject(0).optString("package") else "未选择目标"
+            val pid = if (targets != null && targets.length() > 0)
+                targets.getJSONObject(0).optString("pid") else ""
+            val caps = j.optJSONArray("captures")?.length() ?: 0
+            val mode = j.optJSONObject("config")?.optString("trigger_mode") ?: "?"
+            val propOk = j.optJSONObject("layer")?.optBoolean("prop_trigger", false) ?: false
+            "${if (armed) "● 已武装" else "○ 未武装"}  $pkg" +
+                (if (pid.isNotBlank()) "  (pid $pid)" else "") +
+                "\n产物 $caps · 触发 $mode${if (propOk) "" else "（无属性触发）"}"
+        } catch (e: Exception) {
+            "状态解析失败"
+        }
+    }
+
+    fun start(context: Context) {
+        val i = Intent(context, OverlayService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(i)
+        } else {
+            context.startService(i)
+        }
+    }
+
+    fun stop(context: Context) {
+        context.stopService(Intent(context, OverlayService::class.java))
+    }
+}

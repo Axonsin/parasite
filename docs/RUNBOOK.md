@@ -118,6 +118,9 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
    反而失效（原因未查清），保持只设 ro.force.debuggable=1。
 
 ## 本仓库结构
+- `app/` — **手机 App（RD 控制台，Flutter）**：细分设置 + 悬浮窗；通过模块的 root 侧代理执行
+  `rdoc.sh`（本 ROM 上应用看不到 su）。见 [APP.md](APP.md)
+- `scripts/build_app.sh` — 构建/签名 APK（`local/RenderDocConsole-<ver>-release.apk`）
 - `module/` — **KSU 插件本体**（WebUI + 设备端脚本 + 触发工具）：选目标应用、武装、启动、
   一键截帧都在管理器里完成，不需要 PC。详见 [MODULE.md](MODULE.md)
 - `scripts/build_module_zip.sh` — 打可刷入的模块 zip（`local/KSU_renderdochider_vX.zip`）
@@ -132,7 +135,10 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 
 ## 2026-09-30：插件化 + 设备端免 PC 截帧
 
-`module/` 从"模块壳"变成可用插件；PC 侧脚本流程保留不变。
+`module/` 从"模块壳"变成可用插件；PC 侧脚本流程保留不变。同日又加了两样东西：层的
+**属性触发**（`debug.rdoc.capturenow`）与 **overlay 开关**（`debug.rdoc.overlay`），以及给手机
+App 用的 **root 侧代理**（`module/bin/rdoc-agent.sh`，因为这台 ROM 上 susfs 的 `try_umount`
+把 KSU 的 su mount 从应用命名空间里摘掉，应用根本 exec 不到 `su`）。App 侧见 [APP.md](APP.md)。
 
 ### 关键事实：target control 在设备上是抽象 unix socket
 

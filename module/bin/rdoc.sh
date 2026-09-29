@@ -37,6 +37,9 @@ FORCE_DEBUGGABLE=1
 SO_FILE=libVkLayer_GLES_RenderDoc.so
 TRIGGER_WAIT=90
 LAUNCH_ACTIVITY=""
+TRIGGER_MODE=auto
+OVERLAY=unset
+AGENT=1
 [ -f "$CONF" ] && . "$CONF"
 [ -n "$targets" ] && TARGETS=$targets
 [ -n "$settings_gate" ] && SETTINGS_GATE=$settings_gate
@@ -44,6 +47,12 @@ LAUNCH_ACTIVITY=""
 [ -n "$so_file" ] && SO_FILE=$so_file
 [ -n "$trigger_wait" ] && TRIGGER_WAIT=$trigger_wait
 [ -n "$launch_activity" ] && LAUNCH_ACTIVITY=$launch_activity
+[ -n "$trigger_mode" ] && TRIGGER_MODE=$trigger_mode
+[ -n "$overlay" ] && OVERLAY=$overlay
+[ -n "$agent" ] && AGENT=$agent
+
+# the phone app checks this to know which commands/fields it can rely on
+API_VERSION=2
 
 resetprop_tool() {
   for t in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop resetprop; do
@@ -52,9 +61,43 @@ resetprop_tool() {
   command -v resetprop 2>/dev/null || echo ""
 }
 
+# property write; an empty value clears it. resetprop when available because plain setprop cannot
+# touch some props from a normal root shell on some ROMs.
+prop_set() {
+  _rp=$(resetprop_tool)
+  if [ -n "$_rp" ]; then "$_rp" "$1" "$2" 2>/dev/null; else setprop "$1" "$2" 2>/dev/null; fi
+}
+
 first_target() { echo "$TARGETS" | awk '{print $1}'; }
 
 _first_target_pid() { pidof "$(first_target)" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
+
+# newest capture across the target's capture folders (name + mtime), used to tell "a new capture
+# appeared" from "the layer replayed its existing list"
+newest_capture() {
+  _newest=""
+  for pkg in $TARGETS; do
+    for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
+      [ -d "$d" ] || continue
+      _f=$(ls -t "$d"/*.rdc 2>/dev/null | head -1)
+      [ -n "$_f" ] || continue
+      _m=$(stat -c %Y "$_f" 2>/dev/null)
+      if [ -z "$_newest" ] || [ "${_m:-0}" -gt "$_newest_m" ]; then
+        _newest=$_f
+        _newest_m=${_m:-0}
+      fi
+    done
+  done
+  echo "$_newest"
+}
+
+# 1 if the deployed layer build knows debug.rdoc.capturenow (fork builds from 2026-09-30 onwards).
+# A grep is enough: the property name is a string literal in the layer.
+layer_supports_prop() {
+  _so=$(so_path)
+  [ -f "$_so" ] || return 1
+  grep -qa "debug.rdoc.capturenow" "$_so" 2>/dev/null
+}
 
 # app native lib dir: pm path -> /data/app/~~hash/pkg-hash/base.apk -> .../lib/arm64
 app_libdir() {
@@ -141,15 +184,42 @@ cmd_status() {
   done
 
   cat <<EOF
-{"module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
-"config":{"targets":"$(json_escape "$TARGETS")","settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")"},
-"layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha"},
+{"api":$API_VERSION,
+"module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
+"config":{"targets":"$(json_escape "$TARGETS")","settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
+"layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
-"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')"},
+"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"},
+"agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
 "port":$(find_port),
 "targets":[$_targets_json],
 "captures":[$_caps]}
 EOF
+}
+
+# ---- root-side agent (see bin/rdoc-agent.sh: how the console app reaches root on this ROM) ----
+agent_pid() { [ -f "$DATADIR/agent.pid" ] && cat "$DATADIR/agent.pid" 2>/dev/null || echo ""; }
+agent_running() {
+  _p=$(agent_pid)
+  [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null
+}
+
+cmd_agent() {
+  case "$1" in
+    start)
+      if agent_running; then echo "agent already running (pid $(agent_pid))"; return 0; fi
+      nohup sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+      sleep 1
+      if agent_running; then echo "agent started (pid $(agent_pid))"; else echo "agent failed to start"; return 1; fi
+      ;;
+    stop)
+      sh "$MODDIR/bin/rdoc-agent.sh" --stop
+      ;;
+    status)
+      if agent_running; then echo "running (pid $(agent_pid))"; else echo "not running"; fi
+      ;;
+    *) echo "usage: rdoc.sh agent start|stop|status"; return 1 ;;
+  esac
 }
 
 cmd_arm() {
@@ -188,8 +258,16 @@ cmd_arm() {
     esac
     _ok=1
   done
+
+  # a nonce left over from a previous session would otherwise capture the first frame of whatever
+  # launches next, which is surprising if you did not ask for it
+  prop_set debug.rdoc.capturenow ""
+  case "$OVERLAY" in
+    0|1) prop_set debug.rdoc.overlay "$OVERLAY"; echo "  debug.rdoc.overlay=$OVERLAY" ;;
+  esac
+
   [ "$_ok" = 1 ] && set_card "$(card_text armed)"
-  echo "arm done. launch the app, then: rdoc.sh trigger"
+  echo "arm done. launch the app, then: rdoc.sh trigger  (mode: $TRIGGER_MODE)"
 }
 
 cmd_disarm() {
@@ -209,8 +287,8 @@ cmd_disarm() {
   settings delete global gpu_debug_layer_app 2>/dev/null
   settings delete global gpu_debug_layers 2>/dev/null
   settings delete global gpu_debug_layers_gles 2>/dev/null
-  for p in debug.gles.layers debug.vulkan.layers debug.rdoc.IGNORE_LAYERS debug.rdoc.injectfrom debug.rdoc.foreigndestroy; do
-    [ -n "$_rp" ] && "$_rp" "$p" '' 2>/dev/null || setprop "$p" '' 2>/dev/null
+  for p in debug.gles.layers debug.vulkan.layers debug.rdoc.IGNORE_LAYERS debug.rdoc.injectfrom debug.rdoc.foreigndestroy debug.rdoc.capturenow debug.rdoc.overlay; do
+    prop_set "$p" ""
   done
   set_card "$(card_text disarmed)"
   echo "disarm done."
@@ -218,15 +296,79 @@ cmd_disarm() {
 
 cmd_trigger() {
   _frames=${1:-1}
+  _mode=${2:-$TRIGGER_MODE}
+
+  if [ -z "$(_first_target_pid)" ]; then
+    echo "ERROR: $(first_target) is not running - start it first"
+    return 1
+  fi
+
+  case "$_mode" in
+    socket) trigger_socket "$_frames" ;;
+    prop) trigger_prop "$_frames" "$TRIGGER_WAIT" ;;
+    auto)
+      if layer_supports_prop; then
+        # keep the property attempt short so a layer without the patch (or a prop that never lands)
+        # does not make the caller wait twice
+        _pw=$([ "$TRIGGER_WAIT" -gt 30 ] && echo 30 || echo "$TRIGGER_WAIT")
+        trigger_prop "$_frames" "$_pw" && return 0
+        echo "property trigger produced no capture - falling back to the socket client"
+      else
+        echo "layer has no debug.rdoc.capturenow support - using the socket client"
+      fi
+      trigger_socket "$_frames"
+      ;;
+    *) echo "unknown trigger_mode: $_mode (use socket|prop|auto)"; return 1 ;;
+  esac
+}
+
+# no socket, no helper binary: set a nonce the layer notices in its per-frame Tick(). The layer
+# always writes the capture into the same folder, so success is "a .rdc appeared that was not
+# there before" rather than a path from the protocol.
+trigger_prop() {
+  _frames=$1
+  _budget=$2
+  [ -n "$_budget" ] || _budget=$TRIGGER_WAIT
+
+  _before=$(newest_capture)
+  _nonce="$(date +%s)$(printf '%03d' $(( ($$ + ${RANDOM:-0}) % 1000 )))"
+  prop_set debug.rdoc.capturenow "${_nonce}:${_frames}"
+  echo "set debug.rdoc.capturenow=${_nonce}:${_frames} - waiting up to ${_budget}s"
+
+  _got=$(wait_for_capture "$_before" "$_budget")
+  # clear it again so the next launch does not capture a stray first frame
+  prop_set debug.rdoc.capturenow ""
+
+  if [ -n "$_got" ]; then
+    echo "CAPTURE $_got"
+    return 0
+  fi
+
+  echo "NO_CAPTURE (property trigger)"
+  return 1
+}
+
+wait_for_capture() {
+  _prev=$1
+  _budget=$2
+  _t=0
+  while [ "$_t" -lt "$_budget" ]; do
+    sleep 1
+    _t=$((_t + 1))
+    _now=$(newest_capture)
+    if [ -n "$_now" ] && [ "$_now" != "$_prev" ]; then
+      echo "$_now"
+      return 0
+    fi
+  done
+  return 1
+}
+
+trigger_socket() {
+  _frames=$1
   _bin=$MODDIR/bin/rdoc-trigger
   if [ ! -f "$_bin" ]; then echo "ERROR: $_bin missing (rebuild module/src/rdoc_trigger.c)"; return 1; fi
   [ -x "$_bin" ] || chmod 755 "$_bin" 2>/dev/null
-
-  _running=$(_first_target_pid)
-  if [ -z "$_running" ]; then
-    echo "ERROR: $(echo "$TARGETS" | awk '{print $1}') is not running - start it first"
-    return 1
-  fi
 
   _port=$(find_port)
   _out=$("$_bin" -p "$_port" -n "$_frames" -w "$TRIGGER_WAIT" 2>&1)
@@ -236,6 +378,17 @@ cmd_trigger() {
     *NO_CAPTURE*) echo "no capture completed - the app must be drawing frames"; return 1 ;;
   esac
   return 1
+}
+
+# the layer's own on-screen text ("Capturing Vulkan. ... Frame: N ..."). There is no target control
+# packet for it, so the layer reads debug.rdoc.overlay on every present.
+cmd_overlay() {
+  case "$1" in
+    on|1) prop_set debug.rdoc.overlay 1; echo "debug.rdoc.overlay=1" ;;
+    off|0) prop_set debug.rdoc.overlay 0; echo "debug.rdoc.overlay=0" ;;
+    unset|clear|"") prop_set debug.rdoc.overlay ""; echo "debug.rdoc.overlay cleared (layer default: shown)" ;;
+    *) echo "usage: rdoc.sh overlay <on|off|unset>"; return 1 ;;
+  esac
 }
 
 cmd_captures() {
@@ -280,8 +433,14 @@ cmd_launch() {
   if [ -n "$LAUNCH_ACTIVITY" ]; then
     am start -n "$_pkg/$LAUNCH_ACTIVITY" >/dev/null 2>&1
   else
-    # resolves the launcher activity from the package manager, works for any app
-    monkey -p "$_pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    # resolve the launcher activity ourselves: monkey works too but goes through the monkey
+    # instrumenter, which on this ROM leaves the ZUI launcher offering a "restart the app?" prompt
+    _act=$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$_pkg" 2>/dev/null |
+           tr -d '\r' | tail -1)
+    case "$_act" in
+      */*) am start -n "$_act" >/dev/null 2>&1 ;;
+      *) monkey -p "$_pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ;;
+    esac
   fi
   sleep 3
   _pid=$(_first_target_pid)
@@ -309,6 +468,24 @@ cmd_set() {
     so_file) SO_FILE=$_v ;;
     trigger_wait) TRIGGER_WAIT=$_v ;;
     launch_activity) LAUNCH_ACTIVITY=$_v ;;
+    trigger_mode)
+      case "$_v" in
+        socket|prop|auto) TRIGGER_MODE=$_v ;;
+        *) echo "trigger_mode must be socket|prop|auto"; return 1 ;;
+      esac
+      ;;
+    agent)
+      case "$_v" in
+        0|1) AGENT=$_v ;;
+        *) echo "agent must be 0|1"; return 1 ;;
+      esac
+      ;;
+    overlay)
+      case "$_v" in
+        0|1|unset) OVERLAY=$_v ;;
+        *) echo "overlay must be 0|1|unset"; return 1 ;;
+      esac
+      ;;
     *) echo "unknown key: $_k"; return 1 ;;
   esac
   mkdir -p "$DATADIR"
@@ -341,11 +518,14 @@ case "$1" in
   delete) shift; cmd_delete "$@" ;;
   launch) shift; cmd_launch "$@" ;;
   packages) shift; cmd_packages "$@" ;;
+  overlay) shift; cmd_overlay "$@" ;;
+  agent) shift; cmd_agent "$@" ;;
   log) shift; cmd_log "$@" ;;
   set) shift; cmd_set "$@" ;;
   action) shift; cmd_action "$@" ;;
   *)
-    echo "usage: rdoc.sh {status|arm|disarm|trigger|captures|delete|launch|packages|log|set|action} [args]"
+    echo "usage: rdoc.sh {status|arm|disarm|trigger|captures|delete|launch|packages|overlay|agent|log|set|action} [args]"
+    echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
     exit 1
     ;;
 esac

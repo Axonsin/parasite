@@ -1,0 +1,300 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+
+/// Everything privileged is executed by the module's root-side agent; the module's rdoc.sh is the
+/// single implementation of "what does arming mean", so this app asks it rather than reimplementing
+/// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
+class Su {
+  static const MethodChannel _ch = MethodChannel('com.renderdochider.console/hider');
+
+  /// Runs a module command line, e.g. "status" or "trigger 1 prop".
+  static Future<ExecResult> module(String cmd, {int timeoutMs = 15000}) async {
+    final r = await _ch.invokeMethod('exec', {'cmd': cmd, 'timeoutMs': timeoutMs});
+    final m = (r as Map).cast<String, dynamic>();
+    return ExecResult(
+      code: (m['code'] as num).toInt(),
+      stdout: (m['stdout'] as String?) ?? '',
+      stderr: (m['stderr'] as String?) ?? '',
+    );
+  }
+
+  /// Runs a one-line shell script as root (the agent executes it with sh -c).
+  static Future<ExecResult> shell(String script, {int timeoutMs = 15000}) async {
+    final r = await _ch.invokeMethod('shell', {'cmd': script, 'timeoutMs': timeoutMs});
+    final m = (r as Map).cast<String, dynamic>();
+    return ExecResult(
+      code: (m['code'] as num).toInt(),
+      stdout: (m['stdout'] as String?) ?? '',
+      stderr: (m['stderr'] as String?) ?? '',
+    );
+  }
+
+  static Future<List<AppEntry>> listApps() async {
+    final r = await _ch.invokeMethod('listApps');
+    return (r as List)
+        .map((e) => AppEntry.fromMap((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// True when the module's root-side agent answered. There is no su to probe on this ROM: an app
+  /// process cannot exec it at all, so the module serves privileged commands itself (see rdoc-agent.sh).
+  static Future<bool> agentReady() async {
+    try {
+      final r = await _ch.invokeMethod('agentState');
+      return ((r as Map)['granted'] as bool?) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> hasOverlayPermission() async =>
+      (await _ch.invokeMethod('hasOverlayPermission') as bool?) ?? false;
+
+  static Future<void> requestOverlayPermission() =>
+      _ch.invokeMethod('requestOverlayPermission');
+
+  static Future<bool> overlayRunning() async =>
+      (await _ch.invokeMethod('overlayRunning') as bool?) ?? false;
+
+  static Future<void> startOverlay() => _ch.invokeMethod('startOverlay');
+
+  static Future<void> stopOverlay() => _ch.invokeMethod('stopOverlay');
+
+  /// Why the last start failed, if it did (empty when the window came up).
+  static Future<String> overlayError() async =>
+      (await _ch.invokeMethod('overlayError') as String?) ?? '';
+
+  static const EventChannel logChannel =
+      EventChannel('com.renderdochider.console/log');
+
+  static Future<void> startLog({int lines = 300}) =>
+      _ch.invokeMethod('startLog', {'lines': lines});
+
+  static Future<void> stopLog() => _ch.invokeMethod('stopLog');
+}
+
+class ExecResult {
+  final int code;
+  final String stdout;
+  final String stderr;
+  const ExecResult({required this.code, required this.stdout, required this.stderr});
+
+  bool get ok => code == 0;
+  String get text => (stdout + (stderr.isEmpty ? '' : '\n$stderr')).trim();
+}
+
+class AppEntry {
+  final String package;
+  final String label;
+  final int uid;
+  final bool system;
+  final Uint8List? icon;
+  const AppEntry({
+    required this.package,
+    required this.label,
+    required this.uid,
+    required this.system,
+    this.icon,
+  });
+
+  factory AppEntry.fromMap(Map<String, dynamic> m) => AppEntry(
+        package: m['package'] as String,
+        label: (m['label'] as String?) ?? m['package'] as String,
+        uid: (m['uid'] as num?)?.toInt() ?? 0,
+        system: (m['system'] as bool?) ?? false,
+        icon: m['icon'] as Uint8List?,
+      );
+}
+
+/// One entry of rdoc.sh status --targets[]
+class TargetState {
+  final String package;
+  final bool installed;
+  final bool deployed;
+  final String libdir;
+  final String pid;
+  const TargetState({
+    required this.package,
+    required this.installed,
+    required this.deployed,
+    required this.libdir,
+    required this.pid,
+  });
+
+  bool get running => pid.isNotEmpty;
+
+  factory TargetState.fromMap(Map<String, dynamic> m) => TargetState(
+        package: m['package'] as String,
+        installed: (m['installed'] as bool?) ?? false,
+        deployed: (m['deployed'] as bool?) ?? false,
+        libdir: (m['libdir'] as String?) ?? '',
+        pid: ((m['pid'] as String?) ?? '').trim(),
+      );
+}
+
+class CaptureFile {
+  final String name;
+  final int size;
+  final int mtime;
+  const CaptureFile({required this.name, required this.size, required this.mtime});
+
+  String get sizeText => size > 1024 * 1024 * 1024
+      ? '${(size / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB'
+      : '${(size / (1024 * 1024)).toStringAsFixed(0)} MB';
+
+  String get timeText {
+    final d = DateTime.fromMillisecondsSinceEpoch(mtime * 1000);
+    String p(int v) => v.toString().padLeft(2, '0');
+    return '${d.year}-${p(d.month)}-${p(d.day)} ${p(d.hour)}:${p(d.minute)}';
+  }
+
+  factory CaptureFile.fromMap(Map<String, dynamic> m) => CaptureFile(
+        name: m['name'] as String,
+        size: (m['size'] as num?)?.toInt() ?? 0,
+        mtime: (m['mtime'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// Parsed `rdoc.sh status` snapshot.
+class HiderState {
+  final int api;
+  final String moduleVersion;
+  final String moduleDir;
+  final String targets;
+  final int settingsGate;
+  final int forceDebuggable;
+  final String soFile;
+  final String triggerMode;
+  final int triggerWait;
+  final String layerPath;
+  final int layerSize;
+  final String layerSha;
+  final bool layerPropTrigger;
+  final bool armed;
+  final String propForceDebuggable;
+  final String propGpuDebugLayers;
+  final String propGpuDebugApp;
+  final String propCaptureNow;
+  final String propOverlay;
+  final int port;
+  final List<TargetState> targetList;
+  final List<CaptureFile> captures;
+
+  const HiderState({
+    required this.api,
+    required this.moduleVersion,
+    required this.moduleDir,
+    required this.targets,
+    required this.settingsGate,
+    required this.forceDebuggable,
+    required this.soFile,
+    required this.triggerMode,
+    required this.triggerWait,
+    required this.layerPath,
+    required this.layerSize,
+    required this.layerSha,
+    required this.layerPropTrigger,
+    required this.armed,
+    required this.propForceDebuggable,
+    required this.propGpuDebugLayers,
+    required this.propGpuDebugApp,
+    required this.propCaptureNow,
+    required this.propOverlay,
+    required this.port,
+    required this.targetList,
+    required this.captures,
+  });
+
+  TargetState? get first => targetList.isEmpty ? null : targetList.first;
+
+  factory HiderState.fromJson(Map<String, dynamic> j) {
+    final cfg = (j['config'] as Map?)?.cast<String, dynamic>() ?? {};
+    final layer = (j['layer'] as Map?)?.cast<String, dynamic>() ?? {};
+    final mod = (j['module'] as Map?)?.cast<String, dynamic>() ?? {};
+    final props = (j['props'] as Map?)?.cast<String, dynamic>() ?? {};
+    int asInt(dynamic v) => v == null ? 0 : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
+    String asStr(dynamic v) => v == null ? '' : '$v';
+    return HiderState(
+      api: asInt(j['api']),
+      moduleVersion: asStr(mod['version']),
+      moduleDir: asStr(mod['dir']),
+      targets: asStr(cfg['targets']),
+      settingsGate: asInt(cfg['settings_gate']),
+      forceDebuggable: asInt(cfg['force_debuggable']),
+      soFile: asStr(cfg['so_file']),
+      triggerMode: asStr(cfg['trigger_mode']),
+      triggerWait: asInt(cfg['trigger_wait']),
+      layerPath: asStr(layer['path']),
+      layerSize: asInt(layer['size']),
+      layerSha: asStr(layer['sha256']),
+      layerPropTrigger: (layer['prop_trigger'] as bool?) ?? false,
+      armed: (j['armed'] as bool?) ?? false,
+      propForceDebuggable: asStr(props['force_debuggable']),
+      propGpuDebugLayers: asStr(props['enable_gpu_debug_layers']),
+      propGpuDebugApp: asStr(props['gpu_debug_app']),
+      propCaptureNow: asStr(props['rdoc_capturenow']),
+      propOverlay: asStr(props['rdoc_overlay']),
+      port: asInt(j['port']),
+      targetList: ((j['targets'] as List?) ?? [])
+          .map((e) => TargetState.fromMap((e as Map).cast<String, dynamic>()))
+          .toList(),
+      captures: ((j['captures'] as List?) ?? [])
+          .map((e) => CaptureFile.fromMap((e as Map).cast<String, dynamic>()))
+          .toList()
+        ..sort((a, b) => b.mtime.compareTo(a.mtime)),
+    );
+  }
+}
+
+/// Thin wrapper over the module's rdoc.sh commands.
+class Hider {
+  static const String script = '${HiderChannelPaths.moduleDir}/bin/rdoc.sh';
+  static const int supportedApi = 2;
+
+  static Future<ExecResult> _run(String args, {int timeoutMs = 30000}) =>
+      Su.module(args, timeoutMs: timeoutMs);
+
+  /// null when the module is not installed / not usable, with [statusError] explaining why.
+  static String statusError = '';
+
+  static Future<HiderState?> status() async {
+    final r = await _run('status', timeoutMs: 25000);
+    if (r.stdout.trim().isEmpty) {
+      statusError = '读不到模块状态：${r.text.isEmpty ? '无输出' : r.text}';
+      return null;
+    }
+    try {
+      return HiderState.fromJson(
+          (jsonDecode(r.stdout) as Map).cast<String, dynamic>());
+    } catch (e) {
+      statusError = '状态解析失败：$e';
+      return null;
+    }
+  }
+
+  static Future<ExecResult> arm() => _run('arm', timeoutMs: 90000);
+  static Future<ExecResult> disarm() => _run('disarm', timeoutMs: 60000);
+  static Future<ExecResult> launch() => _run('launch', timeoutMs: 30000);
+  static Future<ExecResult> overlay(String state) => _run('overlay $state');
+  static Future<ExecResult> setKey(String key, String value) =>
+      _run('set $key $value');
+
+  /// Waits for the capture to be written, so the timeout has to cover a ~600 MB file.
+  static Future<ExecResult> trigger({int frames = 1, String? mode}) => _run(
+        'trigger $frames${mode == null ? '' : ' $mode'}',
+        timeoutMs: 180000,
+      );
+
+  static Future<ExecResult> deleteCapture(String name) =>
+      _run('delete $name', timeoutMs: 30000);
+
+  static Future<ExecResult> deleteAll() => _run('delete all', timeoutMs: 60000);
+}
+
+/// Paths that must match HiderChannel.kt.
+class HiderChannelPaths {
+  static const String moduleDir = '/data/adb/modules/KSU_renderdochider';
+  static const String dataDir = '/data/adb/rdoc_hider';
+}

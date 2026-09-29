@@ -1,0 +1,701 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'hider.dart';
+import 'pages.dart';
+
+void main() {
+  runApp(const ConsoleApp());
+}
+
+class ConsoleApp extends StatelessWidget {
+  const ConsoleApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'RD 控制台',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
+        useMaterial3: true,
+      ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7D95FF),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+      ),
+      home: const HomePage(),
+    );
+  }
+}
+
+/// Shared app state: one status snapshot, one "last command output" box, one busy flag.
+class AppState extends ChangeNotifier {
+  HiderState? state;
+  String statusError = '';
+  String output = '';
+  bool busy = false;
+  bool agentReady = false;
+  bool overlayPermission = false;
+  bool overlayRunning = false;
+  List<AppEntry> apps = const [];
+
+  Future<void> refresh() async {
+    try {
+      agentReady = await Su.agentReady();
+    } catch (_) {
+      agentReady = false;
+    }
+    // each of these is independent: one failing probe must not stop the status from loading
+    try {
+      overlayPermission = await Su.hasOverlayPermission();
+    } catch (_) {}
+    try {
+      overlayRunning = await Su.overlayRunning();
+    } catch (_) {}
+    if (!agentReady) {
+      state = null;
+      statusError = '模块的 root 代理没有响应。请在模块的 WebUI 或 action 按钮里执行一次「启动代理」'
+          '（命令行：sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh agent start）。'
+          '这台设备的 susfs 会把 su 从应用命名空间里摘掉，所以本应用不直接调 su，一切由模块代跑。';
+      notifyListeners();
+      return;
+    }
+    try {
+      final s = await Hider.status();
+      state = s;
+      statusError = s == null ? Hider.statusError : '';
+    } catch (e) {
+      statusError = '刷新失败：$e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> loadApps() async {
+    if (apps.isNotEmpty) return;
+    apps = await Su.listApps();
+    notifyListeners();
+  }
+
+  Future<void> run(String label, Future<ExecResult> Function() action,
+      {bool refreshAfter = true}) async {
+    busy = true;
+    output = '$label …';
+    notifyListeners();
+    try {
+      final r = await action();
+      output = '$label\n${r.text.isEmpty ? '(无输出，退出码 ${r.code})' : r.text}';
+    } catch (e) {
+      output = '$label\n执行异常：$e';
+    }
+    busy = false;
+    notifyListeners();
+    if (refreshAfter) await refresh();
+  }
+}
+
+final appState = AppState();
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    appState.refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: appState,
+      builder: (context, _) {
+        // not const on purpose: these read the shared appState at build time, and a const widget
+        // would be canonicalised so the subtree is never rebuilt on notifyListeners()
+        final pages = <Widget>[
+          ControlPage(),
+          CapturesPage(),
+          LogPage(),
+          SettingsPage(),
+        ];
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('RD 控制台'),
+            actions: [
+              IconButton(
+                tooltip: '刷新状态',
+                onPressed: appState.busy ? null : appState.refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: IndexedStack(index: _tab, children: pages),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.tune), label: '控制'),
+              NavigationDestination(icon: Icon(Icons.photo_library), label: '产物'),
+              NavigationDestination(icon: Icon(Icons.terminal), label: '日志'),
+              NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class ControlPage extends StatelessWidget {
+  const ControlPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = appState.state;
+    return RefreshIndicator(
+      onRefresh: appState.refresh,
+      child: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          if (appState.statusError.isNotEmpty)
+            WarningCard(text: appState.statusError),
+          if (s != null && s.api < Hider.supportedApi)
+            WarningCard(
+              text: '模块 API 版本 ${s.api} 太旧（本应用需要 ${Hider.supportedApi}）。'
+                  '请重新刷入最新的模块 zip，然后重启本应用。',
+            ),
+          if (s != null && !s.layerPropTrigger)
+            const WarningCard(
+              text: '当前层不支持属性触发（debug.rdoc.capturenow），截帧会自动回退到 socket 方式。'
+                  '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新武装。',
+            ),
+          _StatusHeader(state: s),
+          const SizedBox(height: 12),
+          _Actions(state: s),
+          const SizedBox(height: 12),
+          const OverlayCard(),
+          const SizedBox(height: 12),
+          if (s != null) _DetailCard(state: s),
+          const SizedBox(height: 12),
+          ConsoleBox(),
+          const SizedBox(height: 80),
+        ],
+      ),
+    );
+  }
+}
+
+class WarningCard extends StatelessWidget {
+  final String text;
+  const WarningCard({super.key, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Card(
+      color: c.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.warning_amber, color: c.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(text, style: TextStyle(color: c.onErrorContainer)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusHeader extends StatelessWidget {
+  final HiderState? state;
+  const _StatusHeader({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final t = s?.first;
+    final armed = s?.armed ?? false;
+    final c = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: armed ? c.primary : c.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    armed ? '已武装' : '未武装',
+                    style: TextStyle(
+                      color: armed ? c.onPrimary : c.onSurfaceVariant,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    t?.package ?? '未选择目标应用',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t == null
+                  ? '未安装或未选择目标'
+                  : t.running
+                      ? '目标运行中 (pid ${t.pid})'
+                      : t.installed
+                          ? '目标未运行'
+                          : '目标未安装',
+              style: TextStyle(color: c.onSurfaceVariant),
+            ),
+            if (s != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '触发方式 ${s.triggerMode} · 模块 ${s.moduleVersion} · API ${s.api} · '
+                '产物 ${s.captures.length}',
+                style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  final HiderState? state;
+  const _Actions({required this.state});
+
+  Future<void> _pickTarget(BuildContext context) async {
+    await appState.loadApps();
+    if (!context.mounted) return;
+    final picked = await showModalBottomSheet<AppEntry>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => TargetPicker(
+        apps: appState.apps,
+        current: state?.first?.package,
+      ),
+    );
+    if (picked != null) {
+      await appState.run(
+        '设置目标 ${picked.package}',
+        () => Hider.setKey('targets', picked.package),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = appState.busy;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: busy ? null : () => appState.run('武装', Hider.arm),
+                    icon: const Icon(Icons.shield_moon),
+                    label: const Text('武装'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed:
+                        busy ? null : () => appState.run('解除', Hider.disarm),
+                    icon: const Icon(Icons.gpp_bad),
+                    label: const Text('解除'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed:
+                        busy ? null : () => appState.run('启动目标', Hider.launch),
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('启动应用'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : () => _pickTarget(context),
+                    icon: const Icon(Icons.apps),
+                    label: const Text('选择目标'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const _CaptureRow(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The floating panel is the reason this is an app and not just the module's WebUI: it needs
+/// SYSTEM_ALERT_WINDOW plus a foreground service, and it is deliberately off by default.
+class OverlayCard extends StatelessWidget {
+  const OverlayCard({super.key});
+
+  Future<void> _toggle(BuildContext context) async {
+    final s = appState;
+    try {
+      if (s.overlayRunning) {
+        await Su.stopOverlay();
+        s.output = '悬浮窗已停止';
+      } else {
+        await Su.startOverlay();
+        s.output = '悬浮窗已启动：小球在左上角，可拖动，点开是操作面板';
+      }
+    } catch (e) {
+      s.output = '悬浮窗操作失败：$e';
+    }
+    await s.refresh();
+    // the window is the authority: if it did not come up, say why and offer the system page
+    if (!s.overlayRunning) {
+      final err = await Su.overlayError();
+      s.output = (s.output +
+              (err.isEmpty
+                  ? '\n如果小球没有出现，多半是缺「显示在其他应用上层」权限，点下面的授权按钮。'
+                  : '\n悬浮窗启动失败：$err'))
+          .trim();
+      s.notifyListeners();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final running = appState.overlayRunning;
+    final granted = appState.overlayPermission;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.picture_in_picture_alt, size: 18),
+                const SizedBox(width: 6),
+                Text('悬浮窗', style: Theme.of(context).textTheme.titleSmall),
+                const Spacer(),
+                Text(
+                  !granted ? '未授权' : (running ? '运行中' : '已停止'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: running ? c.primary : c.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: appState.busy ? null : () => _toggle(context),
+                icon: Icon(running ? Icons.stop : Icons.play_arrow),
+                label: Text(running ? '停止悬浮窗' : '启动悬浮窗'),
+              ),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                onPressed: appState.busy
+                    ? null
+                    : () async {
+                        await Su.requestOverlayPermission();
+                        await appState.refresh();
+                      },
+                icon: const Icon(Icons.layers, size: 18),
+                label: const Text('去系统授权页'),
+              ),
+            ),
+            Text(
+              '小球可拖动，点开是操作面板（武装/解除/启动/截帧/收起/隐藏）。'
+              '截帧完成后几秒自动收起，通知栏里也能一键关闭。'
+              '${granted ? "" : "系统当前报告未授权。"}',
+              style: TextStyle(fontSize: 12.5, color: c.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '注意：系统悬浮窗和游戏里那行层内 overlay 不是一回事 —— 前者是另一个应用画的窗口，'
+              '对游戏/反作弊更显眼，建议只在需要截帧那段时间打开。',
+              style: TextStyle(fontSize: 12, color: c.error),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptureRow extends StatefulWidget {
+  const _CaptureRow();
+
+  @override
+  State<_CaptureRow> createState() => _CaptureRowState();
+}
+
+class _CaptureRowState extends State<_CaptureRow> {
+  int _frames = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = appState.busy;
+    return Row(
+      children: [
+        IconButton(
+          onPressed: _frames > 1 ? () => setState(() => _frames--) : null,
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        Text('$_frames 帧'),
+        IconButton(
+          onPressed: _frames < 10 ? () => setState(() => _frames++) : null,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: FilledButton.tonalIcon(
+            onPressed: busy
+                ? null
+                : () => appState.run(
+                      '截帧 $_frames 帧',
+                      () => Hider.trigger(frames: _frames),
+                    ),
+            icon: busy
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.camera_alt),
+            label: Text(busy ? '进行中…' : '截帧'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailCard extends StatelessWidget {
+  final HiderState state;
+  const _DetailCard({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    String short(String v, [int n = 16]) =>
+        v.length > n ? '${v.substring(0, n)}…' : v;
+    final rows = <List<String>>[
+      [
+        '层文件',
+        '${state.soFile}  ${(state.layerSize / 1048576).toStringAsFixed(1)} MB'
+      ],
+      ['层 SHA256', short(state.layerSha)],
+      ['属性触发支持', state.layerPropTrigger ? '是' : '否'],
+      [
+        'ro.force.debuggable',
+        state.propForceDebuggable.isEmpty ? '-' : state.propForceDebuggable
+      ],
+      [
+        'gpu_debug_layers',
+        state.propGpuDebugLayers.isEmpty ? '-' : state.propGpuDebugLayers
+      ],
+      [
+        'gpu_debug_app',
+        state.propGpuDebugApp.isEmpty ? '-' : state.propGpuDebugApp
+      ],
+      [
+        'debug.rdoc.overlay',
+        state.propOverlay.isEmpty ? '默认（显示）' : state.propOverlay
+      ],
+      [
+        'debug.rdoc.capturenow',
+        state.propCaptureNow.isEmpty ? '-' : state.propCaptureNow
+      ],
+      ['target control 端口', '${state.port}'],
+      ['目标 lib 目录', state.first?.libdir ?? '-'],
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('状态明细', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            for (final r in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 140,
+                      child: Text(
+                        r[0],
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        r[1],
+                        style: const TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ConsoleBox extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('命令输出', style: Theme.of(context).textTheme.titleSmall),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    appState.output = '';
+                    appState.notifyListeners();
+                  },
+                  child: const Text('清空'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              appState.output.isEmpty ? '（还没有执行过命令）' : appState.output,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Searchable launcher-app picker.
+class TargetPicker extends StatefulWidget {
+  final List<AppEntry> apps;
+  final String? current;
+  const TargetPicker({super.key, required this.apps, required this.current});
+
+  @override
+  State<TargetPicker> createState() => _TargetPickerState();
+}
+
+class _TargetPickerState extends State<TargetPicker> {
+  String _filter = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.apps
+        .where((a) =>
+            _filter.isEmpty ||
+            a.label.toLowerCase().contains(_filter.toLowerCase()) ||
+            a.package.toLowerCase().contains(_filter.toLowerCase()))
+        .toList();
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      builder: (context, controller) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              autofocus: true,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: '搜索应用名或包名',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _filter = v),
+            ),
+          ),
+          Expanded(
+            child: list.isEmpty
+                ? const Center(child: Text('没有匹配的应用'))
+                : ListView.builder(
+                    controller: controller,
+                    itemCount: list.length,
+                    itemBuilder: (context, i) {
+                      final a = list[i];
+                      return ListTile(
+                        leading: a.icon == null
+                            ? const Icon(Icons.android, size: 36)
+                            : Image.memory(a.icon!, width: 36, height: 36),
+                        title: Text(a.label),
+                        subtitle: Text(a.package,
+                            style: const TextStyle(fontSize: 12)),
+                        trailing: a.package == widget.current
+                            ? const Icon(Icons.check_circle)
+                            : null,
+                        onTap: () => Navigator.of(context).pop(a),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

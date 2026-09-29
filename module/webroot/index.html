@@ -202,6 +202,8 @@ function render() {
   $("state").innerHTML = [
     ["层文件", esc((l.path || "").replace(MOD + "/", "")) + "  " + (l.size ? mb(l.size) : "-")],
     ["层 SHA256", '<span class="mono">' + esc((l.sha256 || "").slice(0, 16)) + "…</span>"],
+    ["触发模式", esc((s.config && s.config.trigger_mode) || "?") + (l.prop_trigger ? "（层支持属性触发）" : "（层无属性触发，走 socket）")],
+    ["层内 overlay 文字", esc((s.props && s.props.rdoc_overlay) || "默认显示")],
     ["ro.force.debuggable", esc(s.props ? s.props.force_debuggable : "?")],
     ["gpu_debug_layers", esc(s.props ? s.props.enable_gpu_debug_layers : "?")],
     ["gpu_debug_app", esc(s.props && s.props.gpu_debug_app || "-")],

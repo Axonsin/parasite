@@ -1,6 +1,6 @@
 id=KSU_renderdochider
 name=RenderDoc Hider (KSU)
-version=v0.3.0
-versionCode=3
+version=v0.4.0
+versionCode=4
 author=dushuangfei
-description=RenderDoc 层寄生：WebUI 选择目标应用，武装后把捕获层写入该应用的 native lib 目录，手机上直接截帧（无需 PC）。未武装时模块完全惰性，不挂开机脚本。
+description=RenderDoc 层寄生：手机 App「RD 控制台」或 WebUI 选目标应用，武装后把捕获层写入该应用的 native lib 目录；截帧可走属性或 socket 两种模式。未武装时模块惰性，只在 agent=1 时提供一个 root 侧执行代理。

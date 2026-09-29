@@ -10,6 +10,8 @@ ui_print "- 配置/状态: /data/adb/rdoc_hider (升级模块不会重置)"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/rdoc.sh" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-trigger" 0 0 0755
+set_perm "$MODPATH/bin/rdoc-agent.sh" 0 0 0755
+set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 
@@ -18,7 +20,7 @@ DATADIR=/data/adb/rdoc_hider
 mkdir -p "$DATADIR"
 if [ ! -f "$DATADIR/config.sh" ]; then
   cat > "$DATADIR/config.sh" <<'EOF'
-# rdoc-hider config - edited by the WebUI (or: sh rdoc.sh set <key> <value>)
+# rdoc-hider config - edited by the WebUI, the console app, or: sh rdoc.sh set <key> <value>
 # targets: space separated package names the layer is copied into
 targets=com.hottagames.yh.laohu
 # settings_gate: also set the gpu_debug_* global settings (needed by apps that honour them)
@@ -27,10 +29,17 @@ settings_gate=1
 force_debuggable=1
 # so_file: which file from tools/ to deploy
 so_file=libVkLayer_GLES_RenderDoc.so
-# trigger_wait: seconds rdoc-trigger waits for a capture to be written
+# trigger_wait: seconds a trigger waits for a capture to be written
 trigger_wait=90
+# trigger_mode: auto (property when the layer supports it, else socket) | socket | prop
+trigger_mode=auto
+# overlay: debug.rdoc.overlay applied on arm - unset (leave the layer default) | 1 shown | 0 hidden
+overlay=unset
 # launch_activity: optional explicit activity, empty = ask the package manager
 launch_activity=
+# agent: run the root-side agent the console app talks to (1 = yes). Needed because on this ROM an
+# app cannot exec su at all (susfs try_umount hides the KSU mount from app namespaces).
+agent=1
 EOF
 fi
 
