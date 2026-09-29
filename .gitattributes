@@ -1,0 +1,10 @@
+# Scripts are run from bash (git bash on windows) and from powershell; pin the endings so a
+# checkout does not depend on core.autocrlf, which is true on this machine and would otherwise
+# hand bash a CRLF round.sh ("\r: command not found").
+*.sh   text eol=lf
+*.py   text eol=lf
+*.ps1  text eol=crlf
+
+# binaries / artifacts
+*.so   binary
+*.rdc  binary
