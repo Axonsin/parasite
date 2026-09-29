@@ -1,22 +1,39 @@
 #!/system/bin/sh
-# KSU/SukiSU compatible installer (no Magisk util_functions dependency)
+# KernelSU / SukiSU installer for RenderDoc Hider.
+# KernelSU sets $MODPATH to the extracted module dir and provides ui_print.
 SKIPUNZIP=0
 
-ui_print "- Installing RenderDoc Hider (KSU)"
-ui_print "- Setting permissions"
-set_perm_recursive $MODPATH 0 0 0755 0644
+ui_print "- RenderDoc Hider (KSU)"
+ui_print "- 层文件: tools/libVkLayer_GLES_RenderDoc.so"
+ui_print "- 配置/状态: /data/adb/rdoc_hider (升级模块不会重置)"
 
-# config lives here so manager/scripts can update it
-if [ ! -f $MODPATH/config.json ]; then
-  cat > $MODPATH/config.json <<EOF
-{
-  "enabled": true,
-  "target_package": "com.hottagames.yh.laohu",
-  "so_name": "libVkLayer_GLES_RenderDoc.so",
-  "so_pattern": "libVkLayer_GLES_RenderDoc",
-  "reset_props_after_capture": true
-}
+set_perm_recursive "$MODPATH" 0 0 0755 0644
+set_perm "$MODPATH/bin/rdoc.sh" 0 0 0755
+set_perm "$MODPATH/bin/rdoc-trigger" 0 0 0755
+set_perm "$MODPATH/action.sh" 0 0 0755
+set_perm "$MODPATH/uninstall.sh" 0 0 0755
+
+# user config lives outside the module dir so reinstalling/updating keeps it
+DATADIR=/data/adb/rdoc_hider
+mkdir -p "$DATADIR"
+if [ ! -f "$DATADIR/config.sh" ]; then
+  cat > "$DATADIR/config.sh" <<'EOF'
+# rdoc-hider config - edited by the WebUI (or: sh rdoc.sh set <key> <value>)
+# targets: space separated package names the layer is copied into
+targets=com.hottagames.yh.laohu
+# settings_gate: also set the gpu_debug_* global settings (needed by apps that honour them)
+settings_gate=1
+# force_debuggable: set ro.force.debuggable=1 while armed (opens the layer load gate)
+force_debuggable=1
+# so_file: which file from tools/ to deploy
+so_file=libVkLayer_GLES_RenderDoc.so
+# trigger_wait: seconds rdoc-trigger waits for a capture to be written
+trigger_wait=90
+# launch_activity: optional explicit activity, empty = ask the package manager
+launch_activity=
 EOF
 fi
 
-ui_print "- Done. Use scripts/setup_nte.ps1 (PC) to arm a capture session."
+# the module is inert until armed from the WebUI / action button: there is deliberately no
+# post-fs-data.sh or service.sh, so an installed module changes nothing at boot.
+ui_print "- 安装完成。打开模块 WebUI（或点 action）选择目标应用并武装。"

@@ -4,7 +4,13 @@
 *.sh   text eol=lf
 *.py   text eol=lf
 *.ps1  text eol=crlf
+.gitattributes text eol=lf
+
+# everything under module/ is consumed on the device (device shell, WebView), so pin LF there;
+# the binary pin below must stay last to win for the static trigger
+module/** text eol=lf
 
 # binaries / artifacts
 *.so   binary
 *.rdc  binary
+module/bin/rdoc-trigger binary

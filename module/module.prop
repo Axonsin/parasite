@@ -1,6 +1,6 @@
 id=KSU_renderdochider
 name=RenderDoc Hider (KSU)
-version=v0.2.0
-versionCode=2
+version=v0.3.0
+versionCode=3
 author=dushuangfei
-description=RenderDoc hidden capture support for KernelSU/SukiSU. Deploys patched GLES layer into target app lib dir; prop/settings helper scripts; hide suite (port of Zygisk_renderdochider standalone) WIP.
+description=RenderDoc 层寄生：WebUI 选择目标应用，武装后把捕获层写入该应用的 native lib 目录，手机上直接截帧（无需 PC）。未武装时模块完全惰性，不挂开机脚本。

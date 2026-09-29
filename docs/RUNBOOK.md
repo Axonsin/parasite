@@ -66,6 +66,10 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 - 注意：官方 v1.44 so 有第 3 条的崩溃 bug；v1.46 未单独验证该 bug 是否修复（fork 补丁版最稳）。
 
 ## 待办 / 后续
+- [x] **KSU 插件化（2026-09-30）**：`module/` 变成可用模块（WebUI 选目标应用 / 武装 / 启动 /
+  设备端一键截帧），设备端脚本与触发工具实测通过；见 [MODULE.md](MODULE.md)。
+      剩下的是**界面本身未经人眼确认**：WebUI 只在 PC 上过了 JS 语法检查，需要你在管理器里
+      打开看一眼布局与交互。
 - [ ] 用 NDK 构建移植版 hider（Zygisk_renderdochider 的 hide_* 套件，standalone so，
       wrap+LD_PRELOAD 加载，config so_pattern 匹配 libVkLayer_GLES_RenderDoc）
 - [ ] renderdic fork 安卓加固：IGNORE_LAYERS 自动探测 preload、socket 名/端口改_random、
@@ -114,14 +118,49 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
    反而失效（原因未查清），保持只设 ro.force.debuggable=1。
 
 ## 本仓库结构
-- `tools/libVkLayer_GLES_RenderDoc_patched.so` — fork 补丁构建（arm64，stripped ~21MB）。
+- `module/` — **KSU 插件本体**（WebUI + 设备端脚本 + 触发工具）：选目标应用、武装、启动、
+  一键截帧都在管理器里完成，不需要 PC。详见 [MODULE.md](MODULE.md)
+- `scripts/build_module_zip.sh` — 打可刷入的模块 zip（`local/KSU_renderdochider_vX.zip`）
+- `tools/libVkLayer_GLES_RenderDoc_patched.so` — fork 补丁构建（arm64，stripped ~28.9MB）。
   构建环境：WSL `~/build-android-arm64`，NDK r16b + interceptor-lib(LLVM 4.0.1)，Makefile 生成器；
   投送用 `-DSTRIP_ANDROID_LIBRARY=On`，上机排查用**不要** strip（见文末「流程固化」）
-- `scripts/setup_nte.ps1` / `cleanup_nte.ps1` / `capture_nte.py` — 一键部署/还原/截帧
+- `scripts/setup_nte.ps1` / `cleanup_nte.ps1` / `capture_nte.py` — PC 侧一键部署/还原/截帧
+  （模块化后仍保留：批量、可脚本化、以及模块覆盖不到的场景）
 - `scripts/round.sh` — 一轮完整流程（部署→启动→点击→截帧→拉回→判读→产物校验）；
   `scripts/vkcheck.sh` — logcat 判读；`scripts/verify_rdc.py` — 产物校验（pymodule）
-- `local/` — 本机产物（logcat dump、拉回的 .rdc、rdpy pymodule），gitignore
-- `module/` — KSU 兼容模块壳（customize.sh，非 Magisk update-binary）
+- `local/` — 本机产物（logcat dump、拉回的 .rdc、rdpy pymodule、模块 zip），gitignore
+
+## 2026-09-30：插件化 + 设备端免 PC 截帧
+
+`module/` 从"模块壳"变成可用插件；PC 侧脚本流程保留不变。
+
+### 关键事实：target control 在设备上是抽象 unix socket
+
+`renderdoc/os/posix/android/android_network.cpp` 的 `CreateServerSocket` 走的是
+`CreateAbstractServerSocket`，即 Linux 抽象命名空间 socket，名字 `renderdoc_<port>`
+（`/proc/net/unix` 里显示为 `@renderdoc_38920`）。所以：
+
+- PC 侧能连是因为 `adb forward tcp:<port> localabstract:renderdoc_<port>`；
+- 设备上没有 adb/python，`nc` 也开不了抽象 socket，因此设备端触发必须自带客户端
+  （`module/src/rdoc_trigger.c` → `module/bin/rdoc-trigger`，静态 arm64）。
+
+### 协议两条静默失败规则（定位过程留下的教训）
+
+1. **chunk 必须 64 字节对齐**：`EndChunk()` 在读写两侧都做 `AlignTo<ChunkAlignment=64>()`，
+   即每个 chunk 起始于"从连接起点算起 64 的整数倍"。少补零就会让后续 chunk 错位，
+   表现是"握手正常、截帧无反应"。
+2. **握手与截帧不能同一次 write**：层读握手时会把 socket 里已缓冲的所有数据一次性读走，
+   而该缓冲随读线程销毁 —— 后到的字节就丢了。必须先读到握手应答（chunk id 2）再发截帧。
+
+另有两条实测行为：新客户端连上时层会把**已有截帧**整批重放（NewCapture），所以判定"本次截帧
+成功"必须排除握手阶段见过的历史路径；截帧在**下一帧呈现**时完成，目标应用必须在出帧。
+
+### 实测（设备 HA29QMVJ，Android 15，Adreno 830）
+
+`ksud module install` → 手动从 `modules_update/` 提到 `modules/`（KSU 的暂存语义，避免重启）→
+`rdoc.sh status/arm/launch/trigger/disarm` 与 `action.sh` 全部通过；设备端触发产出
+`frame50944.rdc`（585,659,493 字节，文件头 `RDOC`）与 `frame55677.rdc`，未经过 PC。
+细节、配置项、边界与重新构建步骤见 [MODULE.md](MODULE.md)。
 
 ## 2026-09-28 深度攻坚更新：QGL GLES-on-VK 真相与 VK 层路线
 

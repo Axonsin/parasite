@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>RenderDoc Hider</title>
+<link rel="stylesheet" type="text/css" href="/internal/insets.css" />
+<style>
+  :root {
+    --bg: #f6f6f8; --card: #fff; --fg: #16161a; --muted: #6b6b76; --line: #e4e4ea;
+    --accent: #4a6cf7; --ok: #1f9d55; --warn: #c2751a; --err: #c0392b; --code: #f0f0f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101014; --card: #1a1a20; --fg: #ececf1; --muted: #9a9aa6; --line: #2b2b34;
+      --accent: #7d95ff; --ok: #43c07a; --warn: #e0a44a; --err: #e06a5c; --code: #24242c;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+    padding: calc(var(--window-inset-top, 0px) + 12px) 12px calc(var(--window-inset-bottom, 0px) + 24px);
+  }
+  h1 { font-size: 19px; margin: 0; display: flex; align-items: center; gap: 8px; }
+  h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 12px 0; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { justify-content: space-between; }
+  .grow { flex: 1; min-width: 0; }
+  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .pill.on { color: #fff; background: var(--ok); border-color: var(--ok); }
+  .pill.warn { color: #fff; background: var(--warn); border-color: var(--warn); }
+  button {
+    font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line);
+    border-radius: 11px; padding: 10px 14px; min-height: 42px; cursor: pointer;
+  }
+  button:active { transform: scale(.98); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.danger { color: var(--err); }
+  button:disabled { opacity: .5; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .pkg { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+  .pkg:last-child { border-bottom: 0; }
+  .pkg img { width: 34px; height: 34px; border-radius: 9px; background: var(--code); }
+  .pkg .lbl { font-size: 14px; }
+  .pkg .id { font-size: 11.5px; color: var(--muted); word-break: break-all; }
+  .pkg.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; }
+  #pkglist { max-height: 52vh; overflow: auto; margin-top: 10px; }
+  input[type=search], input[type=number] {
+    font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--fg); width: 100%;
+  }
+  #out { white-space: pre-wrap; word-break: break-word; background: var(--code); border-radius: 10px; padding: 10px; max-height: 34vh; overflow: auto; display: none; }
+  #logbox { white-space: pre-wrap; word-break: break-word; background: var(--code); border-radius: 10px; padding: 10px; max-height: 40vh; overflow: auto; font-size: 11.5px; }
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: sp .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .cap { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cap:last-child { border-bottom: 0; }
+</style>
+</head>
+<body>
+  <div class="row between">
+    <h1>🎯 RenderDoc Hider</h1>
+    <span id="ver" class="pill">…</span>
+  </div>
+  <div class="row small muted" style="margin-top:6px">
+    <span id="armstate">读取中…</span>
+  </div>
+
+  <div class="card">
+    <h2>寄生目标</h2>
+    <div class="row" id="targetrow">
+      <img id="ticon" width="40" height="40" style="border-radius:10px;display:none" alt="" />
+      <div class="grow">
+        <div id="tlabel" class="lbl">—</div>
+        <div id="tpkg" class="id muted mono">—</div>
+      </div>
+      <button id="btnpick">选择</button>
+    </div>
+    <div id="picker" style="display:none">
+      <input id="search" type="search" placeholder="搜索应用名或包名" />
+      <div id="pkglist"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>操作</h2>
+    <div class="grid2">
+      <button id="btnarm" class="primary">武装</button>
+      <button id="btndisarm">解除</button>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <button id="btnlaunch">启动应用</button>
+      <button id="btrig" class="primary">截帧</button>
+    </div>
+    <div class="row small muted" style="margin-top:8px">
+      <span>截帧帧数</span>
+      <input id="frames" type="number" min="1" max="10" value="1" style="width:74px" />
+      <span class="grow">先武装、启动应用，等进到游戏画面再点截帧</span>
+    </div>
+    <div id="out" class="mono"></div>
+  </div>
+
+  <div class="card">
+    <h2>状态</h2>
+    <div class="kv" id="state"></div>
+  </div>
+
+  <div class="card">
+    <div class="row between">
+      <h2 style="margin:0">截帧产物</h2>
+      <div class="row" style="gap:6px">
+        <button id="btncaps" class="small">刷新</button>
+        <button id="btndelall" class="small danger">全部删除</button>
+      </div>
+    </div>
+    <div id="caps" class="small muted" style="margin-top:8px">—</div>
+  </div>
+
+  <div class="card">
+    <div class="row between">
+      <h2 style="margin:0">层日志（logcat）</h2>
+      <button id="btnlog" class="small">刷新</button>
+    </div>
+    <div id="logbox" class="mono muted" style="margin-top:8px">点「刷新」读取。</div>
+  </div>
+
+<script>
+"use strict";
+const KSU = window.ksu || window.apatch;
+const MOD = "/data/adb/modules/KSU_renderdochider";
+const SH = MOD + "/bin/rdoc.sh";
+let STATE = null;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const mb = (n) => (n / 1048576).toFixed(0) + " MB";
+const when = (t) => t ? new Date(t * 1000).toLocaleString() : "?";
+
+function out(text, busy) {
+  const el = $("out");
+  el.style.display = "block";
+  el.innerHTML = (busy ? '<span class="spin"></span>' : "") + esc(text || "");
+}
+
+async function exec(cmd) {
+  if (!KSU || !KSU.exec) throw new Error("当前环境没有 KernelSU WebUI 接口（ksu.exec）");
+  const r = await KSU.exec(cmd);
+  return { code: r.errno, stdout: r.stdout || "", stderr: r.stderr || "" };
+}
+
+async function run(args, label) {
+  out((label || args) + " …", true);
+  try {
+    const r = await exec("sh " + SH + " " + args);
+    const txt = (r.stdout + (r.stderr ? "\n" + r.stderr : "")).trim();
+    out((label ? label + "\n" : "") + (txt || ("(退出码 " + r.code + "，无输出)")));
+    return { code: r.code, text: txt };
+  } catch (e) {
+    out("执行失败：" + e.message);
+    return { code: -1, text: "" };
+  }
+}
+
+async function refresh() {
+  const r = await exec("sh " + SH + " status");
+  try {
+    STATE = JSON.parse(r.stdout);
+  } catch (e) {
+    out("状态解析失败：\n" + (r.stdout || r.stderr).slice(0, 800));
+    return;
+  }
+  render();
+}
+
+function render() {
+  const s = STATE;
+  $("ver").textContent = (s.module && s.module.version) || "—";
+  $("armstate").textContent = s.armed
+    ? "层已寄生到目标应用（重启应用后生效）"
+    : "未武装 — 未向任何应用写入层文件";
+
+  const t = (s.targets && s.targets[0]) || {};
+  $("tpkg").textContent = t.package || "—";
+  $("tlabel").textContent = t.installed ? (t.pid ? "运行中 (pid " + t.pid + ")" : "已安装") : "未安装";
+  if (t.package) {
+    const img = $("ticon");
+    img.style.display = "";
+    img.src = "ksu://icon/" + t.package;
+    img.onerror = () => { img.style.display = "none"; };
+  }
+
+  const l = s.layer || {};
+  $("state").innerHTML = [
+    ["层文件", esc((l.path || "").replace(MOD + "/", "")) + "  " + (l.size ? mb(l.size) : "-")],
+    ["层 SHA256", '<span class="mono">' + esc((l.sha256 || "").slice(0, 16)) + "…</span>"],
+    ["ro.force.debuggable", esc(s.props ? s.props.force_debuggable : "?")],
+    ["gpu_debug_layers", esc(s.props ? s.props.enable_gpu_debug_layers : "?")],
+    ["gpu_debug_app", esc(s.props && s.props.gpu_debug_app || "-")],
+    ["目标 lib 目录", '<span class="mono">' + esc(t.libdir || "-") + "</span>"],
+    ["层是否在 lib 目录", t.deployed ? "是（" + esc((t.deployed_sha || "").slice(0, 12)) + "…）" : "否"],
+    ["target control 端口", esc(String(s.port || "-"))],
+  ].map(([k, v]) => "<div>" + k + "</div><div>" + v + "</div>").join("");
+
+  const caps = s.captures || [];
+  $("caps").innerHTML = caps.length
+    ? caps.map((c) =>
+        '<div class="cap"><div class="grow"><div class="mono">' + esc(c.name) + "</div>" +
+        '<div class="muted">' + mb(c.size) + " · " + esc(when(c.mtime)) + "</div></div>" +
+        '<button class="small danger" data-del="' + esc(c.name) + '">删除</button></div>').join("")
+    : "（还没有截帧产物）";
+  $("caps").querySelectorAll("[data-del]").forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm("删除 " + b.dataset.del + "？")) return;
+      await run("delete " + b.dataset.del, "删除截帧");
+      refresh();
+    };
+  });
+}
+
+async function pickPackages() {
+  $("picker").style.display = "block";
+  const list = $("pkglist");
+  list.innerHTML = '<div class="small muted">读取应用列表…</div>';
+  let names = [];
+  try {
+    if (KSU && KSU.listPackages) names = await KSU.listPackages("user");
+  } catch (e) { /* fall back to the shell */ }
+  if (!names || !names.length) {
+    const r = await exec("sh " + SH + " packages");
+    names = (r.stdout || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  }
+  let info = {};
+  try {
+    if (KSU && KSU.getPackagesInfo) {
+      (await KSU.getPackagesInfo(names)).forEach((p) => { info[p.packageName] = p; });
+    }
+  } catch (e) { /* labels are optional */ }
+
+  const draw = (filter) => {
+    const f = (filter || "").toLowerCase();
+    const cur = STATE && STATE.targets && STATE.targets[0] && STATE.targets[0].package;
+    const rows = names
+      .filter((n) => !f || n.toLowerCase().includes(f) || ((info[n] || {}).appLabel || "").toLowerCase().includes(f))
+      .slice(0, 200)
+      .map((n) => {
+        const p = info[n] || {};
+        return '<div class="pkg' + (n === cur ? " sel" : "") + '" data-pkg="' + esc(n) + '">' +
+          '<img loading="lazy" src="ksu://icon/' + esc(n) + '" onerror="this.style.visibility=\'hidden\'" alt="" />' +
+          '<div class="grow"><div class="lbl">' + esc(p.appLabel || n) + "</div>" +
+          '<div class="id">' + esc(n) + "</div></div>" +
+          (n === cur ? '<span class="pill on">当前</span>' : "") + "</div>";
+      });
+    list.innerHTML = rows.length ? rows.join("") : '<div class="small muted">没有匹配的应用</div>';
+    list.querySelectorAll("[data-pkg]").forEach((el) => {
+      el.onclick = async () => {
+        await run("set targets " + el.dataset.pkg, "设置目标为 " + el.dataset.pkg);
+        $("picker").style.display = "none";
+        refresh();
+      };
+    });
+  };
+  draw("");
+  $("search").oninput = () => draw($("search").value);
+}
+
+$("btnpick").onclick = pickPackages;
+$("btnarm").onclick = async () => {
+  $("btnarm").disabled = true;
+  await run("arm", "武装：写入层 + 设置属性");
+  $("btnarm").disabled = false;
+  refresh();
+};
+$("btndisarm").onclick = async () => {
+  $("btndisarm").disabled = true;
+  await run("disarm", "解除：删除层 + 还原属性");
+  $("btndisarm").disabled = false;
+  refresh();
+};
+$("btnlaunch").onclick = async () => { await run("launch", "启动目标应用"); refresh(); };
+$("btrig").onclick = async () => {
+  const n = Math.max(1, Math.min(10, parseInt($("frames").value || "1", 10)));
+  $("btrig").disabled = true;
+  const r = await run("trigger " + n, "截帧：" + n + " 帧（等待写入完成）");
+  $("btrig").disabled = false;
+  out(r.text + "\n\n" + (r.code === 0 ? "截帧完成。" : "截帧失败或被中断。"));
+  refresh();
+};
+$("btncaps").onclick = refresh;
+$("btndelall").onclick = async () => {
+  if (!confirm("删除目标应用的全部截帧产物？")) return;
+  await run("delete all", "删除全部截帧");
+  refresh();
+};
+$("btnlog").onclick = async () => {
+  $("logbox").textContent = "读取中…";
+  const r = await exec("sh " + SH + " log 120");
+  $("logbox").textContent = (r.stdout || r.stderr || "(空)").trim() || "(空)";
+};
+
+(async () => {
+  if (!KSU) {
+    out("没有检测到 KernelSU WebUI 接口：请从 SukiSU Ultra 管理器内打开本模块的 WebUI。");
+  }
+  await refresh();
+})();
+</script>
+</body>
+</html>
