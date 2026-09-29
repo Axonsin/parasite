@@ -71,16 +71,21 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 - [ ] renderdic fork 安卓加固：IGNORE_LAYERS 自动探测 preload、socket 名/端口改_random、
       debug.rdoc 前缀改名
       （full strip 已在 2026-09-29 落地：`-DSTRIP_ANDROID_LIBRARY=On`，见文末「流程固化」）
-- [ ] **帧生成模块陈旧句柄问题（待后来者根治）**：现在只是被各销毁入口的守卫"挡住"——不再崩溃，
-      但被丢弃的对象泄漏、帧生成模块自己仍持着陈旧句柄。完整 TODO（现象、日志/墓碑证据、复现时机、
-      两种根治方向）写在 renderdic 源码 `renderdoc/driver/vulkan/vk_resources.h` 的
-      `TODO(NTE-FRAMEGEN-STALE-HANDLE)`；要复现取证时 `grep -rn NTE-DIAG` 取消注释探针重编译。
+- [x] **帧生成外来销毁已定性（2026-09-30）**：SDK 初始化失败后清理未初始化句柄字段。
+      两种注入范围均为 19 次调用（9 丢弃 + 10 启发式转发）；这 9 次丢弃可归因泄漏为 0 个对象。
+      守卫保留作兼容缓解，不能视为完整根治；见 [专项报告](NTE_HANDLE_AUDIT_2026-09-30.md)。
+- [ ] SDK 上游修复 / 后续版本验证：初始化全部句柄并正确处理失败清理；地址形态守卫仍会转发
+      指针形垃圾，不宣称任意运行条件安全。
 - [ ] TP 长时游玩稳定性观察（当前仅 3 分钟判定通过）
 - [ ] 回放环境：本机 NVIDIA 缺 `VK_QCOM_render_pass_shader_resolve`，需 Adreno 机器或设备端回放。
       .rdc 已是 LZ4 压缩后体积（capture 端默认开，`vk_core.cpp` 的 SectionFlags），如需更小可换
       ZSTD（读取端已支持），2026-09-29 决定本轮不动。
 
 ## NTE 截帧的未解问题（2026-09-28 状态）
+
+> 历史归因更正（2026-09-30）：旧记录中“陈旧 wrapper / 跨实例 / 丢弃必泄漏”的说法均非当时证据
+> 能推出的结论，以文末专项审计为准。`wrong pool` 只说明不属于当前类型池，未证明属于其他池；
+> `IsMember` 只查边界，不查存活。非分派句柄是 opaque 值，8 字节对齐且大于 32 位只是本机启发式。
 
 > **本节的"yhwrapper 直连 vendor 驱动 / GLES 路径"结论已被当晚更新推翻**：NTE 是纯 Vulkan 应用，
 > present 走标准 loader 链。修正后的根因见文末「2026-09-28 深夜更新：真实根因」。
@@ -346,3 +351,29 @@ DESTROYLOG 探针拿到 caller。这条已补进源码 TODO，说明泄漏不是
   overlay 是画面上的字，日志里没有，只能肉眼确认
 - 若出现 `dropping implausible handle ...` / `not one of our wrapped objects ...`：说明又有模块拿
   非句柄值来销毁对象。不会崩，但可能泄漏——见 `TODO(NTE-FRAMEGEN-STALE-HANDLE)`
+
+## 2026-09-30：外来销毁根因审计收口
+
+**SDK 初始化失败后的未初始化字段销毁，不是“RenderDoc 销毁不及时”。**
+`UnSupported vkCreateOpticalFlowSessionNV` → `Init resource failed` → `CFrameGenVK::DestroyResources`。
+已把 19 次调用逐个落到 caller 偏移与 this 字段；构造函数离线执行证实这 19 个字段均未写入。
+9 次丢弃的可归因泄漏为 **0 个对象**，其余 10 次指针形垃圾仍被启发式转发，是已有守卫的剩余风险。
+
+| 本次轮次 | 配置 | 截帧 | 结果 |
+|---|---|---|---|
+| Audit 1 | 未 strip，诊断开，injectfrom=1 | frame3399 / 593,740,834 B | 19 调用、9 丢弃，无 Fatal signal，内部日志覆盖至少 174 秒 |
+| Audit 2 | 同一诊断 SO，injectfrom=2 | frame3463 / 598,389,344 B | 字段/数量相同，pipeline 值变成 CAF65C66，无 Fatal signal，约 162 秒仍存活 |
+| Regression 3 | 未 strip，全部诊断关，默认注入 | frame3486 / 605,252,629 B | 完整捕获链，0 探针行，无 Fatal signal，约 156 秒仍存活 |
+
+最终帧已拉回并通过 `OpenFile: Success` / `VERIFY_FILE_OK_NO_LOCAL_REPLAY`；本机缺 Adreno 扩展，未验证完整回放。
+三轮都已 cleanup：ro.force.debuggable=0，层属性/injectfrom/wrap 为空，gpu_debug 只剩 enable_gpu_debug_layers=0，
+游戏 lib 目录 VkLayer_GLES 数量为 0。原投送版 SO 未替换，size/sha256 不变。
+
+源码 TODO 已更新为定性结论和剩余风险。新增 `NTE_HANDLE_DIAGNOSTICS=0`，集中控制完整审计；
+需复查时临时改 1，构建未 strip 版本，取完日志恢复 0。原 CREATELOG / DEVICELOG 注释探针保留，DESTROYLOG 已升级；诊断可产生每轮约 100 MB 日志。
+
+详细材料：
+- [专项报告：逐值分类、根因、量化边界、回归及处置](NTE_HANDLE_AUDIT_2026-09-30.md)
+- `scripts/audit_nte_handles.py <完整单进程日志>`：资源配对/统计，存量不等于泄漏。
+- `scripts/check_framegen_constructor.py <原始SDK.so>`：固定 SHA-256 的离线构造验证，依赖 unicorn/pyelftools。
+- 原始日志、SO、rdc、反汇编和 JSON 在 local/，不入 git。
