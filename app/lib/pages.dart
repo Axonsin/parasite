@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'hider.dart';
+import 'parasite.dart';
 import 'main.dart';
 
 // ---------------------------------------------------------------- captures
@@ -50,7 +50,7 @@ class CapturesPage extends StatelessWidget {
                               ),
                             );
                             if (ok == true) {
-                              await appState.run('删除全部产物', Hider.deleteAll);
+                              await appState.run('删除全部产物', Parasite.deleteAll);
                             }
                           },
                     icon: const Icon(Icons.delete_sweep),
@@ -76,7 +76,7 @@ class CapturesPage extends StatelessWidget {
                   onPressed: appState.busy
                       ? null
                       : () => appState.run('删除 ${c.name}',
-                          () => Hider.deleteCapture(c.name)),
+                          () => Parasite.deleteCapture(c.name)),
                 ),
               ),
             ),
@@ -106,7 +106,7 @@ class _LogPageState extends State<LogPage> {
   @override
   void dispose() {
     _sub?.cancel();
-    Su.stopLog();
+    Bridge.stopLog();
     _scroll.dispose();
     super.dispose();
   }
@@ -115,7 +115,7 @@ class _LogPageState extends State<LogPage> {
     if (_running) return;
     _lines.clear();
     setState(() => _running = true);
-    _sub = Su.logChannel.receiveBroadcastStream().listen((event) {
+    _sub = Bridge.logChannel.receiveBroadcastStream().listen((event) {
       final line = '$event';
       if (line == '__LOG_ENDED__') {
         setState(() => _running = false);
@@ -131,11 +131,11 @@ class _LogPageState extends State<LogPage> {
       _lines.add('log stream error: $e');
       setState(() => _running = false);
     });
-    await Su.startLog(lines: 300);
+    await Bridge.startLog(lines: 300);
   }
 
   Future<void> _stop() async {
-    await Su.stopLog();
+    await Bridge.stopLog();
     await _sub?.cancel();
     _sub = null;
     setState(() => _running = false);
@@ -226,7 +226,7 @@ class SettingsPage extends StatelessWidget {
                 'socket': 'socket（模块里的 rdoc-trigger）',
               },
               onChanged: (v) =>
-                  appState.run('触发方式 = $v', () => Hider.setKey('trigger_mode', v)),
+                  appState.run('触发方式 = $v', () => Parasite.setKey('trigger_mode', v)),
             ),
             _Choice(
               label: '层内 overlay 文字',
@@ -238,14 +238,14 @@ class SettingsPage extends StatelessWidget {
               },
               onChanged: (v) => appState.run(
                 'overlay = $v',
-                () => Hider.overlay(v == 'unset' ? 'unset' : v),
+                () => Parasite.overlay(v == 'unset' ? 'unset' : v),
               ),
             ),
             _NumberField(
               label: '等待截帧写入上限（秒）',
               value: '${s.triggerWait}',
               onSubmitted: (v) =>
-                  appState.run('trigger_wait = $v', () => Hider.setKey('trigger_wait', v)),
+                  appState.run('trigger_wait = $v', () => Parasite.setKey('trigger_wait', v)),
             ),
           ]),
           _Section(title: '部署范围', children: [
@@ -254,21 +254,21 @@ class SettingsPage extends StatelessWidget {
               value: '${s.forceDebuggable}',
               options: const {'1': '武装时设为 1', '0': '不动这个属性'},
               onChanged: (v) => appState.run(
-                  'force_debuggable = $v', () => Hider.setKey('force_debuggable', v)),
+                  'force_debuggable = $v', () => Parasite.setKey('force_debuggable', v)),
             ),
             _Choice(
               label: 'gpu_debug_* settings',
               value: '${s.settingsGate}',
               options: const {'1': '武装时写入', '0': '不写'},
               onChanged: (v) => appState.run(
-                  'settings_gate = $v', () => Hider.setKey('settings_gate', v)),
+                  'settings_gate = $v', () => Parasite.setKey('settings_gate', v)),
             ),
             _TextField(
               label: '启动 Activity（留空=自动解析）',
               value: '',
               hint: 'com.example/.MainActivity',
               onSubmitted: (v) =>
-                  appState.run('launch_activity = $v', () => Hider.setKey('launch_activity', v)),
+                  appState.run('launch_activity = $v', () => Parasite.setKey('launch_activity', v)),
             ),
           ]),
           _Section(title: '层构建', children: [
@@ -444,13 +444,13 @@ class _SoImportTileState extends State<_SoImportTile> {
   static const _dirs = [
     '/sdcard/Download',
     '/sdcard/Documents',
-    '/sdcard/Android/media/com.renderdochider.console/files',
+    '/sdcard/Android/media/com.rdcparasite.console/files',
     '/storage/emulated/0/Download',
   ];
 
   Future<void> _scan() async {
     setState(() => _scanning = true);
-    final r = await Su.shell(
+    final r = await Bridge.shell(
       "for d in ${_dirs.join(' ')}; do [ -d \$d ] && ls -1 \"\$d\"/*.so 2>/dev/null; done",
     );
     setState(() {
@@ -464,10 +464,10 @@ class _SoImportTileState extends State<_SoImportTile> {
   }
 
   Future<void> _import(String path) async {
-    final target = '${HiderChannelPaths.moduleDir}/tools/${appState.state?.soFile ?? 'libVkLayer_GLES_RenderDoc.so'}';
+    final target = '${ModulePaths.moduleDir}/tools/${appState.state?.soFile ?? 'libVkLayer_GLES_RenderDoc.so'}';
     await appState.run(
       '导入层 $path',
-      () => Su.shell(
+      () => Bridge.shell(
         // verify it looks like an arm64 shared object before replacing the module's copy
         "f='$path'; h=\$(head -c 20 \"\$f\" | od -An -tx1 | tr -d ' \\n'); "
         "case \"\$h\" in 7f454c46*) ;; *) echo '不是 ELF 文件，已拒绝'; exit 1;; esac; "
@@ -540,11 +540,11 @@ class _DiagnosticsCard extends StatelessWidget {
                         ? null
                         : () => appState.run(
                               '导出诊断包',
-                              () => Su.shell(
+                              () => Bridge.shell(
                                 "D=/sdcard/Download/rdoc_diag_\$(date +%m%d_%H%M%S).txt; "
-                                "{ echo '== status =='; sh ${Hider.script} status; echo; "
-                                "echo '== config =='; cat ${HiderChannelPaths.dataDir}/config.sh; echo; "
-                                "echo '== module.prop =='; cat ${HiderChannelPaths.moduleDir}/module.prop; echo; "
+                                "{ echo '== status =='; sh ${Parasite.script} status; echo; "
+                                "echo '== config =='; cat ${ModulePaths.dataDir}/config.sh; echo; "
+                                "echo '== module.prop =='; cat ${ModulePaths.moduleDir}/module.prop; echo; "
                                 "echo '== logcat renderdoc =='; logcat -d -s renderdoc:V | tail -300; "
                                 "} > \$D 2>&1; echo \"\$D\"; wc -c < \$D",
                                 timeoutMs: 60000,

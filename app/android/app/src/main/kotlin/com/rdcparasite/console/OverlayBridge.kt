@@ -1,4 +1,4 @@
-package com.renderdochider.console
+package com.rdcparasite.console
 
 import android.content.Context
 import android.content.Intent

@@ -1,4 +1,4 @@
-package com.renderdochider.console
+package com.rdcparasite.console
 
 import android.content.Context
 import java.io.File
@@ -25,7 +25,7 @@ object AgentClient {
 
     /** Random token created once; the agent refuses requests that do not echo it. */
     private fun token(ctx: Context): String {
-        val f = File(files(ctx), "rdoc_token")
+        val f = File(files(ctx), "parasite_token")
         if (!f.exists() || f.length() == 0L) {
             val bytes = ByteArray(16)
             java.security.SecureRandom().nextBytes(bytes)
@@ -48,8 +48,8 @@ object AgentClient {
 
     private fun request(ctx: Context, parts: List<String>, timeoutMs: Long): Result {
         val dir = files(ctx)
-        val req = File(dir, "rdoc_req")
-        val res = File(dir, "rdoc_res")
+        val req = File(dir, "parasite_req")
+        val res = File(dir, "parasite_res")
         return try {
             res.delete()
             // the trailing newline matters: the agent reads the arguments line by line and read()

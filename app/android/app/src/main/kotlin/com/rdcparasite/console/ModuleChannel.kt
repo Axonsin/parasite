@@ -1,4 +1,4 @@
-package com.renderdochider.console
+package com.rdcparasite.console
 
 import android.app.Activity
 import android.content.Intent
@@ -26,13 +26,13 @@ import java.util.concurrent.TimeUnit
  * is no app-facing one on this build), and the module's rdoc.sh is already the single implementation
  * of "what does arming mean", so the app runs it instead of duplicating it.
  */
-class HiderChannel(private val engine: FlutterEngine, private val activity: Activity) {
+class ModuleChannel(private val engine: FlutterEngine, private val activity: Activity) {
 
     companion object {
-        const val METHOD_CHANNEL = "com.renderdochider.console/hider"
-        const val LOG_CHANNEL = "com.renderdochider.console/log"
-        const val MODULE_DIR = "/data/adb/modules/KSU_renderdochider"
-        const val DATA_DIR = "/data/adb/rdoc_hider"
+        const val METHOD_CHANNEL = "com.rdcparasite.console/module"
+        const val LOG_CHANNEL = "com.rdcparasite.console/log"
+        const val MODULE_DIR = "/data/adb/modules/parasite"
+        const val DATA_DIR = "/data/adb/parasite"
         const val SCRIPT = "$MODULE_DIR/bin/rdoc.sh"
     }
 

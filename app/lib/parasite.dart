@@ -6,8 +6,8 @@ import 'package:flutter/services.dart';
 /// Everything privileged is executed by the module's root-side agent; the module's rdoc.sh is the
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
-class Su {
-  static const MethodChannel _ch = MethodChannel('com.renderdochider.console/hider');
+class Bridge {
+  static const MethodChannel _ch = MethodChannel('com.rdcparasite.console/module');
 
   /// Runs a module command line, e.g. "status" or "trigger 1 prop".
   static Future<ExecResult> module(String cmd, {int timeoutMs = 15000}) async {
@@ -67,7 +67,7 @@ class Su {
       (await _ch.invokeMethod('overlayError') as String?) ?? '';
 
   static const EventChannel logChannel =
-      EventChannel('com.renderdochider.console/log');
+      EventChannel('com.rdcparasite.console/log');
 
   static Future<void> startLog({int lines = 300}) =>
       _ch.invokeMethod('startLog', {'lines': lines});
@@ -158,7 +158,7 @@ class CaptureFile {
 }
 
 /// Parsed `rdoc.sh status` snapshot.
-class HiderState {
+class ParasiteState {
   final int api;
   final String moduleVersion;
   final String moduleDir;
@@ -182,7 +182,7 @@ class HiderState {
   final List<TargetState> targetList;
   final List<CaptureFile> captures;
 
-  const HiderState({
+  const ParasiteState({
     required this.api,
     required this.moduleVersion,
     required this.moduleDir,
@@ -209,14 +209,14 @@ class HiderState {
 
   TargetState? get first => targetList.isEmpty ? null : targetList.first;
 
-  factory HiderState.fromJson(Map<String, dynamic> j) {
+  factory ParasiteState.fromJson(Map<String, dynamic> j) {
     final cfg = (j['config'] as Map?)?.cast<String, dynamic>() ?? {};
     final layer = (j['layer'] as Map?)?.cast<String, dynamic>() ?? {};
     final mod = (j['module'] as Map?)?.cast<String, dynamic>() ?? {};
     final props = (j['props'] as Map?)?.cast<String, dynamic>() ?? {};
     int asInt(dynamic v) => v == null ? 0 : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
     String asStr(dynamic v) => v == null ? '' : '$v';
-    return HiderState(
+    return ParasiteState(
       api: asInt(j['api']),
       moduleVersion: asStr(mod['version']),
       moduleDir: asStr(mod['dir']),
@@ -249,24 +249,24 @@ class HiderState {
 }
 
 /// Thin wrapper over the module's rdoc.sh commands.
-class Hider {
-  static const String script = '${HiderChannelPaths.moduleDir}/bin/rdoc.sh';
+class Parasite {
+  static const String script = '${ModulePaths.moduleDir}/bin/rdoc.sh';
   static const int supportedApi = 2;
 
   static Future<ExecResult> _run(String args, {int timeoutMs = 30000}) =>
-      Su.module(args, timeoutMs: timeoutMs);
+      Bridge.module(args, timeoutMs: timeoutMs);
 
   /// null when the module is not installed / not usable, with [statusError] explaining why.
   static String statusError = '';
 
-  static Future<HiderState?> status() async {
+  static Future<ParasiteState?> status() async {
     final r = await _run('status', timeoutMs: 25000);
     if (r.stdout.trim().isEmpty) {
       statusError = '读不到模块状态：${r.text.isEmpty ? '无输出' : r.text}';
       return null;
     }
     try {
-      return HiderState.fromJson(
+      return ParasiteState.fromJson(
           (jsonDecode(r.stdout) as Map).cast<String, dynamic>());
     } catch (e) {
       statusError = '状态解析失败：$e';
@@ -293,8 +293,8 @@ class Hider {
   static Future<ExecResult> deleteAll() => _run('delete all', timeoutMs: 60000);
 }
 
-/// Paths that must match HiderChannel.kt.
-class HiderChannelPaths {
-  static const String moduleDir = '/data/adb/modules/KSU_renderdochider';
-  static const String dataDir = '/data/adb/rdoc_hider';
+/// Paths that must match ModuleChannel.kt.
+class ModulePaths {
+  static const String moduleDir = '/data/adb/modules/parasite';
+  static const String dataDir = '/data/adb/parasite';
 }

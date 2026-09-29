@@ -1,6 +1,6 @@
-id=KSU_renderdochider
-name=RenderDoc Hider (KSU)
+id=parasite
+name=RDC Parasite
 version=v0.4.0
 versionCode=4
 author=dushuangfei
-description=RenderDoc 层寄生：手机 App「RD 控制台」或 WebUI 选目标应用，武装后把捕获层写入该应用的 native lib 目录；截帧可走属性或 socket 两种模式。未武装时模块惰性，只在 agent=1 时提供一个 root 侧执行代理。
+description=RDC Parasite：把 RenderDoc 捕获层寄生到指定应用的 lib 目录。手机 App 或 WebUI 选目标、武装、截帧（属性/socket 两种模式）。未武装时惰性，只在 agent=1 时提供 root 侧执行代理。

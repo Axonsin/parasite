@@ -16,7 +16,7 @@ if (keyPropsFile.exists()) {
 }
 
 android {
-    namespace = "com.renderdochider.console"
+    namespace = "com.rdcparasite.console"
     compileSdk = flutter.compileSdkVersion
     // Pinned to the NDK actually installed in this SDK: the Flutter default (flutter.ndkVersion)
     // is not present here and AGP then tries to auto-install it via sdkmanager, which fails.
@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.renderdochider.console"
+        applicationId = "com.rdcparasite.console"
         // 26 = Android 8: foreground services and notification channels, and well below the oldest
         // device this is meant for (the module targets Android 15)
         minSdk = 26

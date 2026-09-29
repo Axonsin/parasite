@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'hider.dart';
+import 'parasite.dart';
 import 'pages.dart';
 
 void main() {
@@ -15,7 +15,7 @@ class ConsoleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'RD 控制台',
+      title: 'RDC Parasite',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
@@ -35,7 +35,7 @@ class ConsoleApp extends StatelessWidget {
 
 /// Shared app state: one status snapshot, one "last command output" box, one busy flag.
 class AppState extends ChangeNotifier {
-  HiderState? state;
+  ParasiteState? state;
   String statusError = '';
   String output = '';
   bool busy = false;
@@ -46,29 +46,29 @@ class AppState extends ChangeNotifier {
 
   Future<void> refresh() async {
     try {
-      agentReady = await Su.agentReady();
+      agentReady = await Bridge.agentReady();
     } catch (_) {
       agentReady = false;
     }
     // each of these is independent: one failing probe must not stop the status from loading
     try {
-      overlayPermission = await Su.hasOverlayPermission();
+      overlayPermission = await Bridge.hasOverlayPermission();
     } catch (_) {}
     try {
-      overlayRunning = await Su.overlayRunning();
+      overlayRunning = await Bridge.overlayRunning();
     } catch (_) {}
     if (!agentReady) {
       state = null;
       statusError = '模块的 root 代理没有响应。请在模块的 WebUI 或 action 按钮里执行一次「启动代理」'
-          '（命令行：sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh agent start）。'
+          '（命令行：sh /data/adb/modules/parasite/bin/rdoc.sh agent start）。'
           '这台设备的 susfs 会把 su 从应用命名空间里摘掉，所以本应用不直接调 su，一切由模块代跑。';
       notifyListeners();
       return;
     }
     try {
-      final s = await Hider.status();
+      final s = await Parasite.status();
       state = s;
-      statusError = s == null ? Hider.statusError : '';
+      statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
       statusError = '刷新失败：$e';
     }
@@ -77,7 +77,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadApps() async {
     if (apps.isNotEmpty) return;
-    apps = await Su.listApps();
+    apps = await Bridge.listApps();
     notifyListeners();
   }
 
@@ -131,7 +131,7 @@ class _HomePageState extends State<HomePage> {
         ];
         return Scaffold(
           appBar: AppBar(
-            title: const Text('RD 控制台'),
+            title: const Text('RDC Parasite'),
             actions: [
               IconButton(
                 tooltip: '刷新状态',
@@ -170,9 +170,9 @@ class ControlPage extends StatelessWidget {
         children: [
           if (appState.statusError.isNotEmpty)
             WarningCard(text: appState.statusError),
-          if (s != null && s.api < Hider.supportedApi)
+          if (s != null && s.api < Parasite.supportedApi)
             WarningCard(
-              text: '模块 API 版本 ${s.api} 太旧（本应用需要 ${Hider.supportedApi}）。'
+              text: '模块 API 版本 ${s.api} 太旧（本应用需要 ${Parasite.supportedApi}）。'
                   '请重新刷入最新的模块 zip，然后重启本应用。',
             ),
           if (s != null && !s.layerPropTrigger)
@@ -223,7 +223,7 @@ class WarningCard extends StatelessWidget {
 }
 
 class _StatusHeader extends StatelessWidget {
-  final HiderState? state;
+  final ParasiteState? state;
   const _StatusHeader({required this.state});
 
   @override
@@ -292,7 +292,7 @@ class _StatusHeader extends StatelessWidget {
 }
 
 class _Actions extends StatelessWidget {
-  final HiderState? state;
+  final ParasiteState? state;
   const _Actions({required this.state});
 
   Future<void> _pickTarget(BuildContext context) async {
@@ -309,7 +309,7 @@ class _Actions extends StatelessWidget {
     if (picked != null) {
       await appState.run(
         '设置目标 ${picked.package}',
-        () => Hider.setKey('targets', picked.package),
+        () => Parasite.setKey('targets', picked.package),
       );
     }
   }
@@ -326,7 +326,7 @@ class _Actions extends StatelessWidget {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: busy ? null : () => appState.run('武装', Hider.arm),
+                    onPressed: busy ? null : () => appState.run('武装', Parasite.arm),
                     icon: const Icon(Icons.shield_moon),
                     label: const Text('武装'),
                   ),
@@ -335,7 +335,7 @@ class _Actions extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed:
-                        busy ? null : () => appState.run('解除', Hider.disarm),
+                        busy ? null : () => appState.run('解除', Parasite.disarm),
                     icon: const Icon(Icons.gpp_bad),
                     label: const Text('解除'),
                   ),
@@ -348,7 +348,7 @@ class _Actions extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed:
-                        busy ? null : () => appState.run('启动目标', Hider.launch),
+                        busy ? null : () => appState.run('启动目标', Parasite.launch),
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('启动应用'),
                   ),
@@ -381,10 +381,10 @@ class OverlayCard extends StatelessWidget {
     final s = appState;
     try {
       if (s.overlayRunning) {
-        await Su.stopOverlay();
+        await Bridge.stopOverlay();
         s.output = '悬浮窗已停止';
       } else {
-        await Su.startOverlay();
+        await Bridge.startOverlay();
         s.output = '悬浮窗已启动：小球在左上角，可拖动，点开是操作面板';
       }
     } catch (e) {
@@ -393,7 +393,7 @@ class OverlayCard extends StatelessWidget {
     await s.refresh();
     // the window is the authority: if it did not come up, say why and offer the system page
     if (!s.overlayRunning) {
-      final err = await Su.overlayError();
+      final err = await Bridge.overlayError();
       s.output = (s.output +
               (err.isEmpty
                   ? '\n如果小球没有出现，多半是缺「显示在其他应用上层」权限，点下面的授权按钮。'
@@ -445,7 +445,7 @@ class OverlayCard extends StatelessWidget {
                 onPressed: appState.busy
                     ? null
                     : () async {
-                        await Su.requestOverlayPermission();
+                        await Bridge.requestOverlayPermission();
                         await appState.refresh();
                       },
                 icon: const Icon(Icons.layers, size: 18),
@@ -502,7 +502,7 @@ class _CaptureRowState extends State<_CaptureRow> {
                 ? null
                 : () => appState.run(
                       '截帧 $_frames 帧',
-                      () => Hider.trigger(frames: _frames),
+                      () => Parasite.trigger(frames: _frames),
                     ),
             icon: busy
                 ? const SizedBox(
@@ -520,7 +520,7 @@ class _CaptureRowState extends State<_CaptureRow> {
 }
 
 class _DetailCard extends StatelessWidget {
-  final HiderState state;
+  final ParasiteState state;
   const _DetailCard({required this.state});
 
   @override

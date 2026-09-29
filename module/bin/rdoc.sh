@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# RenderDoc Hider (KSU) - on-device control script.
+# RDC Parasite - on-device control script.
 #
 # Everything the WebUI, action.sh and the PC-side scripts do goes through here, so there is one
 # implementation of "what does armed mean". Runs as root (KSU WebUI exec / action.sh / su).
@@ -12,7 +12,7 @@
 #   rdoc.sh log [n]             tail the layer's logcat lines
 #   rdoc.sh set <key> <value>   update config (targets|settings_gate|force_debuggable|so_file)
 #
-# Config lives in /data/adb/rdoc_hider/config.sh (not in the module dir, so a module update does
+# Config lives in /data/adb/parasite/config.sh (not in the module dir, so a module update does
 # not reset it). Everything is best-effort-or-verify: KSU's su is denied setattr on the app's
 # lib dir on some ROMs, so chown/chmod/chcon are advisory and the directory listing is the check.
 
@@ -25,7 +25,7 @@ case "$SELF" in
   *) SELF=$PWD/$SELF ;;
 esac
 MODDIR=$(cd "$(dirname "$SELF")/.." 2>/dev/null && pwd)
-DATADIR=/data/adb/rdoc_hider
+DATADIR=/data/adb/parasite
 CONF=$DATADIR/config.sh
 
 # ---- defaults, overridden by config.sh -------------------------------------------------------

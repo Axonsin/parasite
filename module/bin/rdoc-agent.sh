@@ -8,10 +8,10 @@
 #
 # Channel: files in the app's own private directory - the app needs no permission to write there,
 # Android already keeps other apps out, and root can read and write it (verified on device):
-#   <app files>/rdoc_token   written by the app once; every request must echo it
-#   <app files>/rdoc_req     written by the app: line 1 token, line 2 command, then one argument per
+#   <app files>/parasite_token   written by the app once; every request must echo it
+#   <app files>/parasite_req     written by the app: line 1 token, line 2 command, then one argument per
 #                            line (so arguments may contain spaces)
-#   <app files>/rdoc_res     written by this agent: line 1 token, line 2 exit code, then the output
+#   <app files>/parasite_res     written by this agent: line 1 token, line 2 exit code, then the output
 # The request is unlinked before it runs, so one request is executed exactly once, and the response
 # is written through a temp file + rename so the app never reads a half-written reply.
 #
@@ -20,11 +20,11 @@
 #
 # usage: rdoc-agent.sh [--once|--stop]
 
-APPDIR="${APPDIR:-/data/data/com.renderdochider.console/files}"
-REQ="$APPDIR/rdoc_req"
-RES="$APPDIR/rdoc_res"
-TOK="$APPDIR/rdoc_token"
-DATADIR=/data/adb/rdoc_hider
+APPDIR="${APPDIR:-/data/data/com.rdcparasite.console/files}"
+REQ="$APPDIR/parasite_req"
+RES="$APPDIR/parasite_res"
+TOK="$APPDIR/parasite_token"
+DATADIR=/data/adb/parasite
 PIDFILE=$DATADIR/agent.pid
 
 SELF=$0
@@ -38,7 +38,7 @@ SCRIPT="$MODDIR/bin/rdoc.sh"
 ONCE=0
 [ "$1" = "--once" ] && ONCE=1
 
-LOG=/data/adb/rdoc_hider/agent.log
+LOG=/data/adb/parasite/agent.log
 log() { echo "$(date +%H:%M:%S) rdoc-agent: $*" >> "$LOG"; }
 
 if [ "$1" = "--stop" ]; then

@@ -1,4 +1,4 @@
-# RD 控制台（Flutter APK）—— 使用与实现
+# RDC Parasite（Flutter APK）—— 使用与实现
 
 模块的 WebUI 只能做基本操作，细分设置和悬浮窗在这个 APK 里。它是 **Flutter 写的主界面 + 自写的
 Kotlin 浮窗/前台服务/执行通道**（没有用第三方浮窗插件）。
@@ -13,15 +13,15 @@ Kotlin 浮窗/前台服务/执行通道**（没有用第三方浮窗插件）。
 与其让用户为这个工具放宽隐藏策略，模块自己提供了执行通道：
 
 ```
-App 私有目录（/data/data/com.renderdochider.console/files）
-  rdoc_token   App 生成一次的随机串，每个请求必须回显
-  rdoc_req     App 写：第 1 行 token，第 2 行命令，之后每行一个参数
-  rdoc_res     Agent 写：第 1 行 token，第 2 行退出码，之后是输出
+App 私有目录（/data/data/com.rdcparasite.console/files）
+  parasite_token   App 生成一次的随机串，每个请求必须回显
+  parasite_req     App 写：第 1 行 token，第 2 行命令，之后每行一个参数
+  parasite_res     Agent 写：第 1 行 token，第 2 行退出码，之后是输出
 ```
 
 模块里的 **root 侧 Agent**（`module/bin/rdoc-agent.sh`，由 `service.sh` 开机启动，或
-`rdoc.sh agent start` 手动启动）每 0.3 秒看一次 `rdoc_req`，把请求翻译成 `rdoc.sh <args>` 或
-`sh -c <script>` 执行，然后把结果写回 `rdoc_res`。请求在执行前先被 unlink，所以一条请求只会执行
+`rdoc.sh agent start` 手动启动）每 0.3 秒看一次 `parasite_req`，把请求翻译成 `rdoc.sh <args>` 或
+`sh -c <script>` 执行，然后把结果写回 `parasite_res`。请求在执行前先被 unlink，所以一条请求只会执行
 一次；响应走临时文件 + rename，App 不会读到半个回复。
 
 这个通道的好处：App 不需要任何权限、不弹 su 授权、不留 su 痕迹；坏处：有一个 root 循环进程
@@ -32,7 +32,7 @@ App 私有目录（/data/data/com.renderdochider.console/files）
 ```sh
 bash scripts/build_app.sh            # release（首次会自动生成签名 keystore）
 bash scripts/build_app.sh debug      # debug 版，便于看 logcat
-adb install -r local/RenderDocConsole-<version>-release.apk
+adb install -r local/RDCParasite-<version>-release.apk
 ```
 
 前置条件（本机已配好）：Flutter SDK（`D:\flutter`，脚本用 `FLUTTER=` 覆盖）、

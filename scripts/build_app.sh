@@ -65,7 +65,7 @@ echo "building APK ($MODE)…"
 
 SRC="$APP/build/app/outputs/flutter-apk/app-$MODE.apk"
 VER="$(grep -a '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')"
-OUT="$REPO/local/RenderDocConsole-${VER}-${MODE}.apk"
+OUT="$REPO/local/RDCParasite-${VER}-${MODE}.apk"
 mkdir -p "$REPO/local"
 cp "$SRC" "$OUT"
 

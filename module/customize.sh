@@ -1,11 +1,11 @@
 #!/system/bin/sh
-# KernelSU / SukiSU installer for RenderDoc Hider.
+# KernelSU / SukiSU installer for RDC Parasite.
 # KernelSU sets $MODPATH to the extracted module dir and provides ui_print.
 SKIPUNZIP=0
 
-ui_print "- RenderDoc Hider (KSU)"
+ui_print "- RDC Parasite"
 ui_print "- 层文件: tools/libVkLayer_GLES_RenderDoc.so"
-ui_print "- 配置/状态: /data/adb/rdoc_hider (升级模块不会重置)"
+ui_print "- 配置/状态: /data/adb/parasite (升级模块不会重置)"
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/rdoc.sh" 0 0 0755
@@ -16,7 +16,7 @@ set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 
 # user config lives outside the module dir so reinstalling/updating keeps it
-DATADIR=/data/adb/rdoc_hider
+DATADIR=/data/adb/parasite
 mkdir -p "$DATADIR"
 if [ ! -f "$DATADIR/config.sh" ]; then
   cat > "$DATADIR/config.sh" <<'EOF'

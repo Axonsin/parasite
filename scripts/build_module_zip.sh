@@ -2,7 +2,7 @@
 # Build a flashable KernelSU / SukiSU module zip from module/ + tools/.
 #
 # usage: bash scripts/build_module_zip.sh [output.zip]
-#   default output: local/KSU_renderdochider_<version>.zip
+#   default output: local/parasite_<version>.zip
 #
 # The zip root must contain module.prop (KernelSU requirement), so the staging copy is the contents
 # of module/ with the layer .so added under tools/. module/src (the trigger's C source, which needs
@@ -12,7 +12,7 @@ set -eu
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 VER="$(grep -a '^version=' "$REPO/module/module.prop" | cut -d= -f2)"
-OUT="${1:-$REPO/local/KSU_renderdochider_${VER}.zip}"
+OUT="${1:-$REPO/local/parasite_${VER}.zip}"
 
 if [ ! -f "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" ]; then
   echo "missing layer so: tools/libVkLayer_GLES_RenderDoc_patched.so" >&2

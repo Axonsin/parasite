@@ -1,4 +1,4 @@
-# RenderDoc Hider 插件（KSU / SukiSU）使用与实现说明
+# RDC Parasite 插件（KSU / SukiSU）使用与实现说明
 
 这是一个 KernelSU / SukiSU Ultra 模块：在管理器里打开模块的 **WebUI**，选好目标应用、武装，
 之后**在手机上就能完成截帧**，不需要 PC。本文只讲插件这一层；PC 侧的脚本流程（`scripts/`）仍然
@@ -10,7 +10,7 @@
 ## 安装
 
 ```sh
-bash scripts/build_module_zip.sh          # 产出 local/KSU_renderdochider_v0.3.0.zip
+bash scripts/build_module_zip.sh          # 产出 local/parasite_v0.3.0.zip
 ```
 
 然后在 SukiSU Ultra 管理器「模块 → 从存储安装」选择该 zip（或 `ksud module install <zip>`）。
@@ -18,9 +18,9 @@ bash scripts/build_module_zip.sh          # 产出 local/KSU_renderdochider_v0.3
 > **注意：KernelSU 把新模块先解压到 `/data/adb/modules_update/`，重启后才生效。**
 > 不想重启时（本次实测用的方法）：
 > ```sh
-> su -c 'cp -a /data/adb/modules_update/KSU_renderdochider/. /data/adb/modules/KSU_renderdochider/ \
->        && rm -rf /data/adb/modules_update/KSU_renderdochider \
->        && rm -f /data/adb/modules/KSU_renderdochider/update'
+> su -c 'cp -a /data/adb/modules_update/parasite/. /data/adb/modules/parasite/ \
+>        && rm -rf /data/adb/modules_update/parasite \
+>        && rm -f /data/adb/modules/parasite/update'
 > ```
 > 管理器刷新后即可看到模块卡片、WebUI 按钮和 action 按钮。
 
@@ -29,9 +29,9 @@ bash scripts/build_module_zip.sh          # 产出 local/KSU_renderdochider_v0.3
 ```
 module/
   module.prop            模块卡片；description 会被脚本改写为当前状态（已武装/未武装 + 目标）
-  customize.sh           安装：设置权限、生成 /data/adb/rdoc_hider/config.sh
+  customize.sh           安装：设置权限、生成 /data/adb/parasite/config.sh
   action.sh              卡片上的 action 按钮：是"武装/解除"的开关
-  uninstall.sh           卸载：删除已投送的层、还原属性/settings、清理 /data/adb/rdoc_hider
+  uninstall.sh           卸载：删除已投送的层、还原属性/settings、清理 /data/adb/parasite
   bin/rdoc.sh            全部动作的唯一实现（status/arm/disarm/trigger/launch/captures/delete/log/set/action）
   bin/rdoc-trigger       arm64 静态小工具：在设备上直连层的 target control 抽象 socket 触发截帧
   bin/rdoc-agent.sh      root 侧代理：手机 App 通过它执行 rdoc.sh（本 ROM 上应用看不到 su）
@@ -40,7 +40,7 @@ module/
   tools/libVkLayer_GLES_RenderDoc.so   要投送的捕获层（打包时从仓库 tools/ 拷入）
 ```
 
-配置与状态放在 **`/data/adb/rdoc_hider/`**（模块目录之外），升级模块不会重置。
+配置与状态放在 **`/data/adb/parasite/`**（模块目录之外），升级模块不会重置。
 
 ## WebUI 能做什么
 
@@ -57,14 +57,14 @@ module/
 命令行等价物（都在设备上以 root 运行）：
 
 ```sh
-sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh status
-sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh arm
-sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh launch
-sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh trigger 1
-sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh disarm
+sh /data/adb/modules/parasite/bin/rdoc.sh status
+sh /data/adb/modules/parasite/bin/rdoc.sh arm
+sh /data/adb/modules/parasite/bin/rdoc.sh launch
+sh /data/adb/modules/parasite/bin/rdoc.sh trigger 1
+sh /data/adb/modules/parasite/bin/rdoc.sh disarm
 ```
 
-配置项（`/data/adb/rdoc_hider/config.sh`，或用 `rdoc.sh set <key> <value>` 改）：
+配置项（`/data/adb/parasite/config.sh`，或用 `rdoc.sh set <key> <value>` 改）：
 
 | key | 默认 | 含义 |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh disarm
 
 | 步骤 | 结果 |
 | --- | --- |
-| `ksud module install` + 手动提权到 `modules/` | 模块卡片出现，`/data/adb/rdoc_hider/config.sh` 生成 |
+| `ksud module install` + 手动提权到 `modules/` | 模块卡片出现，`/data/adb/parasite/config.sh` 生成 |
 | `rdoc.sh status` | 完整 JSON：目标、属性、lib 目录、pid、端口、产物列表 |
 | `rdoc.sh arm` | 层投送成功，`ro.force.debuggable=1`、`enable_gpu_debug_layers=1`、`gpu_debug_app` 正确 |
 | `rdoc.sh trigger 1` | `CAPTURE /storage/.../frame55677.rdc`，退出码 0 |
@@ -147,7 +147,7 @@ sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh disarm
 - **协议版本**：`rdoc-trigger` 硬编码协议版本 9（renderdoc 1.46）。换用其它 renderdoc 版本的层
   时，需要改 `src/rdoc_trigger.c` 里的 `PROTOCOL_VERSION` 重新编译。
 
-## 手机 App（RD 控制台）
+## 手机 App（RDC Parasite）
 
 `app/` 是一个 Flutter 工程，作为模块的"大头设置 + 悬浮窗"界面；它不直接调 su，而是通过
 `bin/rdoc-agent.sh` 这个 root 侧代理执行 `rdoc.sh`。安装、权限、已知问题和实测记录见
@@ -155,7 +155,7 @@ sh /data/adb/modules/KSU_renderdochider/bin/rdoc.sh disarm
 
 ## 维护说明（两个仓库的分工）
 
-- 本仓库（KSU_renderdochider）：**部署与编排**——模块、脚本、文档、审计报告。设备上的一切
+- 本仓库（parasite）：**部署与编排**——模块、脚本、文档、审计报告。设备上的一切
   操作（武装/截帧/清理）都在这里。
 - `D:/Projects/renderdoc`（fork，分支 `feature/renderdic_customhook`）：**层的源码**——
   注入逻辑、句柄守卫、探针、strip 选项。在设备上跑出来的那个 `.so` 出自这里，所以改截帧逻辑

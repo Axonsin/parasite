@@ -1,4 +1,4 @@
-package com.renderdochider.console
+package com.rdcparasite.console
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -6,6 +6,6 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        HiderChannel(flutterEngine, this).register()
+        ModuleChannel(flutterEngine, this).register()
     }
 }

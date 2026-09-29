@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # Runs when the module is uninstalled. Standalone on purpose: the module directory may already be
 # gone by the time this runs, so nothing here sources the module's scripts - the config in
-# /data/adb/rdoc_hider is read directly and the layer is removed with the same rules rdoc.sh uses.
-DATADIR=/data/adb/rdoc_hider
+# /data/adb/parasite is read directly and the layer is removed with the same rules rdoc.sh uses.
+DATADIR=/data/adb/parasite
 CONF=$DATADIR/config.sh
 TARGETS=com.hottagames.yh.laohu
 SO_FILE=libVkLayer_GLES_RenderDoc.so
