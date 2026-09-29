@@ -69,8 +69,16 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
 - [ ] 用 NDK 构建移植版 hider（Zygisk_renderdochider 的 hide_* 套件，standalone so，
       wrap+LD_PRELOAD 加载，config so_pattern 匹配 libVkLayer_GLES_RenderDoc）
 - [ ] renderdic fork 安卓加固：IGNORE_LAYERS 自动探测 preload、socket 名/端口改_random、
-      debug.rdoc 前缀改名、full strip
-- [ ] TP 长时游玩稳定性观察（当前仅 2 分钟判定通过）
+      debug.rdoc 前缀改名
+      （full strip 已在 2026-09-29 落地：`-DSTRIP_ANDROID_LIBRARY=On`，见文末「流程固化」）
+- [ ] **帧生成模块陈旧句柄问题（待后来者根治）**：现在只是被各销毁入口的守卫"挡住"——不再崩溃，
+      但被丢弃的对象泄漏、帧生成模块自己仍持着陈旧句柄。完整 TODO（现象、日志/墓碑证据、复现时机、
+      两种根治方向）写在 renderdic 源码 `renderdoc/driver/vulkan/vk_resources.h` 的
+      `TODO(NTE-FRAMEGEN-STALE-HANDLE)`；要复现取证时 `grep -rn NTE-DIAG` 取消注释探针重编译。
+- [ ] TP 长时游玩稳定性观察（当前仅 3 分钟判定通过）
+- [ ] 回放环境：本机 NVIDIA 缺 `VK_QCOM_render_pass_shader_resolve`，需 Adreno 机器或设备端回放。
+      .rdc 已是 LZ4 压缩后体积（capture 端默认开，`vk_core.cpp` 的 SectionFlags），如需更小可换
+      ZSTD（读取端已支持），2026-09-29 决定本轮不动。
 
 ## NTE 截帧的未解问题（2026-09-28 状态）
 
@@ -101,9 +109,13 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
    反而失效（原因未查清），保持只设 ro.force.debuggable=1。
 
 ## 本仓库结构
-- `tools/libVkLayer_GLES_RenderDoc_patched.so` — fork 补丁构建（arm64, stripped），
-  构建命令：见 renderdic 仓库 `build-android-arm64/`（cmake+ninja+NDK r30）
+- `tools/libVkLayer_GLES_RenderDoc_patched.so` — fork 补丁构建（arm64，stripped ~21MB）。
+  构建环境：WSL `~/build-android-arm64`，NDK r16b + interceptor-lib(LLVM 4.0.1)，Makefile 生成器；
+  投送用 `-DSTRIP_ANDROID_LIBRARY=On`，上机排查用**不要** strip（见文末「流程固化」）
 - `scripts/setup_nte.ps1` / `cleanup_nte.ps1` / `capture_nte.py` — 一键部署/还原/截帧
+- `scripts/round.sh` — 一轮完整流程（部署→启动→点击→截帧→拉回→判读→产物校验）；
+  `scripts/vkcheck.sh` — logcat 判读；`scripts/verify_rdc.py` — 产物校验（pymodule）
+- `local/` — 本机产物（logcat dump、拉回的 .rdc、rdpy pymodule），gitignore
 - `module/` — KSU 兼容模块壳（customize.sh，非 Magisk update-binary）
 
 ## 2026-09-28 深度攻坚更新：QGL GLES-on-VK 真相与 VK 层路线
@@ -224,10 +236,113 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
   （22:52 frame=3462 / 22:56 frame=3473 两次成功，游戏均存活 2 分钟以上）。
   说明崩溃的真正来源是"陈旧句柄被误判为本层对象"，不是"挂了探测实例"；
   `injectfrom` 保留为诊断开关（默认 1），日常投送不需要它。
-- 一键复现：`bash D:\Projects\renderdoc\.zcode\scratch\round.sh <so路径>`（部署→启动→点击→截帧→判读），
-  日志判读 `vkcheck.sh`，产物校验 `verify_rdc.py`。
+- 一键复现：`bash scripts/round.sh <so路径>`（部署→启动→点击→截帧→拉回→判读→产物校验），
+  日志判读 `scripts/vkcheck.sh`，产物校验 `scripts/verify_rdc.py`；
+  每轮结束必须跑 `scripts/cleanup_nte.ps1` 还原设备（见下「流程固化」）。
 
-### 判定成功的日志特征
-- `VKINJECT: skip (index 0 < injectfrom-1 1) app='UE'` + `VKINJECT: injecting ... app='HT' engine='UnrealEngine5.6'`
-- `vk_wsi_funcs.cpp: VKPRESENT: frame N ... swapchains 1`
-- 不再出现 `wrapped_pool.h(116) - Error - Resource being deleted through wrong pool`
+### 流程固化 / 可复现性（2026-09-29）
+
+脚本从 renderdic 仓库的 `.zcode/scratch` 迁到本仓库 `scripts/`，路径全部参数化（默认用本仓库
+`tools/` 里的产物，可用参数覆盖；Windows 路径转换交给 `cygpath`）：
+
+```
+bash scripts/round.sh [so路径]      # 一轮：部署→启动→点击(1519,1566)→截帧→adb pull→vkcheck→verify_rdc
+                                    #   PULL=0 可跳过拉取；PKG/TAP_X/TAP_Y/START_WAIT/ENTER_WAIT 可覆盖
+bash scripts/vkcheck.sh [logcat]    # 判读；默认 ../local/verify_run.log
+python scripts/verify_rdc.py <rdc>  # 产物校验；pymodule 从 RDPY_DIR 或 ../local/rdpy 找
+powershell -File scripts/cleanup_nte.ps1   # 每轮收尾必跑：还原属性/settings、删除层 so
+```
+
+构建（WSL；strip 是链接后的 POST_BUILD 步骤，改了源码要先删产物再构建，否则不会重跑）：
+
+```
+# 上机测试/排查崩溃（保留 DWARF，~383MB）
+cd ~/build-android-arm64 && source env.sh && make -j12 renderdoc
+# 投送部署（stripped，~21MB；同目录会留 .so.dbg，符号没丢）
+rm -f lib/libVkLayer_GLES_RenderDoc.so lib/libVkLayer_GLES_RenderDoc.so.dbg
+cmake -DSTRIP_ANDROID_LIBRARY=On . && make -j12 renderdoc
+```
+
+**注意：需要上机测试/归因崩溃时不要 strip**——去掉 DWARF 后设备 tombstone 没法用
+addr2line / llvm-symbolizer / ndk-stack 符号化。这条警告写在 renderdic 的 `CMakeLists.txt`
+选项处、`renderdoc/CMakeLists.txt` 的 strip 命令处和 `docs/CONTRIBUTING/Compiling.md`；
+`scripts/setup_nte.ps1` 也会对 >100MB 的 so 打警告（提示这看起来是未 strip 的构建）。
+
+探针策略：2026-09-29 起所有临时诊断探针（DESTROYLOG/CREATELOG/DEVICELOG/VKPRESENT/GL 路径探针）
+都改成**注释保留**，以 `NTE-DIAG` 标记，`grep -rn NTE-DIAG` 可以一次找全并按需取消注释重编译；
+只留 `VKINJECT: injecting/already enabled ...` 一行（每进程 ≤3 行，是"层有没有进渲染实例"的直接
+证据）。因此 `vkcheck.sh` 的第 1/4 段在默认构建下只会看到那一行注入判定。
+
+## 2026-09-29 收尾：探针回收 / SO 瘦身 / 流程固化
+
+### 本轮改动
+1. **探针回收**：上一轮为定位"注入进不了渲染实例"和"帧生成陈旧句柄崩溃"加的探针
+   （DESTROYLOG / CREATELOG / DEVICELOG / VKPRESENT + GL 路径 3 处）全部**注释保留**，标记
+   `NTE-DIAG`：`grep -rn NTE-DIAG` 一次找全，取消注释即可重编译复用。只留
+   `VKINJECT: injecting/already enabled ...` 一行（每进程 ≤3 行）；所有守卫
+   （`IS_OUR_WRAPPER` / `FORWARD_OR_DROP_FOREIGN` / `IsWrappedHandleStrict`）保持启用。
+   renderdic 提交：`598027dfe`。
+2. **帧生成模块留详细 TODO**：`TODO(NTE-FRAMEGEN-STALE-HANDLE)`（renderdic 源码
+   `renderdoc/driver/vulkan/vk_resources.h`）写清了现象、日志/墓碑证据、复现时机、现有缓解的代价
+   （丢弃 ⇒ 泄漏）与两种根治方向。renderdic 提交：`d17da000e`。
+3. **SO 瘦身**：`-DSTRIP_ANDROID_LIBRARY=On` 落地：**383,077,272 ⇒ 28,938,872 字节**（约 13×）。
+   注意不是早先估的 21MB——本构建静态链了 interceptor-lib 的 LLVM，`.text` 本身 ~19MB；21MB 那份是
+   另一个构建树的产物。符号没丢：strip 前会先复制 `<so>.dbg`（383,077,272 字节，与未 strip 版逐字节
+   相同），`readelf --dyn-syms` 数量 strip 前后一致（11651），入口点与 build-id 都在。
+   "测试/排查不要 strip" 的警告写进 renderdic 的 `CMakeLists.txt` 选项处、`renderdoc/CMakeLists.txt`
+   的 strip 命令处、`docs/CONTRIBUTING/Compiling.md`；本仓库 `setup_nte.ps1` 对 >100MB 的 so 打警告。
+4. **流程固化**：`round.sh` / `vkcheck.sh` / `verify_rdc.py` 迁入本仓库 `scripts/`（路径参数化、
+   `cygpath` 转 Windows 路径、判读串改成实测真实字符串），构建/部署/清理命令见上一节。
+
+### 实测（两轮，均通过）
+| 轮次 | 层产物 | 结果 |
+|---|---|---|
+| Round 1 | 未 strip 383MB（符号齐全，排查用） | `frame3433` 591,179,524 B；OpenFile Success；进程存活 7 分钟以上 |
+| Round 2 | **stripped 28.9MB（投送版）** | `frame3425` 582,121,718 B；OpenFile Success；进程存活 6 分钟以上 |
+
+两轮都走完：loader 发现 `added global layer 'VK_LAYER_RENDERDOC_Capture'` → 两条 VKINJECT 注入线
+→ `Initialised capture layer in Vulkan instance.` → `Starting capture` / `Finished capture, Frame N` /
+`Written to disk: <path>.rdc`；logcat 里**没有任何探针行**（证明注释生效）；无 `Fatal signal`。
+PC 端 `verify_rdc.py`：`OpenFile: Success`；`OpenCapture` 因本机 NVIDIA 缺
+`VK_QCOM_render_pass_shader_resolve` 无法回放，现在报 `VERIFY_FILE_OK_NO_LOCAL_REPLAY`（退出码 0，
+把"文件有效"与"本机可回放"分开）。
+
+压缩（层日志原话）：`Compressed from 908312384 bytes to 590686872 (65.03 %)`（Round 1）、
+`907600640 to 581626502 (64.08 %)`（Round 2）——`.rdc` 的体积已经是 LZ4 压过一遍的结果。
+
+### 新发现：守卫在日常运行中就会触发
+两次运行的启动后 ~11-14 秒处都有同一组丢弃日志（logcat 与层文件日志都能看到）：
+```
+DestroyPipeline: dropping implausible handle 0000000003E954D9
+DestroyPipelineLayout: dropping implausible handle 0000000AFFFFFFFF
+DestroyDescriptorPool: dropping implausible handle 0000000000000005
+DestroyDescriptorSetLayout: dropping implausible handle 0000001BFFFFFFFF / 0000000000000005 / 0000003100000009
+```
+这些值都不可能是驱动句柄（小整数 / 未映射值），说明某个模块确实会用"非句柄"的值来销毁对象。
+不会崩（守卫拦住），但每个丢弃要么真泄漏一个对象、要么只是重复销毁（无害）——日志区分不了，需要
+DESTROYLOG 探针拿到 caller。这条已补进源码 TODO，说明泄漏不是崩溃那一次才有的特例。
+
+### 投送产物
+- `tools/libVkLayer_GLES_RenderDoc_patched.so` = 28,938,872 字节，
+  sha256 `28348bfd2b092b51719f2d7dc4b55c0d34b397a9aa1a0e07663c431c7b613159`
+  （对应 renderdic 分支 HEAD `0aa4daab2` 的源码；旧那份 21MB 是注入/守卫修复之前的，实际已失效）
+- 设备侧两个旧 `.rdc`（09-28 的 frame3462/frame3473）保留未动；本轮两个新 `.rdc` 在 `local/`，
+  桌面 `NTE-rdc\` 另有 09-28 两份的副本
+
+### 判定成功的日志特征（2026-09-29 更新：探针已注释，判据改为下面这些）
+
+- loader 发现并加载：`added global layer 'VK_LAYER_RENDERDOC_Capture' from library '<libdir>/libVkLayer_GLES_RenderDoc.so'`
+  + `Loaded layer VK_LAYER_RENDERDOC_Capture`
+- 注入：`VKINJECT: injecting VK_LAYER_RENDERDOC_Capture app='HT' engine='UnrealEngine5.6' caller=.../libUnreal.so`
+  （默认还会有 `app='UE' engine='UE'` 的能力探测实例也被注入——这是设计行为）
+- 层起来：`vk_device_funcs.cpp(984) - Log - Initialised capture layer in Vulkan instance.`
+- 截帧（层自己的文件日志 `RenderDoc_app_<日期>.log` 最直接）：
+  `Starting capture` → `Finished capture, Frame N` →
+  `Finishing write to section 1 (renderdoc/internal/framecapture). Compressed from X to Y (65.03 %)` →
+  `Captured Vulkan frame with 866 MB capture section in 2.2 seconds` → `Written to disk: <path>.rdc`
+- 设备上出现新 `.rdc`（约 590MB），PC 端 `scripts/verify_rdc.py` 报 `OpenFile: Success`
+- 无 `Fatal signal`，进程存活（本轮实测 7 分钟以上）
+- **旧的 `VKPRESENT: frame N` 判据已随探针注释而消失**（需要时 `grep -rn NTE-DIAG` 取消注释重编译）；
+  overlay 是画面上的字，日志里没有，只能肉眼确认
+- 若出现 `dropping implausible handle ...` / `not one of our wrapped objects ...`：说明又有模块拿
+  非句柄值来销毁对象。不会崩，但可能泄漏——见 `TODO(NTE-FRAMEGEN-STALE-HANDLE)`
