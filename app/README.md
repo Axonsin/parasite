@@ -1,4 +1,6 @@
-# RDC Parasite (RDC Parasite console)
+# Parasite
+
+Parasite 的全称为 RDC Parasite，界面、安装后的应用名及 APK 文件名统一使用短名称。
 
 Flutter front-end for the `parasite` module: the detailed settings and the floating
 overlay live here, the module keeps the basic operations (its WebUI is intentionally minimal).

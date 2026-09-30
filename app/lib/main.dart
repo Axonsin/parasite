@@ -15,7 +15,7 @@ class ConsoleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'RDC Parasite',
+      title: 'Parasite',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
@@ -159,7 +159,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ];
         return Scaffold(
           appBar: AppBar(
-            title: const Text('RDC Parasite'),
+            title: const Text('Parasite'),
             actions: [
               IconButton(
                 tooltip: '刷新状态',

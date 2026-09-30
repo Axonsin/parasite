@@ -1,9 +1,9 @@
 #!/system/bin/sh
-# KernelSU / SukiSU installer for RDC Parasite.
+# KernelSU / SukiSU installer for Parasite.
 # KernelSU sets $MODPATH to the extracted module dir and provides ui_print.
 SKIPUNZIP=0
 
-ui_print "- RDC Parasite"
+ui_print "- Parasite"
 ui_print "- 层文件: tools/libVkLayer_GLES_RenderDoc.so"
 ui_print "- 配置/状态: /data/adb/parasite (升级模块不会重置)"
 

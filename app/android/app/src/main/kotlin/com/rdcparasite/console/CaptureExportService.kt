@@ -81,7 +81,7 @@ class CaptureExportService : Service() {
         running = true
     }
     private fun notification(text: String, progress: Int): Notification = Notification.Builder(this, "exports")
-        .setSmallIcon(android.R.drawable.ic_menu_save).setContentTitle("RDC Parasite 导出")
+        .setSmallIcon(android.R.drawable.ic_menu_save).setContentTitle("Parasite 导出")
         .setContentText(text).setOngoing(true).setProgress(100, progress, progress == 0).build()
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (activeId != null) return START_STICKY

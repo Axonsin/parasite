@@ -67,8 +67,11 @@ echo "building APK ($MODE)…"
 "$FLUTTER" build apk "--$MODE"
 
 SRC="$APP/build/app/outputs/flutter-apk/app-$MODE.apk"
-VER="$(grep -a '^version:' pubspec.yaml | awk '{print $2}' | tr -d '\r')"
-OUT="$REPO/local/RDCParasite-${VER}-${MODE}.apk"
+if [ "$MODE" = release ]; then
+  OUT="$REPO/local/parasite.apk"
+else
+  OUT="$REPO/local/parasite-${MODE}.apk"
+fi
 mkdir -p "$REPO/local"
 cp "$SRC" "$OUT"
 

@@ -119,7 +119,7 @@ class OverlayService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(CHANNEL_ID, "悬浮窗", NotificationManager.IMPORTANCE_LOW)
-            ch.description = "RDC Parasite悬浮窗运行中"
+            ch.description = "Parasite 悬浮窗运行中"
             nm.createNotificationChannel(ch)
         }
         val stop = PendingIntent.getService(
@@ -132,7 +132,7 @@ class OverlayService : Service() {
         )
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(this)
-        return b.setContentTitle("RDC Parasite悬浮窗")
+        return b.setContentTitle("Parasite 悬浮窗")
             .setContentText("点通知回到应用，或在这里关闭悬浮窗")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(open)

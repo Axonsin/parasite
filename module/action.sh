@@ -2,7 +2,7 @@
 # KernelSU action menu. The input reader is killed as soon as a key is selected.
 MODDIR=${0%/*}
 selected=0
-echo 'RDC Parasite · 音量+切换，音量-确认，30秒无操作退出'
+echo 'Parasite · 音量+切换，音量-确认，30秒无操作退出'
 while :; do
   case "$selected" in
     0) label='启动 root 代理' ;;

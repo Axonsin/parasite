@@ -18,7 +18,7 @@ from validate_export_recovery import ADB, FILES, SH, adb, root
 REPO = Path(__file__).resolve().parents[1]
 BACKUP = Path(r'E:\Download\RDCParasite\20260930-implementation')
 LOCAL = REPO / 'local'
-RELEASE = LOCAL / 'release-v0.5.0'
+RELEASE = LOCAL / 'release-parasite'
 GAME = 'com.hottagames.yh.laohu'
 MODULE = '/data/adb/modules/parasite'
 
@@ -151,7 +151,7 @@ def package(audited):
     RELEASE.mkdir(parents=True, exist_ok=True)
     artifacts = {
         'parasite_v0.5.0.zip': LOCAL / 'parasite_v0.5.0.zip',
-        'RDCParasite-0.2.0+2-release.apk': REPO / 'app/build/app/outputs/flutter-apk/app-release.apk',
+        'parasite.apk': REPO / 'app/build/app/outputs/flutter-apk/app-release.apk',
         'rdoc-capture': REPO / 'module/bin/rdoc-capture',
         'rdoc-trigger': REPO / 'module/bin/rdoc-trigger',
         'libVkLayer_GLES_RenderDoc.so': REPO / 'tools/libVkLayer_GLES_RenderDoc_patched.so',
@@ -175,9 +175,13 @@ def package(audited):
     ]
     for name in names:
         shutil.copy2(LOCAL / name, evidence / name)
+    for name in ('branding-app.png', 'branding-webui.png', 'branding-app-ui.json'):
+        if (LOCAL / name).is_file():
+            shutil.copy2(LOCAL / name, evidence / name)
     shutil.copy2(BACKUP / 'manifest.json', evidence / 'backup-manifest.json')
     build_info = {
         'module_version': 'v0.5.0', 'module_api': 3, 'app_version': '0.2.0+2',
+        'display_name': 'Parasite', 'apk_filename': 'parasite.apk',
         'device_audit_at': audited['audited_at'], 'device': 'HA29QMVJ', 'android_api': 35,
         'renderdoc_source_head': subprocess.check_output(['git', '-C', r'D:\Projects\renderdoc', 'rev-parse', 'HEAD'], text=True).strip(),
         'parasite_source_head': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
@@ -197,12 +201,14 @@ def package(audited):
         'backup_root': str(BACKUP),
     }
     save_json(RELEASE / 'BUILD_INFO.json', build_info)
-    readme = """# RDC Parasite v0.5.0 / App 0.2.0+2
+    readme = """# Parasite v0.5.0 / App 0.2.0+2
+
+Parasite 的全称为 RDC Parasite，界面、安装后的应用名及 APK 使用短名称。
 
 在 KernelSU 管理器安装 parasite_v0.5.0.zip；模块更新保留原 config.sh。
 APK 使用原 release keystore 签名，可覆盖安装并保留 App 数据：
 
-    adb -s HA29QMVJ install -r RDCParasite-0.2.0+2-release.apk
+    adb -s HA29QMVJ install -r parasite.apk
 
 本机实测版本已经部署，无需重复安装或重启设备。更换目标前解除武装。
 手机导出在 Download/RDCParasite，原游戏 RDC 保留。

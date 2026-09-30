@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# RDC Parasite - on-device control script.
+# Parasite - on-device control script.
 #
 # Everything the WebUI, action.sh and the PC-side scripts do goes through here, so there is one
 # implementation of "what does armed mean". Runs as root (KSU WebUI exec / action.sh / su).

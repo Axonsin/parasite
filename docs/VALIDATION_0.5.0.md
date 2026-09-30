@@ -1,4 +1,6 @@
-# RDC Parasite v0.5.0 / App 0.2.0+2 验证报告
+# Parasite v0.5.0 / App 0.2.0+2 验证报告
+
+本报告保留 P0–P4 首次交付的安装包名称、哈希及实测证据。后续名称调整后的安装包为 `local/release-parasite/parasite.apk`，新哈希见该目录 SHA256SUMS.txt；功能和版本不变。
 
 2026-09-30 在设备 HA29QMVJ（Lenovo TB322FC，Android 15 / API 35，Adreno 830）完成 P0–P4 实现与本机验收。历史及本轮新 RDC 均完成绘制事件执行、颜色纹理读回和 PNG 输出。帧生成按约定保持禁用。
 

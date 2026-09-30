@@ -120,9 +120,9 @@ settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游�
    反而失效（原因未查清），保持只设 ro.force.debuggable=1。
 
 ## 本仓库结构
-- `app/` — **手机 App（RDC Parasite，Flutter）**：细分设置 + 悬浮窗；通过模块的 root 侧代理执行
+- `app/` — **手机 App（Parasite，Flutter）**：细分设置 + 悬浮窗；通过模块的 root 侧代理执行
   `rdoc.sh`（本 ROM 上应用看不到 su）。见 [APP.md](APP.md)
-- `scripts/build_app.sh` — 构建/签名 APK（`local/RDCParasite-<ver>-release.apk`）
+- `scripts/build_app.sh` — 构建/签名 APK（`local/parasite.apk`）
 - `module/` — **KSU 插件本体**（WebUI + 设备端脚本 + 触发工具）：选目标应用、武装、启动、
   一键截帧都在管理器里完成，不需要 PC。详见 [MODULE.md](MODULE.md)
 - `scripts/build_module_zip.sh` — 打可刷入的模块 zip（`local/parasite_vX.zip`）

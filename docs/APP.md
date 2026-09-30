@@ -1,6 +1,8 @@
-# RDC Parasite App 0.2.0+2
+# Parasite App 0.2.0+2
 
 Flutter 主界面配合 Kotlin 悬浮窗、权限桥接与前台导出服务。模块 API 3 提供完整功能；API 2 保留基础控制，新功能提示升级。
+
+App、模块 WebUI 和通知统一显示 Parasite，APK 文件名为 `parasite.apk`。Android 包 ID 保持 `com.rdcparasite.console`，覆盖安装继续保留数据和现有模块请求通道。
 
 ## 使用
 
