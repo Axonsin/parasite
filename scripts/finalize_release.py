@@ -175,7 +175,15 @@ def package(audited):
     ]
     for name in names:
         shutil.copy2(LOCAL / name, evidence / name)
-    for name in ('branding-app.png', 'branding-webui.png', 'branding-app-ui.json'):
+    for name in (
+        'branding-app.png', 'branding-webui.png', 'branding-app-ui.json',
+        'control-validation.json', 'status-timing-before.json', 'control-ui-validation.json',
+        'control-app-agent.log', 'control-app-armed.png', 'control-app-disarmed.png',
+        'control-app-armed-pending.png', 'control-app-disarmed-pending.png',
+        'control-app-armed-ui.json', 'control-app-disarmed-ui.json',
+        'control-webui-armed.png', 'control-webui-disarmed.png',
+        'control-webui-armed-pending.png', 'control-webui-disarmed-pending.png',
+    ):
         if (LOCAL / name).is_file():
             shutil.copy2(LOCAL / name, evidence / name)
     shutil.copy2(BACKUP / 'manifest.json', evidence / 'backup-manifest.json')

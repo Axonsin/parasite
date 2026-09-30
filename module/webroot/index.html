@@ -39,6 +39,7 @@
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   button.danger { color: var(--err); }
   button:disabled { opacity: .5; }
+  button.state-button.primary:disabled { opacity: 1; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .muted { color: var(--muted); }
@@ -101,8 +102,8 @@
   <div class="card">
     <h2>操作</h2>
     <div class="grid2">
-      <button id="btnarm" class="primary">武装</button>
-      <button id="btndisarm">解除</button>
+      <button id="btnarm" class="state-button" aria-pressed="false" disabled>武装</button>
+      <button id="btndisarm" class="state-button" aria-pressed="false" disabled>解除</button>
     </div>
     <div class="grid2" style="margin-top:8px">
       <button id="btnlaunch">启动应用</button>
@@ -146,6 +147,9 @@ const KSU = window.ksu || window.apatch;
 const MOD = "/data/adb/modules/parasite";
 const SH = MOD + "/bin/rdoc.sh";
 let STATE = null;
+let CONTROL_PENDING = null;
+let stateRevision = 0;
+let refreshPromise = null;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
@@ -179,39 +183,88 @@ async function run(args, label) {
   out((label || args) + " …", true);
   try {
     const r = await exec("sh " + SH + " " + (Array.isArray(args) ? args.map(quote).join(" ") : args));
-    const txt = (r.stdout + (r.stderr ? "\n" + r.stderr : "")).trim();
+    let control = null;
+    if (Array.isArray(args) && args[0] === 'control') {
+      try { control = JSON.parse(r.stdout); } catch (_) { /* errors may be plain text */ }
+    }
+    const txt = ((control?.output ?? r.stdout) + (r.stderr ? "\n" + r.stderr : "")).trim();
     out((label ? label + "\n" : "") + (txt || ("(退出码 " + r.code + "，无输出)")));
-    return { code: r.code, text: txt };
+    return { code: r.code, text: txt, controlState: control?.state };
   } catch (e) {
     out("执行失败：" + e.message);
     return { code: -1, text: "" };
   }
 }
 
-async function refresh() {
-  const r = await exec("sh " + SH + " status");
-  try {
-    STATE = JSON.parse(r.stdout);
-  } catch (e) {
-    out("状态解析失败：\n" + (r.stdout || r.stderr).slice(0, 800));
-    return;
-  }
+function refresh() {
+  if (refreshPromise) return refreshPromise;
+  const revision = stateRevision;
+  refreshPromise = (async () => {
+    try {
+      const r = await exec("sh " + SH + " status");
+      if (revision !== stateRevision || CONTROL_PENDING !== null) return;
+      const snapshot = JSON.parse(r.stdout);
+      STATE = snapshot;
+      render();
+    } catch (e) {
+      if (revision !== stateRevision || CONTROL_PENDING !== null) return;
+      out("读取状态失败：" + e.message);
+    }
+  })().finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
+
+async function changeArmed(desired) {
+  if (CONTROL_PENDING !== null) return;
+  CONTROL_PENDING = desired;
+  stateRevision++;
   render();
+  try {
+    // Some managers block the renderer inside their exec bridge; paint pending first.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const args = STATE?.capabilities?.fast_control ? ['control', desired ? 'arm' : 'disarm'] : [desired ? 'arm' : 'disarm'];
+    const r = await run(args, desired ? '武装：写入层 + 设置属性' : '解除：删除层 + 还原属性');
+    const control = r.controlState;
+    if (control && typeof control.armed === 'boolean' && Array.isArray(control.targets)) {
+      STATE = { ...STATE, armed: control.armed, targets: control.targets,
+        props: { ...STATE.props, ...control.props } };
+      stateRevision++;
+    } else {
+      // An old refresh must not be reused as the result of a new mutation.
+      if (refreshPromise) await refreshPromise;
+      CONTROL_PENDING = null;
+      await refresh();
+    }
+  } finally {
+    CONTROL_PENDING = null;
+    render();
+  }
 }
 
 function render() {
   const s = STATE;
+  if (!s) return;
   $("ver").textContent = (s.module && s.module.version) || "—";
-  $("armstate").textContent = s.armed
-    ? "层已寄生到目标应用（重启应用后生效）"
-    : "未武装 — 未向任何应用写入层文件";
+  const pending = CONTROL_PENDING !== null;
+  $("armstate").innerHTML = pending
+    ? '<span class="spin"></span>' + (CONTROL_PENDING ? '正在武装…' : '正在解除…')
+    : (s.armed ? "层已寄生到目标应用（重启应用后生效）" : "未武装 — 未向任何应用写入层文件");
+  for (const [id, desired] of [['btnarm', true], ['btndisarm', false]]) {
+    const selected = s.armed === desired;
+    $(id).classList.toggle('primary', selected);
+    $(id).setAttribute('aria-pressed', String(selected));
+    $(id).disabled = pending || selected;
+  }
+  $("btnlaunch").disabled = pending;
+  $("btrig").disabled = pending;
+  for (const id of ['btncaps', 'btndelall', 'agentstart', 'agentstop', 'agentboot']) $(id).disabled = pending;
 
   const t = (s.targets || []).find(t => t.package === active()) || {};
-  $("btnpick").disabled = !!s.armed;
+  $("btnpick").disabled = pending || !!s.armed;
   $("targets").innerHTML = (s.targets || []).map((t, i) =>
-    '<div class="row"><button class="grow" data-select="' + i + '" ' + (s.armed ? 'disabled' : '') + '>' +
+    '<div class="row"><button class="grow" data-select="' + i + '" ' + (pending || s.armed ? 'disabled' : '') + '>' +
     esc(t.package) + (t.package === active() ? ' · 当前' : '') + '</button><button data-remove="' + i + '" ' +
-    (s.armed || s.targets.length < 2 ? 'disabled' : '') + '>移除</button></div>').join('');
+    (pending || s.armed || s.targets.length < 2 ? 'disabled' : '') + '>移除</button></div>').join('');
   $("targets").querySelectorAll('[data-select]').forEach(b => b.onclick = async () => {
     await run(['select-target', s.targets[Number(b.dataset.select)].package], '选择目标'); await refresh();
   });
@@ -219,7 +272,7 @@ function render() {
     await run(['target-remove', s.targets[Number(b.dataset.remove)].package], '移除目标'); await refresh();
   });
   $("agentboot").checked = Number(s.config?.agent ?? 1) === 1;
-  exec('sh ' + SH + ' agent status').then(r => { $("agentstate").textContent = r.stdout.trim(); });
+  $("agentstate").textContent = s.agent?.running ? 'running (pid ' + (s.agent.pid || '?') + ')' : 'not running';
   $("tpkg").textContent = t.package || "—";
   $("tlabel").textContent = t.installed ? (t.pid ? "运行中 (pid " + t.pid + ")" : "已安装") : "未安装";
   if (t.package) {
@@ -239,7 +292,7 @@ function render() {
     ["gpu_debug_layers", esc(s.props ? s.props.enable_gpu_debug_layers : "?")],
     ["gpu_debug_app", esc(s.props && s.props.gpu_debug_app || "-")],
     ["目标 lib 目录", '<span class="mono">' + esc(t.libdir || "-") + "</span>"],
-    ["层是否在 lib 目录", t.deployed ? "是（" + esc((t.deployed_sha || "").slice(0, 12)) + "…）" : "否"],
+    ["层是否在 lib 目录", t.deployed ? "是" + (t.deployed_sha ? "（" + esc(t.deployed_sha.slice(0, 12)) + "…）" : '') : "否"],
     ["target control 端口", esc(String(s.port || "-"))],
   ].map(([k, v]) => "<div>" + k + "</div><div>" + v + "</div>").join("");
 
@@ -248,7 +301,7 @@ function render() {
     ? caps.map((c, i) =>
         '<div class="cap"><div class="grow"><div class="mono">' + esc(c.name) + "</div>" +
         '<div class="muted">' + mb(c.size) + " · " + esc(when(c.mtime)) + "</div></div>" +
-        '<button class="small danger" data-del="' + i + '">删除</button></div>').join("")
+        '<button class="small danger" data-del="' + i + '" ' + (pending ? 'disabled' : '') + '>删除</button></div>').join("")
     : "（还没有截帧产物）";
   $("caps").querySelectorAll("[data-del]").forEach((b) => {
     b.onclick = async () => {
@@ -315,18 +368,8 @@ async function pickPackages() {
 }
 
 $("btnpick").onclick = pickPackages;
-$("btnarm").onclick = async () => {
-  $("btnarm").disabled = true;
-  await run("arm", "武装：写入层 + 设置属性");
-  $("btnarm").disabled = false;
-  refresh();
-};
-$("btndisarm").onclick = async () => {
-  $("btndisarm").disabled = true;
-  await run("disarm", "解除：删除层 + 还原属性");
-  $("btndisarm").disabled = false;
-  refresh();
-};
+$("btnarm").onclick = () => changeArmed(true);
+$("btndisarm").onclick = () => changeArmed(false);
 $("btnlaunch").onclick = async () => { await run("launch", "启动目标应用"); refresh(); };
 $("btrig").onclick = async () => {
   const n = Math.max(1, Math.min(10, parseInt($("frames").value || "1", 10)));

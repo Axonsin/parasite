@@ -47,6 +47,9 @@ WebUI 添加 / 移除 / 选择目标，显示当前目标、层状态和产物�
 
 ```sh
 status
+control arm
+control disarm
+control state
 arm
 launch
 trigger 1 auto
@@ -69,6 +72,10 @@ diagnostics
 ```
 
 产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
+
+status 新增 `capabilities.fast_control=true`。`control arm|disarm` 与原命令执行相同操作、共用互斥锁，并在同一响应返回 `{"code":退出码,"output":"命令输出","state":{"armed":布尔值,"targets":[实际目标状态],"props":实际属性}}`；即使操作失败，也以响应中的实际状态更新界面。`control state` 只读轻量状态。控制响应不计算 SO 哈希、枚举产物或扫描 logcat，App / WebUI 合并这些实时字段并保留原完整快照；未声明能力的旧模块使用原命令。
+
+WebUI 与 App 的武装 / 解除按钮高亮当前实际状态，操作期间禁用重复点击并显示处理中提示。WebUI 在调用管理器 exec 前先完成一帧绘制，避免原生桥接阻塞页面时看不到等待提示；旧刷新响应不能回退新状态。
 
 缩略图输出和导出暂存仅允许 App captures 目录内已存在的普通文件，规范化路径校验拒绝越界 / 符号链接，保持 App 文件属主和标签。
 

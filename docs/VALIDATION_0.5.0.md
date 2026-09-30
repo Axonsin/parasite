@@ -1,6 +1,6 @@
 # Parasite v0.5.0 / App 0.2.0+2 验证报告
 
-本报告保留 P0–P4 首次交付的安装包名称、哈希及实测证据。后续名称调整后的安装包为 `local/release-parasite/parasite.apk`，新哈希见该目录 SHA256SUMS.txt；功能和版本不变。
+本报告保留 P0–P4 首次交付的安装包名称、哈希及实测证据。后续名称与 UI 修复后的安装包为 `local/release-parasite/parasite.apk`，新哈希见该目录 SHA256SUMS.txt，版本保持不变；武装状态修复的追加验收见下文。
 
 2026-09-30 在设备 HA29QMVJ（Lenovo TB322FC，Android 15 / API 35，Adreno 830）完成 P0–P4 实现与本机验收。历史及本轮新 RDC 均完成绘制事件执行、颜色纹理读回和 PNG 输出。帧生成按约定保持禁用。
 
@@ -96,6 +96,24 @@ PC 备份位于 `E:\Download\RDCParasite\20260930-implementation\HA29QMVJ\<包�
 - 原模块运行目录备份保留于设备 `/data/adb/parasite/module-v0.4-backup`。本轮更新没有重启设备。
 
 最初 PC 配置备份的 Windows 换行转换曾导致直接回传时包含 CRLF；发现后已规范化为 LF、恢复原值，并重做最后悬浮窗验收。备份脚本已显式使用 LF，最终审计按原配置内容核对通过，没有删除或损坏游戏 RDC。
+
+## 武装状态与反馈延迟修复（追加验收）
+
+App 与 WebUI 原先把“武装”按钮固定设为主色，解除后仍保持高亮。现在未武装时高亮“解除”，已武装时高亮“武装”；执行期间立即显示“正在武装 / 解除”，禁用重复操作，返回后采用模块确认的实际状态。失败不会提前显示成功，操作前的迟到完整快照不能覆盖已确认状态。
+
+App 原刷新先用完整 status 探测 agent，再查询一次完整 status；实机单次完整查询为 2.829 / 3.094 秒，重复查询解释了约 5–6 秒的等待。现在刷新只查询一次；武装 / 解除通过 `capabilities.fast_control` 使用同一操作返回的轻量状态，跳过后续 SO 哈希、产物枚举和日志扫描。旧模块仍使用原命令加一次新 status，不自动重试操作。WebUI 先绘制等待提示，再调用管理器 exec，避免桥接阻塞绘制。
+
+2026-09-30 在 HA29QMVJ 完成追加验收：
+
+| 场景 | 结果 / 证据 |
+| --- | --- |
+| App 两种状态与等待提示 | 已查看 armed / disarmed / pending 截图；顶部、按钮与属性一致，产物数保留 22；`control-app-*.png` / `control-app-*-ui.json` |
+| App 实际通道响应 | 武装 0.502 秒、解除 0.501 秒；UUID 请求 / 响应时间匹配，后面没有额外 status；`control-app-agent.log` / `control-ui-validation.json` |
+| WebUI 两种状态与等待提示 | 已查看武装、解除及两张正在处理截图；当前状态高亮正确；`control-webui-*.png` |
+| 根命令与失败状态 | 武装 0.622 秒、解除 0.567 秒；缺失 SO 的武装失败返回非零与 armed=false；finally 恢复原配置、解除武装；`control-validation.json` |
+| 回归与构建 | Flutter analyze 无问题，10 项 Flutter 测试通过，release APK 构建成功；3 项 WebUI 测试通过，覆盖先绘制提示、重复点击、迟到快照与失败状态 |
+
+以上响应时间分别来自 App 请求 / 响应日志与 adb 根命令计时，不是 UIAutomator dump 的耗时，也不代表正在排队时的固定延迟。配置和权限未改动，游戏 / App 测试服务停止，root agent 保持原 PID 13773，原 22 份 RDC 的大小 / 时间与备份清单仍一致。交付文件已更新，最终哈希和设备对应关系以最新 SHA256SUMS.txt / final-audit.json 为准。
 
 ## 尚未覆盖的环境与后续范围
 

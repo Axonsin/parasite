@@ -31,6 +31,7 @@ CONF=$DATADIR/config.sh
 # Lock before reading config so a waiting command never works from a stale snapshot.
 _operation=$1
 [ "$1" != agent ] || _operation=agent-$2
+[ "$1" != control ] || _operation=$2
 case "$_operation" in
   arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
     mkdir -p "$DATADIR"
@@ -218,6 +219,7 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
+"capabilities":{"fast_control":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$LAUNCH_ACTIVITY")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
@@ -228,6 +230,42 @@ cmd_status() {
 "targets":[$_targets_json],
 "captures":[$_caps]}
 EOF
+}
+
+# Only the live control fields: no SO hashing, capture enumeration or logcat scan.
+# Returned in the same locked operation as arm/disarm so the UI need not round-trip status.
+cmd_control_state() {
+  _control_armed=false
+  _control_targets=""
+  for pkg in $TARGETS; do
+    _control_lib=$(app_libdir "$pkg" 2>/dev/null)
+    _control_installed=false; _control_deployed=false
+    [ -z "$_control_lib" ] || _control_installed=true
+    if [ -n "$_control_lib" ] && [ -f "$_control_lib/$SO_FILE" ]; then
+      _control_deployed=true; _control_armed=true
+    fi
+    [ -z "$_control_targets" ] || _control_targets="$_control_targets,"
+    _control_targets="$_control_targets{\"package\":\"$pkg\",\"installed\":$_control_installed,\"libdir\":\"$(json_escape "$_control_lib")\",\"deployed\":$_control_deployed,\"pid\":\"$(pidof "$pkg" 2>/dev/null | tr -d '\r')\"}"
+  done
+  cat <<EOF
+{"armed":$_control_armed,"targets":[$_control_targets],
+"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"}}
+EOF
+}
+
+cmd_control() {
+  case "$1" in
+    state) cmd_control_state; return ;;
+    arm) _control_output=$(cmd_arm 2>&1); _control_code=$? ;;
+    disarm) _control_output=$(cmd_disarm 2>&1); _control_code=$? ;;
+    *) echo 'control arm|disarm|state'; return 1 ;;
+  esac
+  # Preserve multi-line human output inside one JSON string.
+  _control_text=$(json_escape "$_control_output" | awk 'BEGIN { sep="" } { printf "%s%s", sep, $0; sep="\\n" }')
+  printf '{"code":%s,"output":"%s","state":' "$_control_code" "$_control_text"
+  cmd_control_state
+  printf '}\n'
+  return "$_control_code"
 }
 
 # ---- root-side agent (see bin/rdoc-agent.sh: how the console app reaches root on this ROM) ----
@@ -575,6 +613,7 @@ cmd_action() {
 
 case "$1" in
   status) shift; cmd_status "$@" ;;
+  control) shift; cmd_control "$@" ;;
   arm) shift; cmd_arm "$@" ;;
   disarm) shift; cmd_disarm "$@" ;;
   trigger) shift; cmd_trigger "$@" ;;

@@ -14,6 +14,8 @@ App、模块 WebUI 和通知统一显示 Parasite，APK 文件名为 `parasite.a
 
 SO 导入先暂存，校验 ELF64、小端、AArch64、共享库和 RenderDoc 层入口，再备份原文件并替换；武装期间禁止导入。诊断文件在 `/sdcard/Download/rdoc_diag_*.txt`。
 
+武装 / 解除按钮按模块确认的实际状态高亮：已武装时高亮“武装”，未武装时高亮“解除”。点击立即显示“正在武装 / 解除”，处理期间禁用重复操作；失败时保留实际状态并显示错误，不提前显示成功。
+
 ## 权限与导出
 
 - 系统悬浮窗授权从 App 跳转到系统设置。此 ROM 的 `Settings.canDrawOverlays()` 可能仍返回 false；以窗口是否实际添加成功和错误回显为准。
@@ -30,6 +32,8 @@ SO 导入先暂存，校验 ELF64、小端、AArch64、共享库和 RenderDoc �
 私有目录为 `/data/user/0/com.rdcparasite.console/files`。每个新 App 进程更新 token，避免导出恢复时接收旧进程的响应。API 3 请求依次为 token、`@request=<UUID>`、命令、每行一个参数；响应为 token、相同 ID、退出码、输出。原子 rename 提交，拒绝迟到 / 串包响应。超时报告“可能仍在执行”，不自动重发截帧或删除。首次 status 使用兼容 API 2 的旧格式；旧响应超时后更换 token，避免误接迟到结果。
 
 从管理器启动的 agent 优先进入 init 挂载命名空间，并使用标准 `/data/user/0` 路径，避免管理器中 `/data/data` 缺失。
+
+App 刷新只请求一次完整 status，不再为检测 agent 先重复查询一次。支持 `capabilities.fast_control` 的模块在武装 / 解除响应内直接返回实际控制状态，保留已有产物和设置快照，避免操作后等待完整统计。旧模块回退为原命令加一次新 status；超时不会自动重发操作。刷新使用版本校验，操作前的迟到快照不能覆盖已确认的新状态。
 
 ## 构建与验证
 

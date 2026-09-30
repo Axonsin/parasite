@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -44,6 +45,8 @@ class AppState extends ChangeNotifier {
   String statusError = '';
   String output = '';
   bool busy = false;
+  bool? pendingArmed;
+  int _statusRevision = 0;
   bool agentReady = false;
   bool overlayPermission = false;
   bool overlayRunning = false;
@@ -54,11 +57,7 @@ class AppState extends ChangeNotifier {
   Future<void> refresh() =>
       _refreshTask ??= _refreshOnce().whenComplete(() => _refreshTask = null);
   Future<void> _refreshOnce() async {
-    try {
-      agentReady = await Bridge.agentReady();
-    } catch (_) {
-      agentReady = false;
-    }
+    final revision = _statusRevision;
     // each of these is independent: one failing probe must not stop the status from loading
     try {
       overlayPermission = await Bridge.hasOverlayPermission();
@@ -69,23 +68,65 @@ class AppState extends ChangeNotifier {
     try {
       notifications = await Bridge.notificationState();
     } catch (_) {}
-    if (!agentReady) {
-      state = null;
-      statusError =
-          '模块的 root 代理没有响应。请在模块的 WebUI 或 action 按钮里执行一次「启动代理」'
-          '（命令行：sh /data/adb/modules/parasite/bin/rdoc.sh agent start）。'
-          '这台设备的 susfs 会把 su 从应用命名空间里摘掉，所以本应用不直接调 su，一切由模块代跑。';
-      notifyListeners();
-      return;
-    }
     try {
       final s = await Parasite.status();
+      if (revision != _statusRevision) return;
+      agentReady = s != null;
       state = s;
       statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
+      if (revision != _statusRevision) return;
       statusError = '刷新失败：$e';
     }
     notifyListeners();
+  }
+
+  Future<void> _refreshAfterMutation() async {
+    // An older in-flight refresh is discarded by the revision check; never reuse it.
+    final previous = _refreshTask;
+    if (previous != null) await previous;
+    await refresh();
+  }
+
+  Future<void> setArmed(bool desired) async {
+    if (busy) return;
+    _statusRevision++;
+    busy = true;
+    pendingArmed = desired;
+    final label = desired ? '武装' : '解除';
+    output = '$label …';
+    notifyListeners();
+    try {
+      if (state?.fastControl == true) {
+        final r = await Parasite.control(desired);
+        Map<String, dynamic>? response;
+        try {
+          response = (jsonDecode(r.stdout) as Map).cast<String, dynamic>();
+        } catch (_) {}
+        output = '$label\n${response?['output'] ?? r.text}';
+        if (response?['state'] is Map) {
+          state = state!.withControl(
+            (response!['state'] as Map).cast<String, dynamic>(),
+          );
+          statusError = '';
+          agentReady = true;
+          _statusRevision++;
+        } else {
+          await _refreshAfterMutation();
+        }
+      } else {
+        final r = await (desired ? Parasite.arm() : Parasite.disarm());
+        output = '$label\n${r.text}';
+        await _refreshAfterMutation();
+      }
+    } catch (e) {
+      output = '$label\n执行异常：$e';
+      await _refreshAfterMutation();
+    } finally {
+      pendingArmed = null;
+      busy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> loadApps() async {
@@ -99,6 +140,8 @@ class AppState extends ChangeNotifier {
     Future<ExecResult> Function() action, {
     bool refreshAfter = true,
   }) async {
+    if (busy) return;
+    _statusRevision++;
     busy = true;
     output = '$label …';
     notifyListeners();
@@ -108,9 +151,9 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       output = '$label\n执行异常：$e';
     }
+    if (refreshAfter) await _refreshAfterMutation();
     busy = false;
     notifyListeners();
-    if (refreshAfter) await refresh();
   }
 }
 
@@ -213,7 +256,7 @@ class ControlPage extends StatelessWidget {
                   '当前层不支持属性触发（debug.rdoc.capturenow），截帧会自动回退到 socket 方式。'
                   '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新武装。',
             ),
-          _StatusHeader(state: s),
+          _StatusHeader(state: s, pendingArmed: appState.pendingArmed),
           const SizedBox(height: 12),
           _Actions(state: s),
           const SizedBox(height: 12),
@@ -257,7 +300,8 @@ class WarningCard extends StatelessWidget {
 
 class _StatusHeader extends StatelessWidget {
   final ParasiteState? state;
-  const _StatusHeader({required this.state});
+  final bool? pendingArmed;
+  const _StatusHeader({required this.state, this.pendingArmed});
 
   @override
   Widget build(BuildContext context) {
@@ -282,12 +326,34 @@ class _StatusHeader extends StatelessWidget {
                     color: armed ? c.primary : c.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Text(
-                    armed ? '已武装' : '未武装',
-                    style: TextStyle(
-                      color: armed ? c.onPrimary : c.onSurfaceVariant,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (pendingArmed != null) ...[
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: armed ? c.onPrimary : c.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        pendingArmed != null
+                            ? (pendingArmed! ? '正在武装…' : '正在解除…')
+                            : (s == null
+                                  ? '状态未知'
+                                  : armed
+                                  ? '已武装'
+                                  : '未武装'),
+                        style: TextStyle(
+                          color: armed ? c.onPrimary : c.onSurfaceVariant,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -354,6 +420,31 @@ class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final busy = appState.busy;
+    final armed = state?.armed;
+    final colors = Theme.of(context).colorScheme;
+    Widget stateButton(bool desired, IconData icon, String label) {
+      final selected = armed == desired;
+      final background = selected ? colors.primary : Colors.transparent;
+      final foreground = selected ? colors.onPrimary : colors.onSurfaceVariant;
+      return Semantics(
+        selected: selected,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: background,
+            foregroundColor: foreground,
+            disabledBackgroundColor: background,
+            disabledForegroundColor: foreground,
+            side: BorderSide(color: selected ? colors.primary : colors.outline),
+          ),
+          onPressed: busy || armed == null || selected
+              ? null
+              : () => appState.setArmed(desired),
+          icon: Icon(icon),
+          label: Text(label),
+        ),
+      );
+    }
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -388,25 +479,9 @@ class _Actions extends StatelessWidget {
                 ),
             Row(
               children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () => appState.run('武装', Parasite.arm),
-                    icon: const Icon(Icons.shield_moon),
-                    label: const Text('武装'),
-                  ),
-                ),
+                Expanded(child: stateButton(true, Icons.shield_moon, '武装')),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () => appState.run('解除', Parasite.disarm),
-                    icon: const Icon(Icons.gpp_bad),
-                    label: const Text('解除'),
-                  ),
-                ),
+                Expanded(child: stateButton(false, Icons.gpp_bad, '解除')),
               ],
             ),
             const SizedBox(height: 10),

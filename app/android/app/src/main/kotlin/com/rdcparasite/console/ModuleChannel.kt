@@ -76,7 +76,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 }
                 "agentState" -> pool.execute {
                     // the agent answering *is* the check: there is no su to probe on this ROM
-                    val r = AgentClient.exec(activity, "status", 12000)
+                    val r = AgentClient.exec(activity, "agent status", 12000)
                     activity.runOnUiThread {
                         result.success(mapOf("granted" to r.ok, "detail" to r.text))
                     }

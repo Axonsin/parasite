@@ -263,6 +263,8 @@ class ParasiteState {
   final String configuredOverlay;
   final String launchActivity;
   final bool agentEnabled;
+  final bool fastControl;
+  final Map<String, dynamic> snapshot;
 
   const ParasiteState({
     required this.api,
@@ -291,7 +293,25 @@ class ParasiteState {
     this.configuredOverlay = 'unset',
     this.launchActivity = '',
     this.agentEnabled = true,
+    this.fastControl = false,
+    this.snapshot = const {},
   });
+
+  /// Keep capture metadata and settings while replacing authoritative live control fields.
+  ParasiteState withControl(Map<String, dynamic> control) {
+    if (control['armed'] is! bool || control['targets'] is! List) {
+      throw const FormatException('控制状态缺少 armed / targets');
+    }
+    return ParasiteState.fromJson({
+      ...snapshot,
+      'armed': control['armed'],
+      'targets': control['targets'],
+      'props': {
+        ...(snapshot['props'] as Map? ?? {}),
+        ...(control['props'] as Map? ?? {}),
+      },
+    });
+  }
 
   TargetState? get first =>
       targetList.where((t) => t.package == activeTarget).firstOrNull ??
@@ -309,6 +329,8 @@ class ParasiteState {
         v == null ? 0 : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
     String asStr(dynamic v) => v == null ? '' : '$v';
     return ParasiteState(
+      snapshot: Map.unmodifiable(j),
+      fastControl: (j['capabilities'] as Map?)?['fast_control'] == true,
       api: asInt(j['api']),
       moduleVersion: asStr(mod['version']),
       moduleDir: asStr(mod['dir']),
@@ -378,6 +400,10 @@ class Parasite {
 
   static Future<ExecResult> arm() => _run('arm', timeoutMs: 90000);
   static Future<ExecResult> disarm() => _run('disarm', timeoutMs: 60000);
+  static Future<ExecResult> control(bool armed) => Bridge.moduleArgs([
+    'control',
+    armed ? 'arm' : 'disarm',
+  ], timeoutMs: 90000);
   static Future<ExecResult> launch() => _run('launch', timeoutMs: 30000);
   static Future<ExecResult> overlay(String state) => _run('overlay $state');
   static Future<ExecResult> setKey(String key, String value) =>
