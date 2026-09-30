@@ -153,6 +153,11 @@ sh /data/adb/modules/parasite/bin/rdoc.sh disarm
 `bin/rdoc-agent.sh` 这个 root 侧代理执行 `rdoc.sh`。安装、权限、已知问题和实测记录见
 [APP.md](APP.md)。
 
+## 交接 / 待办
+
+`docs/TODO.md` 是给下一个接手的人准备的：已完成与已验证的基线、未在真机点过的功能清单、层的遗留
+（帧生成）、环境与验证循环、以及这台设备上的各种坑。
+
 ## 维护说明（两个仓库的分工）
 
 - 本仓库（parasite）：**部署与编排**——模块、脚本、文档、审计报告。设备上的一切
