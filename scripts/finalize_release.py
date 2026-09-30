@@ -183,6 +183,10 @@ def package(audited):
         'control-app-armed-ui.json', 'control-app-disarmed-ui.json',
         'control-webui-armed.png', 'control-webui-disarmed.png',
         'control-webui-armed-pending.png', 'control-webui-disarmed-pending.png',
+        'app-picker-validation.json', 'picker-native.log', 'picker-reported.png', 'picker-before.png', 'picker-after.png',
+        'picker-search-label.png', 'picker-search-package.png',
+        'picker-after-ui.json', 'picker-search-label-ui.json', 'picker-search-package-ui.json',
+        'prior-full-audit.json', 'prior-full-status.json',
     ):
         if (LOCAL / name).is_file():
             shutil.copy2(LOCAL / name, evidence / name)
@@ -191,6 +195,7 @@ def package(audited):
         'module_version': 'v0.5.0', 'module_api': 3, 'app_version': '0.2.0+2',
         'display_name': 'Parasite', 'apk_filename': 'parasite.apk',
         'device_audit_at': audited['audited_at'], 'device': 'HA29QMVJ', 'android_api': 35,
+        'device_audit_scope': audited.get('audit_scope', 'full-acceptance'),
         'renderdoc_source_head': subprocess.check_output(['git', '-C', r'D:\Projects\renderdoc', 'rev-parse', 'HEAD'], text=True).strip(),
         'parasite_source_head': subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], text=True).strip(),
         'source_changes': {
@@ -226,6 +231,8 @@ SHA256SUMS.txt 覆盖本目录及 evidence 下的文件；BUILD_INFO.json 记录
 完整 RDC 备份保留在 E:\\Download\\RDCParasite\\20260930-implementation，不重复打入交付包。
 符号文件留在 BUILD_INFO.json 所列 WSL 路径；交付包不包含签名私钥。
 """
+    if audited.get('audit_scope') == 'app-picker-update':
+        readme += "\n本次 App 查询修复保持测试前的武装状态；final-audit.json 记录本次审计范围。\n搜索证据在 evidence/app-picker-validation.json，先前完整验收保留在 evidence/prior-full-audit.json。\n"
     (RELEASE / 'README.md').write_text(readme, encoding='utf8', newline='\n')
     files = sorted(path for path in RELEASE.rglob('*') if path.is_file() and path.name != 'SHA256SUMS.txt')
     sums = ''.join(f'{sha256(path)}  {path.relative_to(RELEASE).as_posix()}\n' for path in files)

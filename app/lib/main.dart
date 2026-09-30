@@ -130,7 +130,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadApps() async {
-    if (apps.isNotEmpty) return;
+    // Installed apps and package visibility can change while this process stays alive.
     apps = await Bridge.listApps();
     notifyListeners();
   }
@@ -397,7 +397,14 @@ class _Actions extends StatelessWidget {
   const _Actions({required this.state});
 
   Future<void> _pickTarget(BuildContext context) async {
-    await appState.loadApps();
+    try {
+      await appState.loadApps();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('读取应用列表失败：$e')));
+      return;
+    }
     if (!context.mounted) return;
     final picked = await showModalBottomSheet<AppEntry>(
       context: context,

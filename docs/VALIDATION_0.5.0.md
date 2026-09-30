@@ -113,7 +113,17 @@ App 原刷新先用完整 status 探测 agent，再查询一次完整 status；�
 | 根命令与失败状态 | 武装 0.622 秒、解除 0.567 秒；缺失 SO 的武装失败返回非零与 armed=false；finally 恢复原配置、解除武装；`control-validation.json` |
 | 回归与构建 | Flutter analyze 无问题，10 项 Flutter 测试通过，release APK 构建成功；3 项 WebUI 测试通过，覆盖先绘制提示、重复点击、迟到快照与失败状态 |
 
-以上响应时间分别来自 App 请求 / 响应日志与 adb 根命令计时，不是 UIAutomator dump 的耗时，也不代表正在排队时的固定延迟。配置和权限未改动，游戏 / App 测试服务停止，root agent 保持原 PID 13773，原 22 份 RDC 的大小 / 时间与备份清单仍一致。交付文件已更新，最终哈希和设备对应关系以最新 SHA256SUMS.txt / final-audit.json 为准。
+以上响应时间分别来自 App 请求 / 响应日志与 adb 根命令计时，不是 UIAutomator dump 的耗时，也不代表正在排队时的固定延迟。配置和权限未改动，游戏 / App 测试服务停止，root agent 保持原 PID 13773，原 22 份 RDC 的大小 / 时间与备份清单仍一致。交付文件已更新，哈希见 SHA256SUMS.txt；各次设备验收以对应审计时间和范围为准。
+
+## 应用列表修复（追加验收）
+
+用户截图中的选择器只有 Parasite。原实现 `loadApps()` 在列表非空时直接返回，后续打开和搜索永久复用首次读取的结果。实测同一个旧 APK 冷启动后已能列出其他应用，因此没有保留测试候选中的 QUERY_ALL_PACKAGES 权限；最终 APK 仍通过 launcher `<queries>` 枚举启动应用。最初返回自身列表的触发条件，原版没有查询日志，尚不能从截图确定。
+
+现在每次打开选择器重新读取；原生桥接记录返回数量，并将查询异常交回 Flutter。失败显示错误提示，不继续展示旧缓存。13 项 Flutter 测试通过，新增覆盖首次只有自身、第二次列表恢复，中文应用名 / 大小写包名筛选及读取失败提示；Flutter analyze 无问题，release APK 构建成功。
+
+实机同一 App PID 4456 的连续查询均为 45 个启动入口 / 45 个包，按 `FlClash` 找到 `com.follow.clash`，按大写 `COM.HOTTAGAMES.YH.LAOHU` 找到名称“异环”的当前目标。截图、UI 树及原生查询日志保留在 `picker-*`；`app-picker-validation.json` 校验实际搜索结果、安装 APK 哈希、原签名、模块 ZIP / 设备字节与测试前状态。
+
+本次开始时已经武装，当前目标为异环。首次安装候选后的测试按钮定位与页面初始刷新发生布局变化，误触了解除；发现后按备份重新武装，并逐项确认 armed、props、targets、config、layer、agent 与基线相同，22 份 RDC 不变。最终保持开始时的武装状态，App 保留在选择器，未选择其他目标。首次完整验收的“结束未武装”属于历史状态，保留在 `prior-full-audit.json` / `prior-full-status.json`；最新 `final-audit.json` 明确标记本次为 App 更新审计。
 
 ## 尚未覆盖的环境与后续范围
 

@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
@@ -71,8 +72,13 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     }
                 }
                 "listApps" -> pool.execute {
-                    val apps = listApps()
-                    activity.runOnUiThread { result.success(apps) }
+                    try {
+                        val apps = listApps()
+                        activity.runOnUiThread { result.success(apps) }
+                    } catch (e: Exception) {
+                        Log.e("ParasiteApps", "Launcher query failed", e)
+                        activity.runOnUiThread { result.error("APP_LIST", e.message, null) }
+                    }
                 }
                 "agentState" -> pool.execute {
                     // the agent answering *is* the check: there is no su to probe on this ROM
@@ -218,6 +224,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             out.add(entry)
         }
         out.sortBy { (it["label"] as String).lowercase() }
+        Log.i("ParasiteApps", "Launcher query: ${resolved.size} activities, ${out.size} packages")
         return out
     }
 

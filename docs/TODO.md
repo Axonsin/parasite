@@ -10,6 +10,7 @@ P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALID
 - P3：本地 RDC JPEG 缩略图；可取消、持久化、大小与 SHA-256 校验的前台导出；MediaStore Download/RDCParasite 发布和 content URI 分享。目标列表与 active_target；WebUI agent 启停 / 开机开关；action 音量键菜单。
 - P4：历史及本轮新 RDC 的设备端完整回放（动作执行、纹理读回、PNG 输出）；当前层 / 符号哈希与 Build ID 已对齐。optical-flow 和 stale-handle 的关联 TODO 已保留。
 - 后续 UI 修复：App / WebUI 武装与解除高亮跟随实际状态，点击立即显示处理中；控制响应直接返回状态，移除 App 重复 status 查询并拒绝迟到快照回退。实机 App 请求到响应约 0.5 秒，根命令约 0.6 秒，失败状态与旧模块回退有回归测试。
+- 目标选择器修复：每次打开重新查询启动应用，移除首次受限列表的永久缓存；读取失败显示错误，原生查询记录数量。实机同一进程重复读取 45 个应用，名称 / 包名搜索通过，不新增完整应用查询权限。
 - 交付：模块 v0.5.0 / API 3、App 0.2.0+2、匹配 ARM64 工具。当前名称为 Parasite，APK 为 `parasite.apk`；最新安装包与 SHA256SUMS 在 `local/release-parasite/`，使用原 release keystore 覆盖安装。最初 P0–P4 验收文件保留在 `local/release-v0.5.0/`。
 
 ## 数据与设备
@@ -17,6 +18,7 @@ P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALID
 - PC 备份：`E:\Download\RDCParasite\20260930-implementation\`。manifest 记录来源、大小、时间和两端 SHA-256；原 21 份游戏 RDC、本轮新 1 份、第二目标的 2 份测试 RDC 均校验成功。
 - 删除测试只删除上述两份已备份 fixture；游戏目录的 22 份 RDC 保留。已发布到 Download 的导出文件也保留。
 - 测试结束恢复原 config，解除武装，停止游戏 / App 测试服务；root agent 恢复为测试前的运行状态。最终设备状态以验证报告及 `local/final-status.json` 为准。
+- 上一条是 P0–P4 收尾状态。后续应用列表修复开始时已武装，结束保留该状态、当前目标和原配置；本轮范围与状态见 `app-picker-validation.json`，先前完整验收保留在 `prior-full-audit.json`。
 - 模块旧版本备份保留在设备 `/data/adb/parasite/module-v0.4-backup`。
 
 ## 后续范围
