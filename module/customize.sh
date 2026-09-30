@@ -11,6 +11,8 @@ set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/rdoc.sh" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-trigger" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-agent.sh" 0 0 0755
+set_perm "$MODPATH/bin/rdoc-files.sh" 0 0 0755
+set_perm "$MODPATH/bin/rdoc-capture" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
@@ -43,6 +45,5 @@ agent=1
 EOF
 fi
 
-# the module is inert until armed from the WebUI / action button: there is deliberately no
-# post-fs-data.sh or service.sh, so an installed module changes nothing at boot.
+# Boot only starts the configured agent; layer deployment remains an explicit action.
 ui_print "- 安装完成。打开模块 WebUI（或点 action）选择目标应用并武装。"

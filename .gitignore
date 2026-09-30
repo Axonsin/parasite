@@ -1,6 +1,8 @@
 *.rdc
 *.log
 local/
+__pycache__/
+*.pyc
 
 # Flutter / Gradle build outputs (the Flutter project has its own .gitignore, but the Gradle
 # reports land outside the paths it covers)

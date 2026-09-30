@@ -1,88 +1,84 @@
 package com.rdcparasite.console
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.locks.ReentrantLock
 
-/**
- * Client for the module's root-side agent (module/bin/rdoc-agent.sh).
- *
- * Why not su: on this ROM the KernelSU su binary is not reachable from an app process at all
- * (susfs try_umount removes the KSU mount from the app's mount namespace, so /system/bin/su is
- * ENOENT for an app uid). The module therefore serves privileged commands itself, through two files
- * in this app's private directory - the app needs no permission, no root, and no visible su request.
- *
- * Protocol (see rdoc-agent.sh): request = token, command, one argument per line; response = token,
- * exit code, output. The agent unlinks the request before running it, so a command runs exactly once.
- */
+/** One fair queue for all app/overlay/log requests. API 2 starts with the legacy handshake. */
 object AgentClient {
-
     class Result(val code: Int, val stdout: String, val stderr: String) {
         val ok get() = code == 0
         val text get() = (stdout + if (stderr.isEmpty()) "" else "\n$stderr").trim()
     }
-
-    private fun files(ctx: Context): File = ctx.filesDir.absoluteFile
-
-    /** Random token created once; the agent refuses requests that do not echo it. */
-    private fun token(ctx: Context): String {
-        val f = File(files(ctx), "parasite_token")
-        if (!f.exists() || f.length() == 0L) {
-            val bytes = ByteArray(16)
-            java.security.SecureRandom().nextBytes(bytes)
-            f.writeText(bytes.joinToString("") { "%02x".format(it) })
-        }
-        return f.readText().trim()
+    private val queue = ReentrantLock(true)
+    private var correlated = false
+    private var sessionReady = false
+    fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000): Result =
+        exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs)
+    fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000): Result {
+        try { queue.lockInterruptibly() }
+        catch (_: InterruptedException) { Thread.currentThread().interrupt(); return Result(-4, "", "等待已中断，尚未提交请求") }
+        try { return request(ctx, args, timeoutMs) }
+        finally { queue.unlock() }
     }
+    fun shell(ctx: Context, script: String, timeoutMs: Long = 15000): Result =
+        exec(ctx, listOf("shell", script.replace('\n', ' ').trim()), timeoutMs)
 
-    /** Runs a module command, e.g. "status" or "trigger 1 prop" (rdoc.sh is prepended by the agent). */
-    fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000): Result {
-        val parts = cmd.trim().split(Regex("\\s+"))
-        return request(ctx, parts, timeoutMs)
-    }
-
-    /** Runs a one-line shell script as root, for things rdoc.sh has no command for. */
-    fun shell(ctx: Context, script: String, timeoutMs: Long = 15000): Result {
-        val oneLine = script.replace('\n', ' ').trim()
-        return request(ctx, listOf("shell", oneLine), timeoutMs)
-    }
-
-    private fun request(ctx: Context, parts: List<String>, timeoutMs: Long): Result {
-        val dir = files(ctx)
+    private fun request(ctx: Context, args: List<String>, timeoutMs: Long): Result {
+        if (args.isEmpty() || args.any { '\n' in it || '\r' in it })
+            return Result(-1, "", "请求参数不能含换行")
+        val dir = ctx.filesDir
         val req = File(dir, "parasite_req")
         val res = File(dir, "parasite_res")
+        val tokenFile = File(dir, "parasite_token")
+        val id = UUID.randomUUID().toString()
+        val useId = correlated
         return try {
+            // A new App process must not consume a reply from its previous process,
+            // including while a persistent export service is recovering.
+            if (!sessionReady || !tokenFile.exists() || tokenFile.length() == 0L)
+                tokenFile.writeText(UUID.randomUUID().toString().replace("-", ""))
+            sessionReady = true
+            val token = tokenFile.readText().trim()
+            val lines = listOf(token) + (if (useId) listOf("@request=$id") else emptyList()) + args
+            val pending = File(dir, "parasite_req.tmp")
+            pending.writeText(lines.joinToString("\n") + "\n")
             res.delete()
-            // the trailing newline matters: the agent reads the arguments line by line and read()
-            // drops a final partial line that has no newline after it
-            req.writeText((listOf(token(ctx)) + parts).joinToString("\n") + "\n")
-
-            val deadline = System.currentTimeMillis() + timeoutMs
-            var text: String? = null
-            while (System.currentTimeMillis() < deadline) {
-                Thread.sleep(120)
-                if (res.exists() && res.length() > 0) {
-                    val t = res.readText()
-                    if (t.isNotBlank()) {
-                        text = t
-                        break
-                    }
-                }
+            check(pending.renameTo(req)) { "无法提交代理请求" }
+            Log.i("ParasiteAgent", "request $id ${args.first()}")
+            val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(1000)
+            while (SystemClock.elapsedRealtime() < deadline) {
+                Thread.sleep(100)
+                if (!res.exists() || res.length() == 0L) continue
+                val reply = res.readText().split('\n')
+                if (reply.firstOrNull() != token) continue
+                if (useId && reply.getOrNull(1) != "@request=$id") continue
+                if (!useId && reply.getOrNull(1)?.startsWith("@request=") == true) continue
+                val codeIndex = if (useId) 2 else 1
+                val code = reply.getOrNull(codeIndex)?.trim()?.toIntOrNull()
+                    ?: return Result(-3, "", "代理响应格式错误")
+                val body = reply.drop(codeIndex + 1).joinToString("\n").trim()
+                res.delete()
+                if (args.first() == "status" && code == 0)
+                    correlated = runCatching { JSONObject(body).optInt("api") >= 3 }.getOrDefault(false)
+                Log.i("ParasiteAgent", "response $id exit=$code")
+                return Result(code, body, "")
             }
-
-            if (text.isNullOrBlank()) {
-                req.delete()
-                return Result(
-                    -2, "",
-                    "模块的 root 代理没有响应（${timeoutMs / 1000}s 超时）。\n" +
-                        "在模块的 WebUI 或 action 里执行一次「启动代理」，或确认配置里 agent=1。"
-                )
-            }
-
-            val lines = text.split("\n")
-            val code = lines.getOrNull(1)?.trim()?.toIntOrNull() ?: -3
-            val body = lines.drop(2).joinToString("\n").trim()
-            res.delete()
-            Result(code, body, "")
+            // A timed-out command may already be executing. Never retry a mutating operation.
+            if (req.exists() && (!useId || req.readText().contains("@request=$id\n"))) req.delete()
+            // Legacy replies carry no ID: rotate the token so a late reply cannot satisfy
+            // the next request. API 3 continues to reject late replies by request ID.
+            if (!useId) tokenFile.writeText(UUID.randomUUID().toString().replace("-", ""))
+            Result(-2, "", "代理请求 $id 超时；操作可能仍在执行，未自动重试。请刷新状态确认；代理未运行时从模块 WebUI/action 启动。")
+        } catch (_: InterruptedException) {
+            if (req.exists() && (!useId || req.readText().contains("@request=$id\n"))) req.delete()
+            if (!useId) tokenFile.writeText(UUID.randomUUID().toString().replace("-", ""))
+            Thread.currentThread().interrupt()
+            Result(-4, "", "等待已中断；已提交操作未自动重试")
         } catch (e: Exception) {
             Result(-1, "", e.message ?: e.toString())
         }

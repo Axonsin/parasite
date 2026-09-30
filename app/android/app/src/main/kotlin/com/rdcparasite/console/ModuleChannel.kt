@@ -18,13 +18,15 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.io.File
+import java.security.MessageDigest
+import org.json.JSONObject
 
 /**
  * The only bridge between the Flutter UI and the device.
  *
- * Everything privileged goes through the KernelSU su binary: this app has no KernelSU library (there
- * is no app-facing one on this build), and the module's rdoc.sh is already the single implementation
- * of "what does arming mean", so the app runs it instead of duplicating it.
+ * Privileged work goes through the module's root agent. App processes cannot see su on this ROM;
+ * rdoc.sh owns deployment and capture operations, while Android APIs publish and share exports.
  */
 class ModuleChannel(private val engine: FlutterEngine, private val activity: Activity) {
 
@@ -37,6 +39,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     }
 
     private val pool = Executors.newCachedThreadPool()
+    val notifications = NotificationPermission(activity)
+    private var saveResult: MethodChannel.Result? = null
+    private var saveArgs: Map<String, Any?>? = null
 
 
 
@@ -47,7 +52,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     val cmd = call.argument<String>("cmd") ?: ""
                     val timeout = (call.argument<Int>("timeoutMs") ?: 15000).toLong()
                     pool.execute {
-                        val r = AgentClient.exec(activity, cmd, timeout)
+                        val args = call.argument<List<String>>("args")
+                        val r = if (args != null) AgentClient.exec(activity, args, timeout)
+                            else AgentClient.exec(activity, cmd, timeout)
                         activity.runOnUiThread {
                             result.success(mapOf("code" to r.code, "stdout" to r.stdout, "stderr" to r.stderr))
                         }
@@ -75,6 +82,47 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     }
                 }
                 "hasOverlayPermission" -> result.success(canDrawOverlays())
+                "notificationState" -> result.success(notifications.state())
+                "requestNotificationPermission" -> notifications.request(result, call.argument<Boolean>("force") == true)
+                "notificationSettings" -> { notifications.openSettings(); result.success(null) }
+                "thumbnail" -> pool.execute {
+                    val pkg = call.argument<String>("package") ?: ""
+                    val origin = call.argument<String>("origin") ?: "media"
+                    val name = call.argument<String>("name") ?: ""
+                    val identity = "$pkg/$origin/$name/${call.argument<Number>("mtime")}/${call.argument<Number>("size")}"
+                    val key = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
+                        .joinToString("") { "%02x".format(it) }
+                    val folder = File(activity.filesDir, "captures/thumbs").apply { mkdirs() }
+                    val image = File(folder, "$key.jpg")
+                    if (!image.exists()) image.createNewFile()
+                    val r = if (image.length() > 0) null else AgentClient.exec(activity,
+                        listOf("capture", "thumbnail", pkg, origin, name, image.absolutePath), 30000)
+                    activity.runOnUiThread { result.success(if (r == null || r.ok) image.absolutePath else null) }
+                }
+                "startExport" -> {
+                    val args = (call.arguments as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap()
+                    if (Build.VERSION.SDK_INT < 29) {
+                        if (saveResult != null) { result.error("BUSY", "保存对话框已打开", null); return@setMethodCallHandler }
+                        saveResult = result; saveArgs = args
+                        activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                            .putExtra(Intent.EXTRA_TITLE, args["name"] as? String), 7302)
+                    } else startExport(args, null, result)
+                }
+                "exportState" -> result.success(ExportStore.list(activity).map { jsonMap(it) })
+                "cancelExport" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    CaptureExportService.cancel(activity, id)
+                    result.success(null)
+                }
+                "shareCapture" -> {
+                    val uri = Uri.parse(call.argument<String>("uri") ?: "")
+                    val intent = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
+                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    intent.clipData = android.content.ClipData.newRawUri("RDC", uri)
+                    activity.startActivity(Intent.createChooser(intent, "分享 RDC")); result.success(null)
+                }
                 "requestOverlayPermission" -> {
                     requestOverlayPermission()
                     result.success(null)
@@ -117,6 +165,26 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 }
             }
         )
+    }
+
+    private fun startExport(args: Map<String, Any?>, uri: String?, result: MethodChannel.Result) {
+        try {
+            val id = CaptureExportService.start(activity, args, uri)
+            result.success(mapOf("id" to id))
+        } catch (e: Exception) { result.error("EXPORT", e.message, null) }
+    }
+    fun saveResult(code: Int, data: Intent?): Boolean {
+        val result = saveResult ?: return false
+        if (code == Activity.RESULT_OK && data?.data != null) {
+            runCatching { activity.contentResolver.takePersistableUriPermission(data.data!!,
+                data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) }
+            startExport(saveArgs ?: emptyMap(), data.data.toString(), result)
+        }
+        else result.success(null)
+        saveResult = null; saveArgs = null; return true
+    }
+    private fun jsonMap(json: JSONObject): Map<String, Any?> = json.keys().asSequence().associateWith {
+        val value = json.opt(it); if (value == JSONObject.NULL) null else value
     }
 
     private var logSink: EventChannel.EventSink? = null

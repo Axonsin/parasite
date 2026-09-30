@@ -1,30 +1,112 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parasite_console/parasite.dart';
 
-import 'package:console/main.dart';
+Map<String, dynamic> fixture({int api = 3}) => {
+  'api': api,
+  'armed': false,
+  'config': {
+    'targets': 'com.example.a com.example.b',
+    if (api >= 3) 'active_target': 'com.example.b',
+    'overlay': '0',
+    'launch_activity': 'com.example.b/.Main',
+    'agent': 0,
+  },
+  'targets': [
+    {'package': 'com.example.a'},
+    {'package': 'com.example.b'},
+  ],
+  'captures': [
+    {
+      'name': 'same name.rdc',
+      'package': 'com.example.a',
+      'origin': 'media',
+      'size': 9,
+      'mtime': 1,
+    },
+    {
+      'name': 'same name.rdc',
+      'package': 'com.example.b',
+      'origin': 'data',
+      'size': 8,
+      'mtime': 2,
+    },
+  ],
+};
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.rdcparasite.console/module');
+  final calls = <MethodCall>[];
+  setUp(() {
+    calls.clear();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          if (call.method == 'exportState') {
+            return [
+              {'id': 'test', 'state': 'cancelled', 'bytes': 7, 'total': 99},
+            ];
+          }
+          if (call.method == 'startExport') return {'id': 'test'};
+          if (call.method == 'requestNotificationPermission') return null;
+          return {'code': 0, 'stdout': 'ok', 'stderr': ''};
+        });
+  });
+  tearDown(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null),
+  );
+  test(
+    'active target isolates identically named captures and keeps origin',
+    () {
+      final s = ParasiteState.fromJson(fixture());
+      expect(s.first!.package, 'com.example.b');
+      expect(s.activeCaptures.single.origin, 'data');
+      expect(s.captures[0].identity, isNot(s.captures[1].identity));
+    },
+  );
+  test('API 2 defaults to first configured target and remains usable', () {
+    final s = ParasiteState.fromJson(fixture(api: 2));
+    expect(s.first!.package, 'com.example.a');
+    expect(s.api, Parasite.supportedApi);
+  });
+  test(
+    'settings reflect configured values independently of runtime properties',
+    () {
+      final s = ParasiteState.fromJson(fixture());
+      expect(s.configuredOverlay, '0');
+      expect(s.launchActivity, 'com.example.b/.Main');
+      expect(s.agentEnabled, false);
+    },
+  );
+  test(
+    'settings preserve an empty argument and deletion binds target and origin',
+    () async {
+      await Parasite.setKey('launch_activity', '');
+      expect((calls.last.arguments as Map)['args'], [
+        'set',
+        'launch_activity',
+        '',
+      ]);
+      await Parasite.deleteFile(
+        ParasiteState.fromJson(fixture()).activeCaptures.single,
+      );
+      expect((calls.last.arguments as Map)['args'], [
+        'capture',
+        'delete',
+        'com.example.b',
+        'data',
+        'same name.rdc',
+      ]);
+    },
+  );
+  test('export state and cancellation keep task identity', () async {
+    final file = ParasiteState.fromJson(fixture()).activeCaptures.single;
+    expect(await Bridge.startExport(file), 'test');
+    expect((calls.last.arguments as Map)['name'], 'same name.rdc');
+    expect((await Bridge.exports()).single['state'], 'cancelled');
+    await Bridge.cancelExport('test');
+    expect((calls.last.arguments as Map)['id'], 'test');
   });
 }

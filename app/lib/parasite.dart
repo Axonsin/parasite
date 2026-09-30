@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -7,11 +6,16 @@ import 'package:flutter/services.dart';
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
 class Bridge {
-  static const MethodChannel _ch = MethodChannel('com.rdcparasite.console/module');
+  static const MethodChannel _ch = MethodChannel(
+    'com.rdcparasite.console/module',
+  );
 
   /// Runs a module command line, e.g. "status" or "trigger 1 prop".
   static Future<ExecResult> module(String cmd, {int timeoutMs = 15000}) async {
-    final r = await _ch.invokeMethod('exec', {'cmd': cmd, 'timeoutMs': timeoutMs});
+    final r = await _ch.invokeMethod('exec', {
+      'cmd': cmd,
+      'timeoutMs': timeoutMs,
+    });
     final m = (r as Map).cast<String, dynamic>();
     return ExecResult(
       code: (m['code'] as num).toInt(),
@@ -20,9 +24,57 @@ class Bridge {
     );
   }
 
+  static Future<ExecResult> moduleArgs(
+    List<String> args, {
+    int timeoutMs = 15000,
+  }) async {
+    final r = await _ch.invokeMethod('exec', {
+      'args': args,
+      'timeoutMs': timeoutMs,
+    });
+    final m = (r as Map).cast<String, dynamic>();
+    return ExecResult(
+      code: (m['code'] as num).toInt(),
+      stdout: m['stdout'] ?? '',
+      stderr: m['stderr'] ?? '',
+    );
+  }
+
+  static Future<Map<String, dynamic>> notificationState() async =>
+      ((await _ch.invokeMethod('notificationState')) as Map)
+          .cast<String, dynamic>();
+  static Future<void> requestNotifications({bool force = false}) async {
+    await _ch.invokeMethod('requestNotificationPermission', {'force': force});
+  }
+
+  static Future<void> notificationSettings() =>
+      _ch.invokeMethod('notificationSettings');
+  static Future<String?> thumbnail(CaptureFile file) =>
+      _ch.invokeMethod<String>('thumbnail', file.arguments);
+  static Future<String?> startExport(CaptureFile file) async {
+    await requestNotifications();
+    final result = await _ch.invokeMethod('startExport', file.arguments);
+    return result == null ? null : (result as Map)['id'] as String?;
+  }
+
+  static Future<List<Map<String, dynamic>>> exports() async =>
+      ((await _ch.invokeMethod('exportState')) as List)
+          .map((e) => (e as Map).cast<String, dynamic>())
+          .toList();
+  static Future<void> cancelExport(String id) =>
+      _ch.invokeMethod('cancelExport', {'id': id});
+  static Future<void> shareCapture(String uri) =>
+      _ch.invokeMethod('shareCapture', {'uri': uri});
+
   /// Runs a one-line shell script as root (the agent executes it with sh -c).
-  static Future<ExecResult> shell(String script, {int timeoutMs = 15000}) async {
-    final r = await _ch.invokeMethod('shell', {'cmd': script, 'timeoutMs': timeoutMs});
+  static Future<ExecResult> shell(
+    String script, {
+    int timeoutMs = 15000,
+  }) async {
+    final r = await _ch.invokeMethod('shell', {
+      'cmd': script,
+      'timeoutMs': timeoutMs,
+    });
     final m = (r as Map).cast<String, dynamic>();
     return ExecResult(
       code: (m['code'] as num).toInt(),
@@ -66,8 +118,9 @@ class Bridge {
   static Future<String> overlayError() async =>
       (await _ch.invokeMethod('overlayError') as String?) ?? '';
 
-  static const EventChannel logChannel =
-      EventChannel('com.rdcparasite.console/log');
+  static const EventChannel logChannel = EventChannel(
+    'com.rdcparasite.console/log',
+  );
 
   static Future<void> startLog({int lines = 300}) =>
       _ch.invokeMethod('startLog', {'lines': lines});
@@ -79,7 +132,11 @@ class ExecResult {
   final int code;
   final String stdout;
   final String stderr;
-  const ExecResult({required this.code, required this.stdout, required this.stderr});
+  const ExecResult({
+    required this.code,
+    required this.stdout,
+    required this.stderr,
+  });
 
   bool get ok => code == 0;
   String get text => (stdout + (stderr.isEmpty ? '' : '\n$stderr')).trim();
@@ -100,12 +157,12 @@ class AppEntry {
   });
 
   factory AppEntry.fromMap(Map<String, dynamic> m) => AppEntry(
-        package: m['package'] as String,
-        label: (m['label'] as String?) ?? m['package'] as String,
-        uid: (m['uid'] as num?)?.toInt() ?? 0,
-        system: (m['system'] as bool?) ?? false,
-        icon: m['icon'] as Uint8List?,
-      );
+    package: m['package'] as String,
+    label: (m['label'] as String?) ?? m['package'] as String,
+    uid: (m['uid'] as num?)?.toInt() ?? 0,
+    system: (m['system'] as bool?) ?? false,
+    icon: m['icon'] as Uint8List?,
+  );
 }
 
 /// One entry of rdoc.sh status --targets[]
@@ -126,19 +183,37 @@ class TargetState {
   bool get running => pid.isNotEmpty;
 
   factory TargetState.fromMap(Map<String, dynamic> m) => TargetState(
-        package: m['package'] as String,
-        installed: (m['installed'] as bool?) ?? false,
-        deployed: (m['deployed'] as bool?) ?? false,
-        libdir: (m['libdir'] as String?) ?? '',
-        pid: ((m['pid'] as String?) ?? '').trim(),
-      );
+    package: m['package'] as String,
+    installed: (m['installed'] as bool?) ?? false,
+    deployed: (m['deployed'] as bool?) ?? false,
+    libdir: (m['libdir'] as String?) ?? '',
+    pid: ((m['pid'] as String?) ?? '').trim(),
+  );
 }
 
 class CaptureFile {
   final String name;
   final int size;
   final int mtime;
-  const CaptureFile({required this.name, required this.size, required this.mtime});
+  final String package;
+  final String origin;
+  final String path;
+  const CaptureFile({
+    required this.name,
+    required this.size,
+    required this.mtime,
+    this.package = '',
+    this.origin = 'media',
+    this.path = '',
+  });
+  String get identity => '$package/$origin/$name';
+  Map<String, dynamic> get arguments => {
+    'package': package,
+    'origin': origin,
+    'name': name,
+    'size': size,
+    'mtime': mtime,
+  };
 
   String get sizeText => size > 1024 * 1024 * 1024
       ? '${(size / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB'
@@ -151,10 +226,13 @@ class CaptureFile {
   }
 
   factory CaptureFile.fromMap(Map<String, dynamic> m) => CaptureFile(
-        name: m['name'] as String,
-        size: (m['size'] as num?)?.toInt() ?? 0,
-        mtime: (m['mtime'] as num?)?.toInt() ?? 0,
-      );
+    name: m['name'] as String,
+    size: (m['size'] as num?)?.toInt() ?? 0,
+    mtime: (m['mtime'] as num?)?.toInt() ?? 0,
+    package: m['package'] as String? ?? '',
+    origin: m['origin'] as String? ?? 'media',
+    path: m['path'] as String? ?? '',
+  );
 }
 
 /// Parsed `rdoc.sh status` snapshot.
@@ -181,6 +259,10 @@ class ParasiteState {
   final int port;
   final List<TargetState> targetList;
   final List<CaptureFile> captures;
+  final String activeTarget;
+  final String configuredOverlay;
+  final String launchActivity;
+  final bool agentEnabled;
 
   const ParasiteState({
     required this.api,
@@ -205,22 +287,38 @@ class ParasiteState {
     required this.port,
     required this.targetList,
     required this.captures,
+    this.activeTarget = '',
+    this.configuredOverlay = 'unset',
+    this.launchActivity = '',
+    this.agentEnabled = true,
   });
 
-  TargetState? get first => targetList.isEmpty ? null : targetList.first;
+  TargetState? get first =>
+      targetList.where((t) => t.package == activeTarget).firstOrNull ??
+      targetList.firstOrNull;
+  List<CaptureFile> get activeCaptures => captures
+      .where((c) => c.package.isEmpty || c.package == first?.package)
+      .toList();
 
   factory ParasiteState.fromJson(Map<String, dynamic> j) {
     final cfg = (j['config'] as Map?)?.cast<String, dynamic>() ?? {};
     final layer = (j['layer'] as Map?)?.cast<String, dynamic>() ?? {};
     final mod = (j['module'] as Map?)?.cast<String, dynamic>() ?? {};
     final props = (j['props'] as Map?)?.cast<String, dynamic>() ?? {};
-    int asInt(dynamic v) => v == null ? 0 : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
+    int asInt(dynamic v) =>
+        v == null ? 0 : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
     String asStr(dynamic v) => v == null ? '' : '$v';
     return ParasiteState(
       api: asInt(j['api']),
       moduleVersion: asStr(mod['version']),
       moduleDir: asStr(mod['dir']),
       targets: asStr(cfg['targets']),
+      activeTarget: asStr(cfg['active_target']).isEmpty
+          ? asStr(cfg['targets']).split(' ').first
+          : asStr(cfg['active_target']),
+      configuredOverlay: cfg['overlay'] as String? ?? 'unset',
+      launchActivity: asStr(cfg['launch_activity']),
+      agentEnabled: asInt(cfg['agent'] ?? 1) == 1,
       settingsGate: asInt(cfg['settings_gate']),
       forceDebuggable: asInt(cfg['force_debuggable']),
       soFile: asStr(cfg['so_file']),
@@ -240,10 +338,13 @@ class ParasiteState {
       targetList: ((j['targets'] as List?) ?? [])
           .map((e) => TargetState.fromMap((e as Map).cast<String, dynamic>()))
           .toList(),
-      captures: ((j['captures'] as List?) ?? [])
-          .map((e) => CaptureFile.fromMap((e as Map).cast<String, dynamic>()))
-          .toList()
-        ..sort((a, b) => b.mtime.compareTo(a.mtime)),
+      captures:
+          ((j['captures'] as List?) ?? [])
+              .map(
+                (e) => CaptureFile.fromMap((e as Map).cast<String, dynamic>()),
+              )
+              .toList()
+            ..sort((a, b) => b.mtime.compareTo(a.mtime)),
     );
   }
 }
@@ -267,7 +368,8 @@ class Parasite {
     }
     try {
       return ParasiteState.fromJson(
-          (jsonDecode(r.stdout) as Map).cast<String, dynamic>());
+        (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
+      );
     } catch (e) {
       statusError = '状态解析失败：$e';
       return null;
@@ -279,13 +381,27 @@ class Parasite {
   static Future<ExecResult> launch() => _run('launch', timeoutMs: 30000);
   static Future<ExecResult> overlay(String state) => _run('overlay $state');
   static Future<ExecResult> setKey(String key, String value) =>
-      _run('set $key $value');
+      Bridge.moduleArgs(['set', key, value], timeoutMs: 30000);
+
+  static Future<ExecResult> addTarget(String package) =>
+      Bridge.moduleArgs(['target-add', package]);
+  static Future<ExecResult> removeTarget(String package) =>
+      Bridge.moduleArgs(['target-remove', package]);
+  static Future<ExecResult> selectTarget(String package) =>
+      Bridge.moduleArgs(['select-target', package]);
+  static Future<ExecResult> deleteFile(CaptureFile file) => Bridge.moduleArgs([
+    'capture',
+    'delete',
+    file.package,
+    file.origin,
+    file.name,
+  ], timeoutMs: 30000);
+  static Future<ExecResult> deleteTarget(String package) =>
+      Bridge.moduleArgs(['capture', 'delete-all', package], timeoutMs: 60000);
 
   /// Waits for the capture to be written, so the timeout has to cover a ~600 MB file.
-  static Future<ExecResult> trigger({int frames = 1, String? mode}) => _run(
-        'trigger $frames${mode == null ? '' : ' $mode'}',
-        timeoutMs: 180000,
-      );
+  static Future<ExecResult> trigger({int frames = 1, String? mode}) =>
+      _run('trigger $frames${mode == null ? '' : ' $mode'}', timeoutMs: 180000);
 
   static Future<ExecResult> deleteCapture(String name) =>
       _run('delete $name', timeoutMs: 30000);

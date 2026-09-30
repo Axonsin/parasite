@@ -7,7 +7,7 @@
 .gitattributes text eol=lf
 
 # everything under module/ is consumed on the device (device shell, WebView), so pin LF there;
-# the binary pin below must stay last to win for the static trigger
+# the binary pins below must stay last to win for the native tools
 module/** text eol=lf
 
 # the Flutter app: keep sources LF so diffs stay readable (Windows batch files want CRLF)
@@ -18,3 +18,4 @@ app/**/*.bat text eol=crlf
 *.so   binary
 *.rdc  binary
 module/bin/rdoc-trigger binary
+module/bin/rdoc-capture binary

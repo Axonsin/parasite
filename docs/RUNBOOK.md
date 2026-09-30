@@ -1,5 +1,7 @@
 # RenderDic KSU 截帧 Runbook（联想 TB322FC / Android 15 / NTE 验证）
 
+当前模块 v0.5.0 / App 0.2.0+2 的实现和验收见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)；后续事项见 [TODO.md](TODO.md)。本页保留历史排查记录，旧版待办与版本信息以当前报告为准。
+
 目标：在 SukiSU Ultra root 的原厂 Android 15 上，对 release 构建、非 debuggable 的游戏
 （已验证：异环 NTE `com.hottagames.yh.laohu`，UE 引擎 + 腾讯 TP 系保护）做隐藏式截帧。
 

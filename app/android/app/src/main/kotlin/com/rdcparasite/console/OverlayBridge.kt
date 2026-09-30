@@ -26,11 +26,16 @@ object OverlayBridge {
             val j = JSONObject(lastStatusJson)
             val armed = j.optBoolean("armed", false)
             val targets = j.optJSONArray("targets")
-            val pkg = if (targets != null && targets.length() > 0)
-                targets.getJSONObject(0).optString("package") else "未选择目标"
-            val pid = if (targets != null && targets.length() > 0)
-                targets.getJSONObject(0).optString("pid") else ""
-            val caps = j.optJSONArray("captures")?.length() ?: 0
+            val active = j.optJSONObject("config")?.optString("active_target") ?: ""
+            val target = (0 until (targets?.length() ?: 0)).map { targets!!.getJSONObject(it) }
+                .firstOrNull { it.optString("package") == active } ?: targets?.optJSONObject(0)
+            val pkg = target?.optString("package") ?: "未选择目标"
+            val pid = target?.optString("pid") ?: ""
+            val captures = j.optJSONArray("captures")
+            val caps = (0 until (captures?.length() ?: 0)).count {
+                val owner = captures!!.getJSONObject(it).optString("package")
+                owner.isEmpty() || owner == pkg
+            }
             val mode = j.optJSONObject("config")?.optString("trigger_mode") ?: "?"
             val propOk = j.optJSONObject("layer")?.optBoolean("prop_trigger", false) ?: false
             "${if (armed) "● 已武装" else "○ 未武装"}  $pkg" +

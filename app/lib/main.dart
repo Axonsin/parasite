@@ -35,6 +35,11 @@ class ConsoleApp extends StatelessWidget {
 
 /// Shared app state: one status snapshot, one "last command output" box, one busy flag.
 class AppState extends ChangeNotifier {
+  void setOutput(String value) {
+    output = value;
+    notifyListeners();
+  }
+
   ParasiteState? state;
   String statusError = '';
   String output = '';
@@ -43,8 +48,12 @@ class AppState extends ChangeNotifier {
   bool overlayPermission = false;
   bool overlayRunning = false;
   List<AppEntry> apps = const [];
+  Map<String, dynamic> notifications = const {};
 
-  Future<void> refresh() async {
+  Future<void>? _refreshTask;
+  Future<void> refresh() =>
+      _refreshTask ??= _refreshOnce().whenComplete(() => _refreshTask = null);
+  Future<void> _refreshOnce() async {
     try {
       agentReady = await Bridge.agentReady();
     } catch (_) {
@@ -57,9 +66,13 @@ class AppState extends ChangeNotifier {
     try {
       overlayRunning = await Bridge.overlayRunning();
     } catch (_) {}
+    try {
+      notifications = await Bridge.notificationState();
+    } catch (_) {}
     if (!agentReady) {
       state = null;
-      statusError = '模块的 root 代理没有响应。请在模块的 WebUI 或 action 按钮里执行一次「启动代理」'
+      statusError =
+          '模块的 root 代理没有响应。请在模块的 WebUI 或 action 按钮里执行一次「启动代理」'
           '（命令行：sh /data/adb/modules/parasite/bin/rdoc.sh agent start）。'
           '这台设备的 susfs 会把 su 从应用命名空间里摘掉，所以本应用不直接调 su，一切由模块代跑。';
       notifyListeners();
@@ -81,8 +94,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> run(String label, Future<ExecResult> Function() action,
-      {bool refreshAfter = true}) async {
+  Future<void> run(
+    String label,
+    Future<ExecResult> Function() action, {
+    bool refreshAfter = true,
+  }) async {
     busy = true;
     output = '$label …';
     notifyListeners();
@@ -107,13 +123,25 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _tab = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     appState.refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) appState.refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override
@@ -146,7 +174,10 @@ class _HomePageState extends State<HomePage> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: const [
               NavigationDestination(icon: Icon(Icons.tune), label: '控制'),
-              NavigationDestination(icon: Icon(Icons.photo_library), label: '产物'),
+              NavigationDestination(
+                icon: Icon(Icons.photo_library),
+                label: '产物',
+              ),
               NavigationDestination(icon: Icon(Icons.terminal), label: '日志'),
               NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
             ],
@@ -172,12 +203,14 @@ class ControlPage extends StatelessWidget {
             WarningCard(text: appState.statusError),
           if (s != null && s.api < Parasite.supportedApi)
             WarningCard(
-              text: '模块 API 版本 ${s.api} 太旧（本应用需要 ${Parasite.supportedApi}）。'
+              text:
+                  '模块 API 版本 ${s.api} 太旧（本应用需要 ${Parasite.supportedApi}）。'
                   '请重新刷入最新的模块 zip，然后重启本应用。',
             ),
           if (s != null && !s.layerPropTrigger)
             const WarningCard(
-              text: '当前层不支持属性触发（debug.rdoc.capturenow），截帧会自动回退到 socket 方式。'
+              text:
+                  '当前层不支持属性触发（debug.rdoc.capturenow），截帧会自动回退到 socket 方式。'
                   '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新武装。',
             ),
           _StatusHeader(state: s),
@@ -241,8 +274,10 @@ class _StatusHeader extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: armed ? c.primary : c.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(20),
@@ -270,10 +305,10 @@ class _StatusHeader extends StatelessWidget {
               t == null
                   ? '未安装或未选择目标'
                   : t.running
-                      ? '目标运行中 (pid ${t.pid})'
-                      : t.installed
-                          ? '目标未运行'
-                          : '目标未安装',
+                  ? '目标运行中 (pid ${t.pid})'
+                  : t.installed
+                  ? '目标未运行'
+                  : '目标未安装',
               style: TextStyle(color: c.onSurfaceVariant),
             ),
             if (s != null) ...[
@@ -301,16 +336,18 @@ class _Actions extends StatelessWidget {
     final picked = await showModalBottomSheet<AppEntry>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => TargetPicker(
-        apps: appState.apps,
-        current: state?.first?.package,
-      ),
+      builder: (_) =>
+          TargetPicker(apps: appState.apps, current: state?.first?.package),
     );
     if (picked != null) {
-      await appState.run(
-        '设置目标 ${picked.package}',
-        () => Parasite.setKey('targets', picked.package),
-      );
+      await appState.run('设置目标 ${picked.package}', () async {
+        if ((state?.api ?? 0) < 3) {
+          return Parasite.setKey('targets', picked.package);
+        }
+        final added = await Parasite.addTarget(picked.package);
+        if (!added.ok) return added;
+        return Parasite.selectTarget(picked.package);
+      });
     }
   }
 
@@ -322,11 +359,40 @@ class _Actions extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
+            if ((state?.api ?? 0) >= 3)
+              for (final target in state!.targetList)
+                ListTile(
+                  dense: true,
+                  title: Text(target.package),
+                  leading: Icon(
+                    target.package == state!.first?.package
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                  ),
+                  onTap: busy || state!.armed
+                      ? null
+                      : () => appState.run(
+                          '选择目标',
+                          () => Parasite.selectTarget(target.package),
+                        ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed:
+                        busy || state!.armed || state!.targetList.length == 1
+                        ? null
+                        : () => appState.run(
+                            '移除目标',
+                            () => Parasite.removeTarget(target.package),
+                          ),
+                  ),
+                ),
             Row(
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: busy ? null : () => appState.run('武装', Parasite.arm),
+                    onPressed: busy
+                        ? null
+                        : () => appState.run('武装', Parasite.arm),
                     icon: const Icon(Icons.shield_moon),
                     label: const Text('武装'),
                   ),
@@ -334,8 +400,9 @@ class _Actions extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        busy ? null : () => appState.run('解除', Parasite.disarm),
+                    onPressed: busy
+                        ? null
+                        : () => appState.run('解除', Parasite.disarm),
                     icon: const Icon(Icons.gpp_bad),
                     label: const Text('解除'),
                   ),
@@ -347,8 +414,9 @@ class _Actions extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed:
-                        busy ? null : () => appState.run('启动目标', Parasite.launch),
+                    onPressed: busy
+                        ? null
+                        : () => appState.run('启动目标', Parasite.launch),
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('启动应用'),
                   ),
@@ -384,6 +452,7 @@ class OverlayCard extends StatelessWidget {
         await Bridge.stopOverlay();
         s.output = '悬浮窗已停止';
       } else {
+        await Bridge.requestNotifications();
         await Bridge.startOverlay();
         s.output = '悬浮窗已启动：小球在左上角，可拖动，点开是操作面板';
       }
@@ -391,15 +460,19 @@ class OverlayCard extends StatelessWidget {
       s.output = '悬浮窗操作失败：$e';
     }
     await s.refresh();
+    // A coalesced refresh may have begun before Android created / destroyed the service.
+    s.overlayRunning = await Bridge.overlayRunning();
+    s.setOutput(s.output);
     // the window is the authority: if it did not come up, say why and offer the system page
     if (!s.overlayRunning) {
       final err = await Bridge.overlayError();
-      s.output = (s.output +
-              (err.isEmpty
-                  ? '\n如果小球没有出现，多半是缺「显示在其他应用上层」权限，点下面的授权按钮。'
-                  : '\n悬浮窗启动失败：$err'))
-          .trim();
-      s.notifyListeners();
+      s.output =
+          (s.output +
+                  (err.isEmpty
+                      ? '\n如果小球没有出现，多半是缺「显示在其他应用上层」权限，点下面的授权按钮。'
+                      : '\n悬浮窗启动失败：$err'))
+              .trim();
+      s.setOutput(s.output);
     }
   }
 
@@ -421,7 +494,7 @@ class OverlayCard extends StatelessWidget {
                 Text('悬浮窗', style: Theme.of(context).textTheme.titleSmall),
                 const Spacer(),
                 Text(
-                  !granted ? '未授权' : (running ? '运行中' : '已停止'),
+                  running ? '运行中' : (!granted ? '未授权' : '已停止'),
                   style: TextStyle(
                     fontSize: 12.5,
                     color: running ? c.primary : c.onSurfaceVariant,
@@ -439,6 +512,13 @@ class OverlayCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
+            if (appState.notifications['enabled'] != true ||
+                appState.notifications['overlayChannelEnabled'] == false)
+              TextButton.icon(
+                onPressed: Bridge.notificationSettings,
+                icon: const Icon(Icons.notifications_off_outlined),
+                label: const Text('通知未开启 · 去设置（悬浮窗仍可运行）'),
+              ),
             SizedBox(
               width: double.infinity,
               child: TextButton.icon(
@@ -501,9 +581,9 @@ class _CaptureRowState extends State<_CaptureRow> {
             onPressed: busy
                 ? null
                 : () => appState.run(
-                      '截帧 $_frames 帧',
-                      () => Parasite.trigger(frames: _frames),
-                    ),
+                    '截帧 $_frames 帧',
+                    () => Parasite.trigger(frames: _frames),
+                  ),
             icon: busy
                 ? const SizedBox(
                     width: 14,
@@ -530,29 +610,29 @@ class _DetailCard extends StatelessWidget {
     final rows = <List<String>>[
       [
         '层文件',
-        '${state.soFile}  ${(state.layerSize / 1048576).toStringAsFixed(1)} MB'
+        '${state.soFile}  ${(state.layerSize / 1048576).toStringAsFixed(1)} MB',
       ],
       ['层 SHA256', short(state.layerSha)],
       ['属性触发支持', state.layerPropTrigger ? '是' : '否'],
       [
         'ro.force.debuggable',
-        state.propForceDebuggable.isEmpty ? '-' : state.propForceDebuggable
+        state.propForceDebuggable.isEmpty ? '-' : state.propForceDebuggable,
       ],
       [
         'gpu_debug_layers',
-        state.propGpuDebugLayers.isEmpty ? '-' : state.propGpuDebugLayers
+        state.propGpuDebugLayers.isEmpty ? '-' : state.propGpuDebugLayers,
       ],
       [
         'gpu_debug_app',
-        state.propGpuDebugApp.isEmpty ? '-' : state.propGpuDebugApp
+        state.propGpuDebugApp.isEmpty ? '-' : state.propGpuDebugApp,
       ],
       [
         'debug.rdoc.overlay',
-        state.propOverlay.isEmpty ? '默认（显示）' : state.propOverlay
+        state.propOverlay.isEmpty ? '默认（显示）' : state.propOverlay,
       ],
       [
         'debug.rdoc.capturenow',
-        state.propCaptureNow.isEmpty ? '-' : state.propCaptureNow
+        state.propCaptureNow.isEmpty ? '-' : state.propCaptureNow,
       ],
       ['target control 端口', '${state.port}'],
       ['目标 lib 目录', state.first?.libdir ?? '-'],
@@ -599,6 +679,7 @@ class _DetailCard extends StatelessWidget {
 }
 
 class ConsoleBox extends StatelessWidget {
+  const ConsoleBox({super.key});
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -613,8 +694,7 @@ class ConsoleBox extends StatelessWidget {
                 const Spacer(),
                 TextButton(
                   onPressed: () {
-                    appState.output = '';
-                    appState.notifyListeners();
+                    appState.setOutput('');
                   },
                   child: const Text('清空'),
                 ),
@@ -648,10 +728,12 @@ class _TargetPickerState extends State<TargetPicker> {
   @override
   Widget build(BuildContext context) {
     final list = widget.apps
-        .where((a) =>
-            _filter.isEmpty ||
-            a.label.toLowerCase().contains(_filter.toLowerCase()) ||
-            a.package.toLowerCase().contains(_filter.toLowerCase()))
+        .where(
+          (a) =>
+              _filter.isEmpty ||
+              a.label.toLowerCase().contains(_filter.toLowerCase()) ||
+              a.package.toLowerCase().contains(_filter.toLowerCase()),
+        )
         .toList();
     return DraggableScrollableSheet(
       expand: false,
@@ -684,8 +766,10 @@ class _TargetPickerState extends State<TargetPicker> {
                             ? const Icon(Icons.android, size: 36)
                             : Image.memory(a.icon!, width: 36, height: 36),
                         title: Text(a.label),
-                        subtitle: Text(a.package,
-                            style: const TextStyle(fontSize: 12)),
+                        subtitle: Text(
+                          a.package,
+                          style: const TextStyle(fontSize: 12),
+                        ),
                         trailing: a.package == widget.current
                             ? const Icon(Icons.check_circle)
                             : null,

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.6)
-project(rdoc_trigger C)
+project(rdoc_trigger C CXX)
 
 # Tiny static on-device trigger for the capture layer's target control socket.
 # build (WSL, NDK r16b):
@@ -12,6 +12,16 @@ if(ANDROID)
   set(CMAKE_C_FLAGS_RELEASE "-O2 -s")
   add_executable(rdoc-trigger rdoc_trigger.c)
   target_link_options(rdoc-trigger PRIVATE -static)
+  set(RENDERDOC_SOURCE "" CACHE PATH "Matching RenderDoc source checkout")
+  set(RENDERDOC_LIBRARY "" CACHE FILEPATH "Matching Android capture/replay library")
+  if(RENDERDOC_SOURCE AND RENDERDOC_LIBRARY)
+    add_executable(rdoc-capture rdoc_capture.cpp)
+    target_include_directories(rdoc-capture PRIVATE "${RENDERDOC_SOURCE}")
+    target_compile_features(rdoc-capture PRIVATE cxx_std_11)
+    target_compile_definitions(rdoc-capture PRIVATE RENDERDOC_PLATFORM_ANDROID=1)
+    target_link_libraries(rdoc-capture PRIVATE "${RENDERDOC_LIBRARY}" log dl)
+    target_link_options(rdoc-capture PRIVATE -Wl,--export-dynamic)
+  endif()
 else()
   message(FATAL_ERROR "rdoc-trigger is built for Android only (use the NDK toolchain file)")
 endif()

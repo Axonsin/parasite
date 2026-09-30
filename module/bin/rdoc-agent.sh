@@ -20,11 +20,12 @@
 #
 # usage: rdoc-agent.sh [--once|--stop]
 
-APPDIR="${APPDIR:-/data/data/com.rdcparasite.console/files}"
+# /data/data may be absent in the manager's mount namespace. Use the canonical user path.
+APPDIR="${APPDIR:-/data/user/0/com.rdcparasite.console/files}"
 REQ="$APPDIR/parasite_req"
 RES="$APPDIR/parasite_res"
 TOK="$APPDIR/parasite_token"
-DATADIR=/data/adb/parasite
+DATADIR=${DATADIR:-/data/adb/parasite}
 PIDFILE=$DATADIR/agent.pid
 
 SELF=$0
@@ -33,12 +34,12 @@ case "$SELF" in
   *) SELF=$PWD/$SELF ;;
 esac
 MODDIR=$(cd "$(dirname "$SELF")/.." 2>/dev/null && pwd)
-SCRIPT="$MODDIR/bin/rdoc.sh"
+SCRIPT="${RDOC_SCRIPT:-$MODDIR/bin/rdoc.sh}"
 
 ONCE=0
 [ "$1" = "--once" ] && ONCE=1
 
-LOG=/data/adb/parasite/agent.log
+LOG=$DATADIR/agent.log
 log() { echo "$(date +%H:%M:%S) rdoc-agent: $*" >> "$LOG"; }
 
 if [ "$1" = "--stop" ]; then
@@ -63,9 +64,13 @@ while :; do
   if [ -f "$REQ" ]; then
     tok=""
     cmd=""
+    request_id=""
     {
       read -r tok || [ -n "$tok" ]
       read -r cmd || [ -n "$cmd" ]
+      case "$cmd" in
+        @request=*) request_id=${cmd#@request=}; read -r cmd || [ -n "$cmd" ] ;;
+      esac
       set -- "$cmd"
       while read -r a || [ -n "$a" ]; do
         set -- "$@" "$a"
@@ -74,21 +79,29 @@ while :; do
     rm -f "$REQ"
 
     want=$(cat "$TOK" 2>/dev/null)
-    log "request: $*"
+    log "request: $* id=${request_id:-legacy}"
     if [ -n "$want" ] && [ "$tok" = "$want" ] && [ -n "$cmd" ]; then
       if [ "$cmd" = "shell" ]; then
         # raw shell request: the single argument is a one-line script
-        out=$(sh -c "$1" 2>&1)
+        out=$(sh -c "$2" 2>&1)
       else
         out=$(sh "$SCRIPT" "$@" 2>&1)
       fi
       code=$?
       {
         printf '%s\n' "$tok"
+        [ -z "$request_id" ] || printf '@request=%s\n' "$request_id"
         printf '%s\n' "$code"
         printf '%s' "$out"
-      } > "$RES.tmp" 2>/dev/null && mv -f "$RES.tmp" "$RES"
-      log "done: exit $code"
+      } > "$RES.tmp" 2>/dev/null
+      # A WebUI shell may inherit umask 077. Match the App's owner and SELinux
+      # categories before publishing, rather than relying on world-readable defaults.
+      chown "$(stat -c '%u:%g' "$TOK")" "$RES.tmp" 2>/dev/null
+      chmod 600 "$RES.tmp" 2>/dev/null
+      context=$(ls -Zd "$TOK" 2>/dev/null); context=${context%% *}
+      case "$context" in u:*) chcon "$context" "$RES.tmp" 2>/dev/null ;; esac
+      mv -f "$RES.tmp" "$RES"
+      log "done: id=${request_id:-legacy} exit=$code"
     elif [ -n "$want" ]; then
       log "ignored a request with a bad token"
     fi

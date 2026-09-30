@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -12,7 +13,8 @@ class CapturesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final caps = appState.state?.captures ?? const <CaptureFile>[];
+    final state = appState.state;
+    final caps = state?.activeCaptures ?? const <CaptureFile>[];
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     return RefreshIndicator(
       onRefresh: appState.refresh,
@@ -38,19 +40,30 @@ class CapturesPage extends StatelessWidget {
                               context: context,
                               builder: (c) => AlertDialog(
                                 title: const Text('删除全部产物？'),
-                                content: const Text('目标应用目录下的所有 .rdc 会被删除，不可恢复。'),
+                                content: const Text(
+                                  '目标应用目录下的所有 .rdc 会被删除，不可恢复。',
+                                ),
                                 actions: [
                                   TextButton(
-                                      onPressed: () => Navigator.pop(c, false),
-                                      child: const Text('取消')),
+                                    onPressed: () => Navigator.pop(c, false),
+                                    child: const Text('取消'),
+                                  ),
                                   FilledButton(
-                                      onPressed: () => Navigator.pop(c, true),
-                                      child: const Text('删除')),
+                                    onPressed: () => Navigator.pop(c, true),
+                                    child: const Text('删除'),
+                                  ),
                                 ],
                               ),
                             );
                             if (ok == true) {
-                              await appState.run('删除全部产物', Parasite.deleteAll);
+                              await appState.run(
+                                '删除当前目标全部产物',
+                                () => (state?.api ?? 0) >= 3
+                                    ? Parasite.deleteTarget(
+                                        state!.first!.package,
+                                      )
+                                    : Parasite.deleteAll(),
+                              );
                             }
                           },
                     icon: const Icon(Icons.delete_sweep),
@@ -65,26 +78,208 @@ class CapturesPage extends StatelessWidget {
               padding: EdgeInsets.all(24),
               child: Center(child: Text('还没有截帧产物')),
             ),
+          if ((state?.api ?? 0) < 3)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('缩略图、导出和多目标管理需要模块 API 3'),
+            ),
+          if ((state?.api ?? 0) >= 3) const ExportCard(),
           for (final c in caps)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.movie_outlined),
-                title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-                subtitle: Text('${c.sizeText} · ${c.timeText}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: appState.busy
-                      ? null
-                      : () => appState.run('删除 ${c.name}',
-                          () => Parasite.deleteCapture(c.name)),
-                ),
-              ),
+            CaptureTile(
+              key: ValueKey(c.identity),
+              capture: c,
+              modern: (state?.api ?? 0) >= 3,
             ),
           const SizedBox(height: 60),
         ],
       ),
     );
   }
+}
+
+class CaptureTile extends StatefulWidget {
+  final CaptureFile capture;
+  final bool modern;
+  const CaptureTile({super.key, required this.capture, required this.modern});
+  @override
+  State<CaptureTile> createState() => _CaptureTileState();
+}
+
+class _CaptureTileState extends State<CaptureTile> {
+  Future<String?>? _thumbnail;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.modern) {
+      _thumbnail = Bridge.thumbnail(widget.capture).catchError((_) => null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.capture;
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            leading: SizedBox(
+              width: 72,
+              height: 48,
+              child: FutureBuilder<String?>(
+                future: _thumbnail,
+                builder: (_, snapshot) => snapshot.data == null
+                    ? const Icon(Icons.movie_outlined)
+                    : Image.file(
+                        File(snapshot.data!),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.movie_outlined),
+                      ),
+              ),
+            ),
+            title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
+            subtitle: Text('${c.sizeText} · ${c.timeText}'),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (widget.modern)
+                TextButton.icon(
+                  icon: const Icon(Icons.download),
+                  label: const Text('导出到 Download'),
+                  onPressed: appState.busy
+                      ? null
+                      : () async {
+                          await appState.run('导出 ${c.name}', () async {
+                            final id = await Bridge.startExport(c);
+                            return ExecResult(
+                              code: 0,
+                              stdout: id == null ? '已取消保存' : '导出任务已启动',
+                              stderr: '',
+                            );
+                          }, refreshAfter: false);
+                        },
+                ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: '删除 ${c.name}',
+                onPressed: appState.busy
+                    ? null
+                    : () => appState.run(
+                        '删除 ${c.name}',
+                        () => widget.modern
+                            ? Parasite.deleteFile(c)
+                            : Parasite.deleteCapture(c.name),
+                      ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ExportCard extends StatefulWidget {
+  const ExportCard({super.key});
+  @override
+  State<ExportCard> createState() => _ExportCardState();
+}
+
+class _ExportCardState extends State<ExportCard> {
+  Timer? _timer;
+  List<Map<String, dynamic>> _jobs = [];
+  Map<String, dynamic> _notifications = {};
+  @override
+  void initState() {
+    super.initState();
+    _poll();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
+  }
+
+  Future<void> _poll() async {
+    try {
+      final jobs = await Bridge.exports();
+      final notifications = await Bridge.notificationState();
+      if (mounted) {
+        setState(() {
+          _jobs = jobs;
+          _notifications = notifications;
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      if (_notifications.isNotEmpty &&
+          (_notifications['enabled'] != true ||
+              _notifications['exportChannelEnabled'] != true))
+        TextButton.icon(
+          onPressed: Bridge.notificationSettings,
+          icon: const Icon(Icons.notifications_off_outlined),
+          label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+        ),
+      for (final j in _jobs.take(5))
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${j['name']}'),
+                Text(
+                  '${{'queued': '准备导出', 'copying': '读取产物', 'publishing': '写入 Download', 'done': '已完成', 'cancelled': '已取消', 'error': '失败'}[j['state']] ?? j['state']} · ${j['path'] ?? j['error'] ?? ''}',
+                ),
+                if ([
+                  'queued',
+                  'copying',
+                  'publishing',
+                ].contains(j['state'])) ...[
+                  LinearProgressIndicator(
+                    value: (j['total'] as num? ?? 0) > 0
+                        ? ((j['bytes'] as num? ?? 0) / (j['total'] as num))
+                              .clamp(0, 1)
+                              .toDouble()
+                        : null,
+                  ),
+                  TextButton(
+                    onPressed: () => Bridge.cancelExport(j['id'] as String),
+                    child: const Text('取消导出'),
+                  ),
+                ],
+                if (j['state'] == 'done')
+                  TextButton.icon(
+                    onPressed: () => Bridge.shareCapture(j['uri'] as String),
+                    icon: const Icon(Icons.share),
+                    label: const Text('分享 RDC'),
+                  ),
+                if (j['state'] == 'error' || j['state'] == 'cancelled')
+                  TextButton.icon(
+                    onPressed: () => appState.run('重试导出', () async {
+                      await Bridge.startExport(CaptureFile.fromMap(j));
+                      return const ExecResult(
+                        code: 0,
+                        stdout: '导出任务已启动',
+                        stderr: '',
+                      );
+                    }, refreshAfter: false),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('重试导出'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------- live log
@@ -115,22 +310,25 @@ class _LogPageState extends State<LogPage> {
     if (_running) return;
     _lines.clear();
     setState(() => _running = true);
-    _sub = Bridge.logChannel.receiveBroadcastStream().listen((event) {
-      final line = '$event';
-      if (line == '__LOG_ENDED__') {
+    _sub = Bridge.logChannel.receiveBroadcastStream().listen(
+      (event) {
+        final line = '$event';
+        if (line == '__LOG_ENDED__') {
+          setState(() => _running = false);
+          return;
+        }
+        _lines.add(line);
+        if (_lines.length > 2000) _lines.removeAt(0);
+        setState(() {});
+        if (_autoscroll && _scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      },
+      onError: (e) {
+        _lines.add('log stream error: $e');
         setState(() => _running = false);
-        return;
-      }
-      _lines.add(line);
-      if (_lines.length > 2000) _lines.removeAt(0);
-      setState(() {});
-      if (_autoscroll && _scroll.hasClients) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
-    }, onError: (e) {
-      _lines.add('log stream error: $e');
-      setState(() => _running = false);
-    });
+      },
+    );
     await Bridge.startLog(lines: 300);
   }
 
@@ -160,9 +358,12 @@ class _LogPageState extends State<LogPage> {
                 child: const Text('清空'),
               ),
               const Spacer(),
-              Text('${_lines.length} 行',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Text(
+                '${_lines.length} 行',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
         ),
@@ -182,14 +383,17 @@ class _LogPageState extends State<LogPage> {
             ),
             child: _lines.isEmpty
                 ? const Center(
-                    child: Text('点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）'))
+                    child: Text('点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）'),
+                  )
                 : ListView.builder(
                     controller: _scroll,
                     itemCount: _lines.length,
                     itemBuilder: (context, i) => Text(
                       _lines[i],
                       style: const TextStyle(
-                          fontFamily: 'monospace', fontSize: 11),
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                      ),
                     ),
                   ),
           ),
@@ -216,83 +420,130 @@ class SettingsPage extends StatelessWidget {
             child: Center(child: Text('读不到模块状态：先在「控制」页确认 root 与模块是否正常')),
           ),
         if (s != null) ...[
-          _Section(title: '截帧触发', children: [
-            _Choice(
-              label: '触发方式',
-              value: s.triggerMode,
-              options: const {
-                'auto': '自动（层支持就先用属性）',
-                'prop': '属性（debug.rdoc.capturenow）',
-                'socket': 'socket（模块里的 rdoc-trigger）',
-              },
-              onChanged: (v) =>
-                  appState.run('触发方式 = $v', () => Parasite.setKey('trigger_mode', v)),
-            ),
-            _Choice(
-              label: '层内 overlay 文字',
-              value: s.propOverlay.isEmpty ? 'unset' : s.propOverlay,
-              options: const {
-                'unset': '默认（显示）',
-                '1': '强制显示',
-                '0': '隐藏',
-              },
-              onChanged: (v) => appState.run(
-                'overlay = $v',
-                () => Parasite.overlay(v == 'unset' ? 'unset' : v),
+          _Section(
+            title: '截帧触发',
+            children: [
+              _Choice(
+                label: '触发方式',
+                value: s.triggerMode,
+                options: const {
+                  'auto': '自动（层支持就先用属性）',
+                  'prop': '属性（debug.rdoc.capturenow）',
+                  'socket': 'socket（模块里的 rdoc-trigger）',
+                },
+                onChanged: (v) => appState.run(
+                  '触发方式 = $v',
+                  () => Parasite.setKey('trigger_mode', v),
+                ),
               ),
-            ),
-            _NumberField(
-              label: '等待截帧写入上限（秒）',
-              value: '${s.triggerWait}',
-              onSubmitted: (v) =>
-                  appState.run('trigger_wait = $v', () => Parasite.setKey('trigger_wait', v)),
-            ),
-          ]),
-          _Section(title: '部署范围', children: [
-            _Choice(
-              label: 'ro.force.debuggable',
-              value: '${s.forceDebuggable}',
-              options: const {'1': '武装时设为 1', '0': '不动这个属性'},
-              onChanged: (v) => appState.run(
-                  'force_debuggable = $v', () => Parasite.setKey('force_debuggable', v)),
-            ),
-            _Choice(
-              label: 'gpu_debug_* settings',
-              value: '${s.settingsGate}',
-              options: const {'1': '武装时写入', '0': '不写'},
-              onChanged: (v) => appState.run(
-                  'settings_gate = $v', () => Parasite.setKey('settings_gate', v)),
-            ),
-            _TextField(
-              label: '启动 Activity（留空=自动解析）',
-              value: '',
-              hint: 'com.example/.MainActivity',
-              onSubmitted: (v) =>
-                  appState.run('launch_activity = $v', () => Parasite.setKey('launch_activity', v)),
-            ),
-          ]),
-          _Section(title: '层构建', children: [
-            ListTile(
-              dense: true,
-              title: Text(s.soFile),
-              subtitle: Text('${(s.layerSize / 1048576).toStringAsFixed(1)} MB · '
-                  '${s.layerSha.substring(0, s.layerSha.length > 16 ? 16 : s.layerSha.length)}…'),
-            ),
-            ListTile(
-              dense: true,
-              title: const Text('属性触发支持'),
-              trailing: Text(s.layerPropTrigger ? '是' : '否'),
-            ),
-            const _SoImportTile(),
-          ]),
-          _Section(title: '模块', children: [
-            ListTile(dense: true, title: const Text('版本'), trailing: Text(s.moduleVersion)),
-            ListTile(dense: true, title: const Text('API'), trailing: Text('${s.api}')),
-            ListTile(
+              _Choice(
+                label: '层内 overlay 文字',
+                value: s.configuredOverlay,
+                options: const {'unset': '默认（显示）', '1': '强制显示', '0': '隐藏'},
+                onChanged: (v) => appState.run(
+                  'overlay = $v',
+                  () => Parasite.overlay(v == 'unset' ? 'unset' : v),
+                ),
+              ),
+              _NumberField(
+                label: '等待截帧写入上限（秒）',
+                value: '${s.triggerWait}',
+                onSubmitted: (v) => appState.run(
+                  'trigger_wait = $v',
+                  () => Parasite.setKey('trigger_wait', v),
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: '部署范围',
+            children: [
+              _Choice(
+                label: 'ro.force.debuggable',
+                value: '${s.forceDebuggable}',
+                options: const {'1': '武装时设为 1', '0': '不动这个属性'},
+                onChanged: (v) => appState.run(
+                  'force_debuggable = $v',
+                  () => Parasite.setKey('force_debuggable', v),
+                ),
+              ),
+              _Choice(
+                label: 'gpu_debug_* settings',
+                value: '${s.settingsGate}',
+                options: const {'1': '武装时写入', '0': '不写'},
+                onChanged: (v) => appState.run(
+                  'settings_gate = $v',
+                  () => Parasite.setKey('settings_gate', v),
+                ),
+              ),
+              _TextField(
+                label: '启动 Activity（留空=自动解析）',
+                value: s.launchActivity,
+                hint: 'com.example/.MainActivity',
+                onSubmitted: (v) => appState.run(
+                  'launch_activity = $v',
+                  () => Parasite.setKey('launch_activity', v),
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: '层构建',
+            children: [
+              ListTile(
+                dense: true,
+                title: Text(s.soFile),
+                subtitle: Text(
+                  '${(s.layerSize / 1048576).toStringAsFixed(1)} MB · '
+                  '${s.layerSha.substring(0, s.layerSha.length > 16 ? 16 : s.layerSha.length)}…',
+                ),
+              ),
+              ListTile(
+                dense: true,
+                title: const Text('属性触发支持'),
+                trailing: Text(s.layerPropTrigger ? '是' : '否'),
+              ),
+              const _SoImportTile(),
+            ],
+          ),
+          _Section(
+            title: '模块',
+            children: [
+              if (s.api >= 3)
+                _Choice(
+                  label: '开机启动 root 代理',
+                  value: s.agentEnabled ? '1' : '0',
+                  options: const {'1': '开启', '0': '关闭'},
+                  onChanged: (v) => appState.run(
+                    '开机代理 = $v',
+                    () => Parasite.setKey('agent', v),
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: Bridge.notificationSettings,
+                icon: const Icon(Icons.notifications),
+                label: const Text('系统通知设置'),
+              ),
+              ListTile(
+                dense: true,
+                title: const Text('版本'),
+                trailing: Text(s.moduleVersion),
+              ),
+              ListTile(
+                dense: true,
+                title: const Text('API'),
+                trailing: Text('${s.api}'),
+              ),
+              ListTile(
                 dense: true,
                 title: const Text('目录'),
-                subtitle: Text(s.moduleDir, style: const TextStyle(fontSize: 12))),
-          ]),
+                subtitle: Text(
+                  s.moduleDir,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
           const _DiagnosticsCard(),
           const _FootprintCard(),
         ],
@@ -464,17 +715,9 @@ class _SoImportTileState extends State<_SoImportTile> {
   }
 
   Future<void> _import(String path) async {
-    final target = '${ModulePaths.moduleDir}/tools/${appState.state?.soFile ?? 'libVkLayer_GLES_RenderDoc.so'}';
     await appState.run(
       '导入层 $path',
-      () => Bridge.shell(
-        // verify it looks like an arm64 shared object before replacing the module's copy
-        "f='$path'; h=\$(head -c 20 \"\$f\" | od -An -tx1 | tr -d ' \\n'); "
-        "case \"\$h\" in 7f454c46*) ;; *) echo '不是 ELF 文件，已拒绝'; exit 1;; esac; "
-        "case \"\$h\" in *b700*) ;; *) echo '不是 64 位 ARM 库（e_machine 不是 AArch64），已拒绝'; exit 1;; esac; "
-        "cp -f \"\$f\" '$target' && chmod 644 '$target' && sha256sum '$target'",
-        timeoutMs: 120000,
-      ),
+      () => Bridge.moduleArgs(['import-layer', path], timeoutMs: 120000),
     );
   }
 
@@ -487,14 +730,21 @@ class _SoImportTileState extends State<_SoImportTile> {
           dense: true,
           contentPadding: EdgeInsets.zero,
           title: const Text('导入新的层 .so'),
-          subtitle: const Text('从 Download/Documents 里选一个 arm64 的 libVkLayer_*.so，'
-              '校验 ELF 后覆盖模块 tools/（之后重新武装生效）'),
+          subtitle: const Text(
+            '从 Download/Documents 里选一个 arm64 的 libVkLayer_*.so，'
+            '校验层入口后备份并替换（先解除武装，之后重新武装生效）',
+          ),
           trailing: IconButton(
             icon: _scanning
                 ? const SizedBox(
-                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.search),
-            onPressed: _scanning ? null : _scan,
+            onPressed: _scanning || (appState.state?.api ?? 0) < 3
+                ? null
+                : _scan,
           ),
         ),
         for (final f in _found)
@@ -504,15 +754,24 @@ class _SoImportTileState extends State<_SoImportTile> {
             title: Text(f.split('/').last),
             subtitle: Text(f, style: const TextStyle(fontSize: 11)),
             trailing: TextButton(
-              onPressed: appState.busy ? null : () => _import(f),
+              onPressed:
+                  appState.busy ||
+                      (appState.state?.armed ?? false) ||
+                      (appState.state?.api ?? 0) < 3
+                  ? null
+                  : () => _import(f),
               child: const Text('导入'),
             ),
           ),
         if (_found.isEmpty && !_scanning)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 8),
-            child: Text('（点右边的搜索图标扫描 .so 文件）',
-                style: TextStyle(fontSize: 12)),
+            child: Text(
+              (appState.state?.api ?? 0) < 3
+                  ? '安全导入和诊断导出需要升级至模块 API 3'
+                  : '（点右边的搜索图标扫描 .so 文件）',
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
       ],
     );
@@ -536,20 +795,14 @@ class _DiagnosticsCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: appState.busy
+                    onPressed: appState.busy || (appState.state?.api ?? 0) < 3
                         ? null
                         : () => appState.run(
-                              '导出诊断包',
-                              () => Bridge.shell(
-                                "D=/sdcard/Download/rdoc_diag_\$(date +%m%d_%H%M%S).txt; "
-                                "{ echo '== status =='; sh ${Parasite.script} status; echo; "
-                                "echo '== config =='; cat ${ModulePaths.dataDir}/config.sh; echo; "
-                                "echo '== module.prop =='; cat ${ModulePaths.moduleDir}/module.prop; echo; "
-                                "echo '== logcat renderdoc =='; logcat -d -s renderdoc:V | tail -300; "
-                                "} > \$D 2>&1; echo \"\$D\"; wc -c < \$D",
-                                timeoutMs: 60000,
-                              ),
-                            ),
+                            '导出诊断包',
+                            () => Bridge.moduleArgs([
+                              'diagnostics',
+                            ], timeoutMs: 60000),
+                          ),
                     icon: const Icon(Icons.description_outlined),
                     label: const Text('导出诊断包'),
                   ),
@@ -561,8 +814,9 @@ class _DiagnosticsCard extends StatelessWidget {
               '写到 /sdcard/Download/rdoc_diag_*.txt（状态 + 配置 + 层日志尾部），'
               '不用给这个 App 存储权限，走 root 写。',
               style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -595,7 +849,8 @@ class _FootprintCard extends StatelessWidget {
               '· 解除：删掉层、还原属性与 settings，但武装期间的痕迹无法追溯抹除\n'
               '· 截帧：产物写在目标应用自己的 Android/media/<包名>/files/RenderDoc，约 0.6 GB/帧\n'
               '· 悬浮窗：系统悬浮窗与层内 overlay 不是一回事，前者对游戏/反作弊是另一类可见窗口\n'
-              '· 本应用不需要存储权限：所有文件操作都由 root 完成',
+              '· 导出到 Download/RDCParasite 并支持系统分享；原始 RDC 保留\n'
+              '· 本应用不需要存储权限：通过系统下载目录发布文件',
               style: TextStyle(fontSize: 12.5, height: 1.5),
             ),
           ],

@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.TypedValue
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -26,6 +27,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Floating control panel, written by hand rather than pulled from a plugin: it needs su, logcat and
@@ -36,6 +38,14 @@ import java.util.concurrent.TimeUnit
  * game any longer than the capture needs.
  */
 class OverlayService : Service() {
+    private class TouchPanel(context: Context) : LinearLayout(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            val handled = super.dispatchTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP)
+                Log.i("ParasiteOverlay", "touch action=${event.actionMasked} raw=${event.rawX},${event.rawY} handled=$handled")
+            return handled
+        }
+    }
 
     companion object {
         const val CHANNEL_ID = "overlay"
@@ -67,6 +77,7 @@ class OverlayService : Service() {
     private lateinit var captureView: TextView
     private lateinit var logView: TextView
     private var busy = false
+    private val statusPending = AtomicBoolean(false)
     private var logThread: Thread? = null
     private val logLines = ArrayDeque<String>()
 
@@ -135,10 +146,8 @@ class OverlayService : Service() {
     // ------------------------------------------------------------ window plumbing
 
     /**
-     * FLAG_NOT_TOUCH_MODAL matters: without it a non-focusable overlay window on this ROM does not
-     * receive touches at all (the panel drew but every tap fell through to the game), and
-     * FLAG_LAYOUT_NO_LIMITS is not used because it makes the window's touch region unreliable with a
-     * wrap-content height.
+     * A non-focusable application overlay lets outside touches reach the game. Actual window and
+     * button bounds are logged; absent agent requests alone do not diagnose input dispatch.
      */
     private fun baseParams(w: Int, h: Int, flagsExtra: Int): WindowManager.LayoutParams {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -179,21 +188,25 @@ class OverlayService : Service() {
         val p = baseParams(dp(46), dp(46), 0)
         // drag to move, tap to expand
         var downX = 0f
+        var downRawY = 0f
         var downY = 0
+        var startX = 0
         var moved = false
         tv.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX
+                    downRawY = e.rawY
                     downY = p.y
+                    startX = p.x
                     moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (Math.abs(e.rawX - downX) > dp(6)) moved = true
-                    p.x = (e.rawX - dp(23)).toInt()
-                    p.y = downY + (e.rawY - e.rawY).toInt() // keep y from the latest move below
-                    p.y = (e.rawY - dp(23)).toInt()
+                    if (Math.abs(e.rawX - downX) > dp(6) || Math.abs(e.rawY - downRawY) > dp(6)) moved = true
+                    p.x = startX + (e.rawX - downX).toInt()
+                    p.y = downY + (e.rawY - downRawY).toInt()
+                    clampPosition(tv, p)
                     try {
                         wm.updateViewLayout(tv, p)
                     } catch (_: Exception) {
@@ -201,7 +214,7 @@ class OverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) showPanel()
+                    if (!moved) handler.post { showPanel() }
                     true
                 }
                 else -> false
@@ -227,6 +240,25 @@ class OverlayService : Service() {
         bubble = null
     }
 
+    private fun clampPosition(view: View, p: WindowManager.LayoutParams) {
+        val metrics = resources.displayMetrics
+        p.x = p.x.coerceIn(0, (metrics.widthPixels - view.width).coerceAtLeast(0))
+        p.y = p.y.coerceIn(0, (metrics.heightPixels - view.height - dp(32)).coerceAtLeast(0))
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handler.post {
+            for ((view, params) in listOf(bubble to bubbleParams, panel to panelParams)) {
+                if (view != null && params != null) {
+                    clampPosition(view, params)
+                    runCatching { wm.updateViewLayout(view, params) }
+                    if (view == panel && view is LinearLayout) view.post { logPanelBounds(view, params) }
+                }
+            }
+        }
+    }
+
     private fun button(label: String, onClick: () -> Unit): Button =
         Button(this).apply {
             text = label
@@ -236,14 +268,14 @@ class OverlayService : Service() {
             minWidth = 0
             minimumWidth = 0
             setPadding(dp(10), dp(4), dp(10), dp(4))
-            setOnClickListener { onClick() }
+            setOnClickListener { Log.i("ParasiteOverlay", "click=$label"); onClick() }
         }
 
     private fun showPanel() {
         if (panel != null) return
         removeBubble()
 
-        val root = LinearLayout(this).apply {
+        val root = TouchPanel(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundRect(Color.parseColor("#E61A1D24"))
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -291,19 +323,44 @@ class OverlayService : Service() {
         } catch (_: Exception) {
             panel = null
         }
-        // dragging the panel by its status text
+        // Drag only the header, preserving the finger-to-window offset.
+        var dragX = 0f; var dragY = 0f; var startX = 0; var startY = 0
         statusView.setOnTouchListener { _, e ->
-            if (e.action == MotionEvent.ACTION_MOVE) {
-                p.x = (e.rawX - dp(120)).toInt()
-                p.y = (e.rawY - dp(14)).toInt()
+            if (e.action == MotionEvent.ACTION_DOWN) {
+                dragX = e.rawX; dragY = e.rawY; startX = p.x; startY = p.y
+            } else if (e.action == MotionEvent.ACTION_MOVE) {
+                p.x = startX + (e.rawX - dragX).toInt()
+                p.y = startY + (e.rawY - dragY).toInt()
+                clampPosition(root, p)
                 try {
                     wm.updateViewLayout(root, p)
                 } catch (_: Exception) {
                 }
-            }
+            } else if (e.action == MotionEvent.ACTION_UP) root.post { logPanelBounds(root, p) }
             true
         }
         refreshStatus()
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            root.post { logPanelBounds(root, p) }
+        }
+        root.post { logPanelBounds(root, p) }
+    }
+
+    private fun logPanelBounds(root: LinearLayout, p: WindowManager.LayoutParams) {
+        val rect = android.graphics.Rect()
+        val location = IntArray(2)
+        root.getLocationOnScreen(location)
+        rect.set(location[0], location[1], location[0] + root.width, location[1] + root.height)
+        Log.i("ParasiteOverlay", "panel bounds=$rect flags=${p.flags}")
+        for (r in 0 until root.childCount) {
+            val row = root.getChildAt(r) as? LinearLayout ?: continue
+            for (i in 0 until row.childCount) {
+                val child = row.getChildAt(i) as Button
+                child.getLocationOnScreen(location)
+                rect.set(location[0], location[1], location[0] + child.width, location[1] + child.height)
+                Log.i("ParasiteOverlay", "button=${child.text} bounds=$rect")
+            }
+        }
     }
 
     private fun rowParams(): LinearLayout.LayoutParams =
@@ -350,13 +407,16 @@ class OverlayService : Service() {
     }
 
     private fun refreshStatus() {
+        if (busy || !statusPending.compareAndSet(false, true)) return
         pool.execute {
-            val body = AgentClient.exec(this, "status", 25000).stdout
-            OverlayBridge.lastStatusJson = body
-            handler.post {
-                if (panel != null) {
-                    statusView.text = OverlayBridge.stateSummary()
+            try {
+                val body = AgentClient.exec(this, "status", 25000).stdout
+                OverlayBridge.lastStatusJson = body
+                handler.post {
+                    if (panel != null) statusView.text = OverlayBridge.stateSummary()
                 }
+            } finally {
+                statusPending.set(false)
             }
         }
     }

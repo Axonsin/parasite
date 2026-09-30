@@ -13,14 +13,25 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 VER="$(grep -a '^version=' "$REPO/module/module.prop" | cut -d= -f2)"
 OUT="${1:-$REPO/local/parasite_${VER}.zip}"
+PYTHON=${PYTHON:-python}
+command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python3
+command -v "$PYTHON" >/dev/null 2>&1 || { echo 'Python required for packaging' >&2; exit 1; }
 
 if [ ! -f "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" ]; then
   echo "missing layer so: tools/libVkLayer_GLES_RenderDoc_patched.so" >&2
   exit 1
 fi
 
+for tool in rdoc-trigger rdoc-capture; do
+  [ -f "$REPO/module/bin/$tool" ] || { echo "missing native tool: $tool" >&2; exit 1; }
+done
+
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+STAGE="$(cd "$STAGE" && pwd -P)"
+# Only clean the newly created temporary directory, including under Git Bash on Windows.
+TEMP_ROOT="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
+case "$STAGE" in "$TEMP_ROOT"/tmp.*) ;; *) echo "unexpected staging path: $STAGE" >&2; exit 1 ;; esac
+trap 'rm -rf -- "$STAGE"' EXIT
 
 cp -r "$REPO/module/." "$STAGE/"
 rm -rf "$STAGE/src"
@@ -38,7 +49,7 @@ if command -v zip >/dev/null 2>&1; then
   ( cd "$STAGE" && zip -qr "$OUT" . )
 else
   # fall back to python's zipfile when the shell has no zip
-  python - "$STAGE" "$OUT" <<'PY'
+  "$PYTHON" - "$STAGE" "$OUT" <<'PY'
 import os, sys, zipfile
 stage, out = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -53,7 +64,7 @@ echo "module zip: $OUT"
 ls -l "$OUT"
 echo
 echo "contents:"
-python - "$OUT" <<'PY'
+"$PYTHON" - "$OUT" <<'PY'
 import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     for i in sorted(z.infolist(), key=lambda x: x.filename):

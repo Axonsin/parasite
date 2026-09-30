@@ -88,6 +88,14 @@
       <input id="search" type="search" placeholder="搜索应用名或包名" />
       <div id="pkglist"></div>
     </div>
+    <div id="targets" class="small" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <h2>root 代理</h2>
+    <div class="row"><span id="agentstate" class="grow">读取中…</span>
+      <button id="agentstart">启动</button><button id="agentstop">停止</button></div>
+    <label><input id="agentboot" type="checkbox" /> 开机启动代理</label>
   </div>
 
   <div class="card">
@@ -144,6 +152,8 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const mb = (n) => (n / 1048576).toFixed(0) + " MB";
 const when = (t) => t ? new Date(t * 1000).toLocaleString() : "?";
+const quote = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+const active = () => STATE?.config?.active_target || STATE?.targets?.[0]?.package || "";
 
 function out(text, busy) {
   const el = $("out");
@@ -151,16 +161,24 @@ function out(text, busy) {
   el.innerHTML = (busy ? '<span class="spin"></span>' : "") + esc(text || "");
 }
 
-async function exec(cmd) {
+let callId = 0;
+function exec(cmd) {
   if (!KSU || !KSU.exec) throw new Error("当前环境没有 KernelSU WebUI 接口（ksu.exec）");
-  const r = await KSU.exec(cmd);
-  return { code: r.errno, stdout: r.stdout || "", stderr: r.stderr || "" };
+  return new Promise((resolve, reject) => {
+    const callback = '__parasiteExec' + (++callId);
+    window[callback] = (errno, stdout, stderr) => {
+      delete window[callback];
+      resolve({ code: Number(errno), stdout: stdout || '', stderr: stderr || '' });
+    };
+    try { KSU.exec(cmd, JSON.stringify({}), callback); }
+    catch (e) { delete window[callback]; reject(e); }
+  });
 }
 
 async function run(args, label) {
   out((label || args) + " …", true);
   try {
-    const r = await exec("sh " + SH + " " + args);
+    const r = await exec("sh " + SH + " " + (Array.isArray(args) ? args.map(quote).join(" ") : args));
     const txt = (r.stdout + (r.stderr ? "\n" + r.stderr : "")).trim();
     out((label ? label + "\n" : "") + (txt || ("(退出码 " + r.code + "，无输出)")));
     return { code: r.code, text: txt };
@@ -188,7 +206,20 @@ function render() {
     ? "层已寄生到目标应用（重启应用后生效）"
     : "未武装 — 未向任何应用写入层文件";
 
-  const t = (s.targets && s.targets[0]) || {};
+  const t = (s.targets || []).find(t => t.package === active()) || {};
+  $("btnpick").disabled = !!s.armed;
+  $("targets").innerHTML = (s.targets || []).map((t, i) =>
+    '<div class="row"><button class="grow" data-select="' + i + '" ' + (s.armed ? 'disabled' : '') + '>' +
+    esc(t.package) + (t.package === active() ? ' · 当前' : '') + '</button><button data-remove="' + i + '" ' +
+    (s.armed || s.targets.length < 2 ? 'disabled' : '') + '>移除</button></div>').join('');
+  $("targets").querySelectorAll('[data-select]').forEach(b => b.onclick = async () => {
+    await run(['select-target', s.targets[Number(b.dataset.select)].package], '选择目标'); await refresh();
+  });
+  $("targets").querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
+    await run(['target-remove', s.targets[Number(b.dataset.remove)].package], '移除目标'); await refresh();
+  });
+  $("agentboot").checked = Number(s.config?.agent ?? 1) === 1;
+  exec('sh ' + SH + ' agent status').then(r => { $("agentstate").textContent = r.stdout.trim(); });
   $("tpkg").textContent = t.package || "—";
   $("tlabel").textContent = t.installed ? (t.pid ? "运行中 (pid " + t.pid + ")" : "已安装") : "未安装";
   if (t.package) {
@@ -212,17 +243,18 @@ function render() {
     ["target control 端口", esc(String(s.port || "-"))],
   ].map(([k, v]) => "<div>" + k + "</div><div>" + v + "</div>").join("");
 
-  const caps = s.captures || [];
+  const caps = (s.captures || []).filter(c => !c.package || c.package === active());
   $("caps").innerHTML = caps.length
-    ? caps.map((c) =>
+    ? caps.map((c, i) =>
         '<div class="cap"><div class="grow"><div class="mono">' + esc(c.name) + "</div>" +
         '<div class="muted">' + mb(c.size) + " · " + esc(when(c.mtime)) + "</div></div>" +
-        '<button class="small danger" data-del="' + esc(c.name) + '">删除</button></div>').join("")
+        '<button class="small danger" data-del="' + i + '">删除</button></div>').join("")
     : "（还没有截帧产物）";
   $("caps").querySelectorAll("[data-del]").forEach((b) => {
     b.onclick = async () => {
-      if (!confirm("删除 " + b.dataset.del + "？")) return;
-      await run("delete " + b.dataset.del, "删除截帧");
+      const c = caps[Number(b.dataset.del)];
+      if (!confirm("删除 " + c.name + "？")) return;
+      await run(s.api >= 3 ? ['capture', 'delete', c.package, c.origin, c.name] : ['delete', c.name], "删除截帧");
       refresh();
     };
   });
@@ -234,7 +266,11 @@ async function pickPackages() {
   list.innerHTML = '<div class="small muted">读取应用列表…</div>';
   let names = [];
   try {
-    if (KSU && KSU.listPackages) names = await KSU.listPackages("user");
+    if (KSU && KSU.listPackages) {
+      const result = await KSU.listPackages("user");
+      names = typeof result === 'string' ? JSON.parse(result) : result;
+      if (!Array.isArray(names)) names = [];
+    }
   } catch (e) { /* fall back to the shell */ }
   if (!names || !names.length) {
     const r = await exec("sh " + SH + " packages");
@@ -249,7 +285,7 @@ async function pickPackages() {
 
   const draw = (filter) => {
     const f = (filter || "").toLowerCase();
-    const cur = STATE && STATE.targets && STATE.targets[0] && STATE.targets[0].package;
+    const cur = active();
     const rows = names
       .filter((n) => !f || n.toLowerCase().includes(f) || ((info[n] || {}).appLabel || "").toLowerCase().includes(f))
       .slice(0, 200)
@@ -264,7 +300,11 @@ async function pickPackages() {
     list.innerHTML = rows.length ? rows.join("") : '<div class="small muted">没有匹配的应用</div>';
     list.querySelectorAll("[data-pkg]").forEach((el) => {
       el.onclick = async () => {
-        await run("set targets " + el.dataset.pkg, "设置目标为 " + el.dataset.pkg);
+        if (STATE.api >= 3) {
+          const added = await run(['target-add', el.dataset.pkg], '添加目标');
+          if (added.code !== 0) return;
+          await run(['select-target', el.dataset.pkg], '选择目标');
+        } else await run(['set', 'targets', el.dataset.pkg], '设置目标');
         $("picker").style.display = "none";
         refresh();
       };
@@ -299,7 +339,7 @@ $("btrig").onclick = async () => {
 $("btncaps").onclick = refresh;
 $("btndelall").onclick = async () => {
   if (!confirm("删除目标应用的全部截帧产物？")) return;
-  await run("delete all", "删除全部截帧");
+  await run(STATE.api >= 3 ? ['capture', 'delete-all', active()] : ['delete', 'all'], "删除当前目标全部截帧");
   refresh();
 };
 $("btnlog").onclick = async () => {
@@ -307,6 +347,9 @@ $("btnlog").onclick = async () => {
   const r = await exec("sh " + SH + " log 120");
   $("logbox").textContent = (r.stdout || r.stderr || "(空)").trim() || "(空)";
 };
+$("agentstart").onclick = async () => { await run(['agent', 'start']); await refresh(); };
+$("agentstop").onclick = async () => { await run(['agent', 'stop']); await refresh(); };
+$("agentboot").onchange = async () => { await run(['set', 'agent', $("agentboot").checked ? '1' : '0']); await refresh(); };
 
 (async () => {
   if (!KSU) {

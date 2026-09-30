@@ -28,6 +28,31 @@ MODDIR=$(cd "$(dirname "$SELF")/.." 2>/dev/null && pwd)
 DATADIR=/data/adb/parasite
 CONF=$DATADIR/config.sh
 
+# Lock before reading config so a waiting command never works from a stale snapshot.
+_operation=$1
+[ "$1" != agent ] || _operation=agent-$2
+case "$_operation" in
+  arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
+    mkdir -p "$DATADIR"
+    _lock=$DATADIR/operation.lock
+    # Serialize duplicate starts without preventing stop during a long capture command.
+    case "$_operation" in agent-*) _lock=$DATADIR/agent-control.lock ;; esac
+    _wait=0
+    while ! mkdir "$_lock" 2>/dev/null; do
+      _owner=$(cat "$_lock/pid" 2>/dev/null)
+      if [ -n "$_owner" ] && ! kill -0 "$_owner" 2>/dev/null; then
+        rm -f "$_lock/pid"; rmdir "$_lock" 2>/dev/null; continue
+      fi
+      _wait=$((_wait + 1))
+      [ "$_wait" -lt 50 ] || { echo '模块正在执行其他操作，请稍后重试'; exit 1; }
+      sleep 0.1
+    done
+    echo $$ > "$_lock/pid"
+    trap 'rm -f "$_lock/pid"; rmdir "$_lock" 2>/dev/null' EXIT
+    trap 'exit 130' INT TERM
+    ;;
+esac
+
 # ---- defaults, overridden by config.sh -------------------------------------------------------
 # config.sh uses lowercase keys (they are what the WebUI writes); the rest of the script works with
 # the uppercase names. Keep both spellings in sync in cmd_set/status.
@@ -40,6 +65,7 @@ LAUNCH_ACTIVITY=""
 TRIGGER_MODE=auto
 OVERLAY=unset
 AGENT=1
+ACTIVE_TARGET=""
 [ -f "$CONF" ] && . "$CONF"
 [ -n "$targets" ] && TARGETS=$targets
 [ -n "$settings_gate" ] && SETTINGS_GATE=$settings_gate
@@ -50,9 +76,15 @@ AGENT=1
 [ -n "$trigger_mode" ] && TRIGGER_MODE=$trigger_mode
 [ -n "$overlay" ] && OVERLAY=$overlay
 [ -n "$agent" ] && AGENT=$agent
+[ -n "$active_target" ] && ACTIVE_TARGET=$active_target
+case " $TARGETS " in
+  *" $ACTIVE_TARGET "*) ;;
+  *) ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}') ;;
+esac
+[ -n "$ACTIVE_TARGET" ] || ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}')
 
 # the phone app checks this to know which commands/fields it can rely on
-API_VERSION=2
+API_VERSION=3
 
 resetprop_tool() {
   for t in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop resetprop; do
@@ -68,7 +100,7 @@ prop_set() {
   if [ -n "$_rp" ]; then "$_rp" "$1" "$2" 2>/dev/null; else setprop "$1" "$2" 2>/dev/null; fi
 }
 
-first_target() { echo "$TARGETS" | awk '{print $1}'; }
+first_target() { echo "$ACTIVE_TARGET"; }
 
 _first_target_pid() { pidof "$(first_target)" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
 
@@ -76,7 +108,7 @@ _first_target_pid() { pidof "$(first_target)" 2>/dev/null | tr -d '\r' | awk '{p
 # appeared" from "the layer replayed its existing list"
 newest_capture() {
   _newest=""
-  for pkg in $TARGETS; do
+  for pkg in "$(first_target)"; do
     for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
       [ -d "$d" ] || continue
       _f=$(ls -t "$d"/*.rdc 2>/dev/null | head -1)
@@ -178,7 +210,8 @@ cmd_status() {
       for f in "$d"/*.rdc; do
         [ -f "$f" ] || continue
         [ -n "$_caps" ] && _caps="$_caps,"
-        _caps="$_caps{\"name\":\"$(json_escape "$(basename "$f")")\",\"size\":$(stat -c %s "$f" 2>/dev/null || echo 0),\"mtime\":$(stat -c %Y "$f" 2>/dev/null || echo 0)}"
+        _origin=media; case "$d" in */Android/data/*) _origin=data ;; esac
+        _caps="$_caps{\"name\":\"$(json_escape "$(basename "$f")")\",\"package\":\"$pkg\",\"origin\":\"$_origin\",\"path\":\"$(json_escape "$f")\",\"size\":$(stat -c %s "$f" 2>/dev/null || echo 0),\"mtime\":$(stat -c %Y "$f" 2>/dev/null || echo 0)}"
       done
     done
   done
@@ -186,7 +219,7 @@ cmd_status() {
   cat <<EOF
 {"api":$API_VERSION,
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
-"config":{"targets":"$(json_escape "$TARGETS")","settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$LAUNCH_ACTIVITY")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
 "props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"},
@@ -208,7 +241,13 @@ cmd_agent() {
   case "$1" in
     start)
       if agent_running; then echo "agent already running (pid $(agent_pid))"; return 0; fi
-      nohup sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+      # A manager WebUI shell inherits its app mount namespace. Enter init's mount
+      # namespace when possible so app-private paths and target lib directories agree.
+      if command -v nsenter >/dev/null 2>&1 && nsenter -t 1 -m -- true 2>/dev/null; then
+        nohup nsenter -t 1 -m -- sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+      else
+        nohup sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+      fi
       sleep 1
       if agent_running; then echo "agent started (pid $(agent_pid))"; else echo "agent failed to start"; return 1; fi
       ;;
@@ -224,7 +263,7 @@ cmd_agent() {
 
 cmd_arm() {
   _pkgs=$*
-  [ -n "$_pkgs" ] || _pkgs=$TARGETS
+  [ -n "$_pkgs" ] || _pkgs=$(first_target)
   _so=$(so_path)
   if [ ! -f "$_so" ]; then echo "ERROR: layer not found: $_so"; return 1; fi
 
@@ -374,8 +413,8 @@ trigger_socket() {
   _out=$("$_bin" -p "$_port" -n "$_frames" -w "$TRIGGER_WAIT" 2>&1)
   echo "$_out"
   case "$_out" in
-    *CAPTURE*) return 0 ;;
     *NO_CAPTURE*) echo "no capture completed - the app must be drawing frames"; return 1 ;;
+    *CAPTURE*) return 0 ;;
   esac
   return 1
 }
@@ -384,11 +423,13 @@ trigger_socket() {
 # packet for it, so the layer reads debug.rdoc.overlay on every present.
 cmd_overlay() {
   case "$1" in
-    on|1) prop_set debug.rdoc.overlay 1; echo "debug.rdoc.overlay=1" ;;
-    off|0) prop_set debug.rdoc.overlay 0; echo "debug.rdoc.overlay=0" ;;
-    unset|clear|"") prop_set debug.rdoc.overlay ""; echo "debug.rdoc.overlay cleared (layer default: shown)" ;;
+    on|1) _overlay=1 ;;
+    off|0) _overlay=0 ;;
+    unset|clear|"") _overlay=unset ;;
     *) echo "usage: rdoc.sh overlay <on|off|unset>"; return 1 ;;
   esac
+  cmd_set overlay "$_overlay" || return 1
+  if [ "$_overlay" = unset ]; then prop_set debug.rdoc.overlay ""; else prop_set debug.rdoc.overlay "$_overlay"; fi
 }
 
 cmd_captures() {
@@ -431,7 +472,11 @@ cmd_delete() {
 cmd_launch() {
   _pkg=$(first_target)
   if [ -n "$LAUNCH_ACTIVITY" ]; then
-    am start -n "$_pkg/$LAUNCH_ACTIVITY" >/dev/null 2>&1
+    case "$LAUNCH_ACTIVITY" in
+      */*) _act=$LAUNCH_ACTIVITY ;;
+      *) _act=$_pkg/$LAUNCH_ACTIVITY ;;
+    esac
+    am start -n "$_act" >/dev/null 2>&1 || return 1
   else
     # resolve the launcher activity ourselves: monkey works too but goes through the monkey
     # instrumenter, which on this ROM leaves the ZUI launcher offering a "restart the app?" prompt
@@ -461,13 +506,29 @@ cmd_log() {
 cmd_set() {
   _k=$1
   _v=$2
+  case "$_v" in *"'"*|*'`'*|*'$'*|*';'*|*'"'*|*'\\'*|*'\n'*) echo 'invalid config value'; return 1 ;; esac
   case "$_k" in
-    targets) TARGETS=$_v ;;
-    settings_gate) SETTINGS_GATE=$_v ;;
-    force_debuggable) FORCE_DEBUGGABLE=$_v ;;
-    so_file) SO_FILE=$_v ;;
-    trigger_wait) TRIGGER_WAIT=$_v ;;
-    launch_activity) LAUNCH_ACTIVITY=$_v ;;
+    targets|active_target|so_file) armed_any && { echo '请先解除武装'; return 1; } ;;
+  esac
+  case "$_k" in
+    targets)
+      for _pkg in $_v; do valid_package "$_pkg" || return 1; done
+      TARGETS=$_v ;;
+    active_target)
+      case " $TARGETS " in *" $_v "*) ACTIVE_TARGET=$_v ;; *) echo 'target not configured'; return 1 ;; esac ;;
+    settings_gate|force_debuggable)
+      case "$_v" in 0|1) ;; *) echo 'value must be 0|1'; return 1 ;; esac
+      [ "$_k" = settings_gate ] && SETTINGS_GATE=$_v || FORCE_DEBUGGABLE=$_v ;;
+    so_file)
+      case "$_v" in */*|*..*|'') echo 'invalid layer name'; return 1 ;; esac
+      SO_FILE=$_v ;;
+    trigger_wait)
+      case "$_v" in ''|*[!0-9]*) echo 'wait must be an integer'; return 1 ;; esac
+      [ "$_v" -ge 1 ] && [ "$_v" -le 600 ] || return 1
+      TRIGGER_WAIT=$_v ;;
+    launch_activity)
+      case "$_v" in *[!a-zA-Z0-9_./]*) echo 'invalid activity component'; return 1 ;; esac
+      LAUNCH_ACTIVITY=$_v ;;
     trigger_mode)
       case "$_v" in
         socket|prop|auto) TRIGGER_MODE=$_v ;;
@@ -489,11 +550,12 @@ cmd_set() {
     *) echo "unknown key: $_k"; return 1 ;;
   esac
   mkdir -p "$DATADIR"
+  : > "$CONF.tmp"
   if [ -f "$CONF" ]; then
     grep -v "^$_k=" "$CONF" > "$CONF.tmp" 2>/dev/null
-    mv "$CONF.tmp" "$CONF"
   fi
-  echo "$_k=$_v" >> "$CONF"
+  printf "%s='%s'\n" "$_k" "$_v" >> "$CONF.tmp"
+  mv "$CONF.tmp" "$CONF"
   echo "$_k=$_v"
 }
 
@@ -509,6 +571,8 @@ cmd_action() {
   fi
 }
 
+. "$MODDIR/bin/rdoc-files.sh"
+
 case "$1" in
   status) shift; cmd_status "$@" ;;
   arm) shift; cmd_arm "$@" ;;
@@ -523,6 +587,12 @@ case "$1" in
   log) shift; cmd_log "$@" ;;
   set) shift; cmd_set "$@" ;;
   action) shift; cmd_action "$@" ;;
+  select-target) shift; cmd_set active_target "$1" ;;
+  target-add) shift; cmd_target_add "$@" ;;
+  target-remove) shift; cmd_target_remove "$@" ;;
+  import-layer) shift; cmd_import_layer "$@" ;;
+  capture) shift; cmd_capture "$@" ;;
+  diagnostics) shift; cmd_diagnostics "$@" ;;
   *)
     echo "usage: rdoc.sh {status|arm|disarm|trigger|captures|delete|launch|packages|overlay|agent|log|set|action} [args]"
     echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
