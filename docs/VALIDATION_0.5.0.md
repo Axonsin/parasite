@@ -125,6 +125,14 @@ App 原刷新先用完整 status 探测 agent，再查询一次完整 status；�
 
 本次开始时已经武装，当前目标为异环。首次安装候选后的测试按钮定位与页面初始刷新发生布局变化，误触了解除；发现后按备份重新武装，并逐项确认 armed、props、targets、config、layer、agent 与基线相同，22 份 RDC 不变。最终保持开始时的武装状态，App 保留在选择器，未选择其他目标。首次完整验收的“结束未武装”属于历史状态，保留在 `prior-full-audit.json` / `prior-full-status.json`；最新 `final-audit.json` 明确标记本次为 App 更新审计。
 
+## 终末地捕获修复（追加验收）
+
+终末地 Unity 通过 `vkGetInstanceProcAddr(NULL, ...)` 取得 vkCreateInstance，系统短入口的 inline hook 失败，原有 create 名称的 PLT / dlsym 回退没有覆盖这条间接路径。SO 载入不等于渲染实例已注入；旧版只创建了控制 socket，没有捕获层初始化记录，实测 NO_CAPTURE。
+
+现已拦截全局入口查询，非空 instance 的分派链保持原状。终末地层 overlay 出现，socket 和 App 按钮截帧均成功；App 的对应请求到成功响应为 1.605 秒。终末地新 RDC 完整回放执行 68 / 238 / 359，57 个绘制；异环回归执行 105 / 850 / 1343，147 个绘制。两次均读回纹理并输出 PNG，详细证据与新 SO 哈希见 [TARGET_ENDFIELD_2026-09-30.md](TARGET_ENDFIELD_2026-09-30.md)。
+
+本次模块 ZIP 已更新，APK 字节未改，版本保持 v0.5.0 / 0.2.0+2。保留开始时的终末地配置、已武装状态和 agent PID；测试游戏已停止。原 22 份异环 RDC 的大小 / mtime 与原备份一致，3 份新增 RDC 已备份并校验 PC / 设备 SHA-256，均未删除。截图中的 Parasite 悬浮窗权限仍为未授权，没有更改用户权限；RenderDoc 层 overlay 与该 App 悬浮窗是两个独立功能。
+
 ## 尚未覆盖的环境与后续范围
 
 1. Android 8–9 系统文件保存器与持久 URI 授权已实现，当前只有 Android 15 实机，仍需旧系统设备验收。

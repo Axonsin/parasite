@@ -107,6 +107,6 @@ LD_LIBRARY_PATH=/data/adb/modules/parasite/tools \
 
 完整验证包含 OpenFile → OpenCapture → 枚举绘制动作 → 首 / 中 / 末绘制事件 → 末尾颜色输出纹理读回 → PNG。当前 Adreno 830 已通过历史和本轮新 RDC，具体事件与证据见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)。PC NVIDIA 缺 QCOM 扩展，不作为本轮回放环境。
 
-当前层 SHA-256 为 `d6e780d59fdf4ca407a8e1f6e2cd4e03acf922495e1b3ae83612df3e6fdc0ec8`，Build ID 为 `9da069e77e56c17962b89fb38bafeaaf9cd645fb`。历史 guard-only 705a14ed 版本另见 RenderDoc 的 HANDLE_GUARD_ANDROID.md。帧生成仍禁用，严格句柄守卫和 optical-flow TODO 保留。
+当前层 SHA-256 为 `46d9d76c5c5ececb09590d9a98ad6b3c5a1f1c364fae4f2be6001fa9dcbe1fce`，Build ID 为 `7f4f95c64e39398c63bb1a1aa46d54a377f291f1`。已补全 Unity 的全局 Vulkan 入口查询注入，实机验证见 [终末地修复报告](TARGET_ENDFIELD_2026-09-30.md)。历史 guard-only 705a14ed 版本另见 RenderDoc 的 HANDLE_GUARD_ANDROID.md。帧生成仍禁用，严格句柄守卫和 optical-flow TODO 保留。
 
 维护状态、备份规则和剩余旧系统验证见 [TODO.md](TODO.md)。删除前先备份并校验，不能用删除代替本轮交付收尾。

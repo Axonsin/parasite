@@ -159,6 +159,7 @@ def package(audited):
         'APP.md': REPO / 'docs/APP.md',
         'MODULE.md': REPO / 'docs/MODULE.md',
         'TODO.md': REPO / 'docs/TODO.md',
+        'TARGET_ENDFIELD_2026-09-30.md': REPO / 'docs/TARGET_ENDFIELD_2026-09-30.md',
     }
     for name, source in artifacts.items():
         shutil.copy2(source, RELEASE / name)
@@ -191,6 +192,13 @@ def package(audited):
         if (LOCAL / name).is_file():
             shutil.copy2(LOCAL / name, evidence / name)
     shutil.copy2(BACKUP / 'manifest.json', evidence / 'backup-manifest.json')
+    target_evidence = LOCAL / 'endfield'
+    if target_evidence.is_dir():
+        destination = evidence / 'endfield'
+        destination.mkdir(exist_ok=True)
+        for path in target_evidence.iterdir():
+            if path.is_file() and path.suffix in ('.json', '.txt', '.log', '.png', '.sh'):
+                shutil.copy2(path, destination / path.name)
     build_info = {
         'module_version': 'v0.5.0', 'module_api': 3, 'app_version': '0.2.0+2',
         'display_name': 'Parasite', 'apk_filename': 'parasite.apk',
@@ -202,12 +210,12 @@ def package(audited):
             'parasite_dirty': bool(subprocess.check_output(['git', '-C', str(REPO), 'status', '--porcelain'], text=True).strip()),
             'renderdoc_dirty': bool(subprocess.check_output(['git', '-C', r'D:\Projects\renderdoc', 'status', '--porcelain'], text=True).strip()),
         },
-        'renderdoc_layer_source_baseline': '005177fb08d14e3d38d720e64fcb43add8929f33',
+        'renderdoc_layer_source_baseline': 'dba8fba01dd148b6f1386b750a1f9c1f8f3c0e8c',
         'layer_embedded_cached_build_label': '61ebb9577097247ae1ff249482906970300a9750',
-        'layer_build_id': '9da069e77e56c17962b89fb38bafeaaf9cd645fb',
+        'layer_build_id': '7f4f95c64e39398c63bb1a1aa46d54a377f291f1',
         'helper_build_id': '0bcc77bb651d5826bf45ea0b53d81f4416e5452a',
         'symbols_path': '/home/danny/build-android-arm64/lib/libVkLayer_GLES_RenderDoc.so.dbg',
-        'symbols_sha256': '463c4efd228d73811127ecfc523dea2426f46e006666822e3eb0ac3034fc977e',
+        'symbols_sha256': 'f318f01ecfb94009269a056a20a3ad816566cc9b22896eaf969d8499bb213683',
         'signing_cert_sha256': '4e9573fa9d77174b0323766604497f60582360768242117eea2ef864526850fc',
         'native_toolchain': 'Android NDK r16b / arm64-v8a / API 23 / clang / libc++_static',
         'frame_generation': 'disabled as requested; optical-flow/stale-handle TODOs retained',
@@ -233,6 +241,8 @@ SHA256SUMS.txt 覆盖本目录及 evidence 下的文件；BUILD_INFO.json 记录
 """
     if audited.get('audit_scope') == 'app-picker-update':
         readme += "\n本次 App 查询修复保持测试前的武装状态；final-audit.json 记录本次审计范围。\n搜索证据在 evidence/app-picker-validation.json，先前完整验收保留在 evidence/prior-full-audit.json。\n"
+    if audited.get('audit_scope') == 'endfield-vulkan-update':
+        readme += "\n本次修复终末地 Unity 的 Vulkan 全局入口查询，已部署新 SO，APK 保持原签名和数据。\n终末地 App 按钮截帧、层 overlay，以及终末地 / 异环新 RDC 完整回放通过。\n当前目标和武装状态已恢复；证据见 TARGET_ENDFIELD_2026-09-30.md 及 evidence/endfield/。\n新增 RDC 备份在 E:\\Download\\RDCParasite\\20260930-endfield，原 RDC 全部保留。\n"
     (RELEASE / 'README.md').write_text(readme, encoding='utf8', newline='\n')
     files = sorted(path for path in RELEASE.rglob('*') if path.is_file() and path.name != 'SHA256SUMS.txt')
     sums = ''.join(f'{sha256(path)}  {path.relative_to(RELEASE).as_posix()}\n' for path in files)
