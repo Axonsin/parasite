@@ -54,4 +54,17 @@ adb -s HA29QMVJ install -r build/app/outputs/flutter-apk/app-release.apk
 
 保留仓库现有 release keystore，以同签名覆盖安装保留数据；不要用 debug 签名覆盖 release。本机 NDK 版本和 Gradle nonProxyHosts 已在工程中配置。
 
+原签名文件已纳入 `Axonsin/parasite` 私有仓库：`app/android/keystore/rdoc-release.jks` 和
+`app/android/key.properties`。配置中的 `storeFile=../keystore/rdoc-release.jks` 相对 Android app
+目录解析，不依赖旧机器绝对路径；新机器更新 / clone 后保留两份文件即可沿用原签名。
+签名证书 SHA-256 为 `4e9573fa9d77174b0323766604497f60582360768242117eea2ef864526850fc`。
+此前 Android 的忽略规则导致这两份文件未提交，与脚本注释不符；现已为这两个确切路径增加例外，
+其它签名文件继续忽略。构建脚本缺文件时直接失败，不再自动生成密钥或配置；直接 Flutter / Gradle
+release 构建也不再退回 debug 签名。原密钥未重新生成，APK 包 ID 不变。
+
+2026-10-02 修复验证：release APK 构建成功，apksigner 验证其证书 SHA-256 与上面的原指纹一致；
+分别缺少密钥 / 配置的脚本测试均在调用构建工具前失败且未生成替代文件；直接 Gradle
+`assembleRelease --dry-run --offline --no-configuration-cache` 在缺少配置时拒绝执行。
+Git 暂存的密钥字节和原文件一致，签名配置仅按仓库规则规范为 LF，所有测试后原配置已恢复。
+
 本轮验证见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)，后续工作见 [TODO.md](TODO.md)。悬浮窗按钮已通过实测，旧版本仅凭 agent 缺少 trigger 的“触摸穿透”判断已撤回。

@@ -6,13 +6,22 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// release signing: scripts/build_app.sh generates app/android/keystore/rdoc-release.jks and
-// key.properties on first use. Without it the release build falls back to the debug key, which
-// works but means the next machine's build cannot install over this one.
+// The private repository includes the original release key and relative-path configuration.
+// Direct Gradle / Flutter release builds must also refuse missing signing files.
 val keyProps = Properties()
 val keyPropsFile = rootProject.file("key.properties")
 if (keyPropsFile.exists()) {
     keyPropsFile.inputStream().use { keyProps.load(it) }
+}
+val signingFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val releaseSigningReady = signingFields.all { !keyProps.getProperty(it).isNullOrBlank() } &&
+    file(keyProps.getProperty("storeFile", "")).isFile
+val releaseRequested = gradle.startParameter.taskNames.any {
+    val task = it.substringAfterLast(':')
+    task.contains("release", ignoreCase = true) || task in listOf("build", "assemble", "bundle")
+}
+if (releaseRequested && !releaseSigningReady) {
+    throw GradleException("Restore the original key.properties and keystore/rdoc-release.jks from the private repository; release signing cannot fall back to a new or debug key.")
 }
 
 android {
@@ -40,7 +49,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keyProps.isNotEmpty()) {
+            signingConfig = if (releaseSigningReady) {
                 signingConfigs.create("release") {
                     storeFile = file(keyProps.getProperty("storeFile"))
                     storePassword = keyProps.getProperty("storePassword")
@@ -48,9 +57,7 @@ android {
                     keyPassword = keyProps.getProperty("keyPassword")
                 }
             } else {
-                // no key.properties yet: build with the debug key so `flutter build apk --release`
-                // still works (scripts/build_app.sh is what sets up the real key)
-                signingConfigs.getByName("debug")
+                null
             }
         }
     }

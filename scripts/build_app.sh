@@ -3,15 +3,28 @@
 #
 # usage: bash scripts/build_app.sh [debug|release]      (default: release)
 #
-# Release builds are signed with app/android/keystore/rdoc-release.jks, generated on first use and
-# kept in the repo on purpose: this APK is only ever sideloaded, and a stable key is what lets a
-# newer build install over an older one (a different key forces an uninstall first).
+# Release builds use the original keystore and key.properties tracked in this private repo.
+# Never generate a replacement key: retaining the release identity permits APK upgrade installs.
 set -eu
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 APP="$REPO/app"
 MODE="${1:-release}"
+
+# Check signing before invoking tools or downloading dependencies. Missing files must not silently
+# generate a new release identity; restore the originals from the private repository instead.
+KS="$APP/android/keystore/rdoc-release.jks"
+KS_PROPS="$APP/android/key.properties"
+if [ "$MODE" = "release" ]; then
+  for signing_file in "$KS" "$KS_PROPS"; do
+    if [ ! -f "$signing_file" ]; then
+      echo "missing original release signing file: $signing_file" >&2
+      echo "restore it from the private repository; a replacement key cannot upgrade existing installs" >&2
+      exit 1
+    fi
+  done
+fi
 
 # the Flutter SDK is not on PATH in a fresh shell; use the one this repo was set up with.
 # note: -x is not usable here, flutter.bat is not marked executable for bash
@@ -28,35 +41,6 @@ fi
 ANDROID_SDK="${ANDROID_HOME:-C:/Users/$USERNAME/AppData/Local/Android/Sdk}"
 export ANDROID_HOME="$ANDROID_SDK"
 export ANDROID_SDK_ROOT="$ANDROID_SDK"
-
-# ---------------------------------------------------------------- signing
-KS_DIR="$APP/android/keystore"
-KS="$KS_DIR/rdoc-release.jks"
-KS_PROPS="$APP/android/key.properties"
-if [ "$MODE" = "release" ]; then
-  if [ ! -f "$KS" ]; then
-    echo "generating a release keystore at $KS (valid 30 years, self-signed)"
-    mkdir -p "$KS_DIR"
-    "$JAVA_HOME/bin/keytool" -genkeypair -v -keystore "$KS" -storetype PKCS12 \
-      -alias rdoc -keyalg RSA -keysize 2048 -validity 10950 \
-      -storepass ***REMOVED*** -keypass ***REMOVED*** \
-      -dname "CN=RD Console, OU=personal, O=none, L=none, S=none, C=CN" 2>&1 | tail -3
-    cat > "$KS_PROPS" <<EOF
-storeFile=../keystore/rdoc-release.jks
-storePassword=***REMOVED***
-keyAlias=rdoc
-keyPassword=***REMOVED***
-EOF
-  elif [ ! -f "$KS_PROPS" ]; then
-    # keystore tracked, password file not: recreate it so a fresh clone builds a real release
-    cat > "$KS_PROPS" <<EOF
-storeFile=../keystore/rdoc-release.jks
-storePassword=***REMOVED***
-keyAlias=rdoc
-keyPassword=***REMOVED***
-EOF
-  fi
-fi
 
 # ---------------------------------------------------------------- build
 cd "$APP"
