@@ -219,7 +219,7 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"fast_control":true},
+"capabilities":{"fast_control":true,"about":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$LAUNCH_ACTIVITY")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
@@ -610,9 +610,11 @@ cmd_action() {
 }
 
 . "$MODDIR/bin/rdoc-files.sh"
+. "$MODDIR/bin/rdoc-about.sh"
 
 case "$1" in
   status) shift; cmd_status "$@" ;;
+  about) shift; cmd_about "$@" ;;
   control) shift; cmd_control "$@" ;;
   arm) shift; cmd_arm "$@" ;;
   disarm) shift; cmd_disarm "$@" ;;

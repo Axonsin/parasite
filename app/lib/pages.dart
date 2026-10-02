@@ -492,16 +492,8 @@ class SettingsPage extends StatelessWidget {
             children: [
               ListTile(
                 dense: true,
-                title: Text(s.soFile),
-                subtitle: Text(
-                  '${(s.layerSize / 1048576).toStringAsFixed(1)} MB · '
-                  '${s.layerSha.substring(0, s.layerSha.length > 16 ? 16 : s.layerSha.length)}…',
-                ),
-              ),
-              ListTile(
-                dense: true,
                 title: const Text('属性触发支持'),
-                trailing: Text(s.layerPropTrigger ? '是' : '否'),
+                trailing: Text(s.layerPropTrigger ? '是' : '否（使用 socket）'),
               ),
               const _SoImportTile(),
             ],
@@ -524,28 +516,8 @@ class SettingsPage extends StatelessWidget {
                 icon: const Icon(Icons.notifications),
                 label: const Text('系统通知设置'),
               ),
-              ListTile(
-                dense: true,
-                title: const Text('版本'),
-                trailing: Text(s.moduleVersion),
-              ),
-              ListTile(
-                dense: true,
-                title: const Text('API'),
-                trailing: Text('${s.api}'),
-              ),
-              ListTile(
-                dense: true,
-                title: const Text('目录'),
-                subtitle: Text(
-                  s.moduleDir,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
             ],
           ),
-          const _DiagnosticsCard(),
-          const _FootprintCard(),
         ],
         const SizedBox(height: 60),
       ],
@@ -778,55 +750,8 @@ class _SoImportTileState extends State<_SoImportTile> {
   }
 }
 
-class _DiagnosticsCard extends StatelessWidget {
-  const _DiagnosticsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('诊断', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: appState.busy || (appState.state?.api ?? 0) < 3
-                        ? null
-                        : () => appState.run(
-                            '导出诊断包',
-                            () => Bridge.moduleArgs([
-                              'diagnostics',
-                            ], timeoutMs: 60000),
-                          ),
-                    icon: const Icon(Icons.description_outlined),
-                    label: const Text('导出诊断包'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '写到 /sdcard/Download/rdoc_diag_*.txt（状态 + 配置 + 层日志尾部），'
-              '不用给这个 App 存储权限，走 root 写。',
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FootprintCard extends StatelessWidget {
-  const _FootprintCard();
+class FootprintCard extends StatelessWidget {
+  const FootprintCard({super.key});
 
   @override
   Widget build(BuildContext context) {

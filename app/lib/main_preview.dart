@@ -1,0 +1,425 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'main.dart' as app;
+
+/// Run this entry point in debug mode for UI work without a phone or root module.
+void main() {
+  if (!kDebugMode) {
+    throw StateError('UI preview is available only in debug builds.');
+  }
+  _PreviewBinding();
+  runApp(
+    const Banner(
+      message: '模拟预览',
+      location: BannerLocation.topEnd,
+      textDirection: TextDirection.ltr,
+      layoutDirection: TextDirection.ltr,
+      child: app.ConsoleApp(),
+    ),
+  );
+}
+
+class _PreviewBinding extends WidgetsFlutterBinding {
+  @override
+  BinaryMessenger createBinaryMessenger() =>
+      _PreviewMessenger(super.createBinaryMessenger());
+}
+
+/// Intercept only Parasite channels. Flutter's own platform channels stay native.
+class _PreviewMessenger extends BinaryMessenger {
+  _PreviewMessenger(this.delegate);
+
+  final BinaryMessenger delegate;
+  final _PreviewBackend backend = _PreviewBackend();
+  static const codec = StandardMethodCodec();
+  static const moduleChannel = 'com.rdcparasite.console/module';
+  static const logChannel = 'com.rdcparasite.console/log';
+
+  @override
+  Future<ByteData?>? send(String channel, ByteData? message) {
+    if (channel != moduleChannel && channel != logChannel) {
+      return delegate.send(channel, message);
+    }
+    return _respond(channel, message);
+  }
+
+  Future<ByteData?> _respond(String channel, ByteData? message) async {
+    try {
+      final call = codec.decodeMethodCall(message!);
+      if (channel == logChannel) return codec.encodeSuccessEnvelope(null);
+      return codec.encodeSuccessEnvelope(await backend.invoke(call));
+    } catch (error) {
+      return codec.encodeErrorEnvelope(
+        code: 'UI_PREVIEW',
+        message: error.toString(),
+      );
+    }
+  }
+
+  @override
+  void setMessageHandler(String channel, MessageHandler? handler) =>
+      delegate.setMessageHandler(channel, handler);
+
+  @override
+  Future<void> handlePlatformMessage(
+    String channel,
+    ByteData? data,
+    ui.PlatformMessageResponseCallback? callback,
+  ) async {
+    ServicesBinding.instance.channelBuffers.push(
+      channel,
+      data,
+      callback ?? (_) {},
+    );
+  }
+}
+
+class _PreviewBackend {
+  bool armed = true;
+  bool running = true;
+  bool overlay = false;
+  bool permission = true;
+  String? _thumbnail;
+  final config = <String, dynamic>{
+    'targets': 'com.hypergryph.endfield com.hottagames.yh.laohu',
+    'active_target': 'com.hypergryph.endfield',
+    'overlay': '1',
+    'agent': 1,
+    'settings_gate': 1,
+    'force_debuggable': 1,
+    'so_file': 'libVkLayer_GLES_RenderDoc.so',
+    'trigger_mode': 'prop',
+    'trigger_wait': 30,
+    'launch_activity': '',
+  };
+  final captures = <Map<String, dynamic>>[
+    {
+      'name': 'Endfield_frame3581.rdc',
+      'package': 'com.hypergryph.endfield',
+      'origin': 'media',
+      'size': 149794806,
+      'mtime': 1790752019,
+    },
+    {
+      'name': 'Endfield_frame552.rdc',
+      'package': 'com.hypergryph.endfield',
+      'origin': 'media',
+      'size': 149384685,
+      'mtime': 1790751600,
+    },
+    {
+      'name': 'NTE_frame1873.rdc',
+      'package': 'com.hottagames.yh.laohu',
+      'origin': 'media',
+      'size': 111448561,
+      'mtime': 1790751900,
+    },
+  ];
+  final exports = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> snapshot() => {
+    'api': 3,
+    'capabilities': {'fast_control': true, 'about': true},
+    'module': {'version': 'v0.5.0', 'dir': '/data/adb/modules/parasite'},
+    'config': Map<String, dynamic>.from(config),
+    'armed': armed,
+    'port': 38920,
+    'layer': {
+      'path': '/data/adb/modules/parasite/tools/libVkLayer_GLES_RenderDoc.so',
+      'size': 29098624,
+      'sha256':
+          '46d9d76c5c5ececb09590d9a98ad6b3c5a1f1c364fae4f2be6001fa9dcbe1fce',
+      'prop_trigger': true,
+    },
+    'props': {
+      'force_debuggable': armed ? '1' : '0',
+      'enable_gpu_debug_layers': armed ? '1' : '0',
+      'gpu_debug_app': config['active_target'],
+      'rdoc_capturenow': '',
+      'rdoc_overlay': config['overlay'],
+    },
+    'targets': [
+      for (final package in (config['targets'] as String).split(' '))
+        if (package.isNotEmpty)
+          {
+            'package': package,
+            'installed': true,
+            'deployed': armed,
+            'deployed_sha': '46d9d76c5c5ececb09590d9a98ad6b3c5a1f1c364fae4f2be6001fa9dcbe1fce',
+            'libdir': '/data/app/$package/lib/arm64',
+            'pid': running && package == config['active_target'] ? '12345' : '',
+          },
+    ],
+    'agent': {'running': true},
+    'captures': captures.map(Map<String, dynamic>.from).toList(),
+  };
+
+  Map<String, dynamic> reply(Object body) => {
+    'code': 0,
+    'stdout': body is String ? body : jsonEncode(body),
+    'stderr': '',
+  };
+
+  Future<Object?> invoke(MethodCall call) async {
+    final args = (call.arguments as Map?)?.cast<String, dynamic>() ?? {};
+    switch (call.method) {
+      case 'environmentInfo':
+        return {
+          'app': {
+            'package': 'com.rdcparasite.console',
+            'version': '0.2.0（模拟）',
+            'build_number': 2,
+            'build_info': jsonEncode({
+              'commit': '模拟预览',
+              'dirty': true,
+              'flutter': '模拟预览',
+              'dart': '模拟预览',
+            }),
+          },
+          'device': {
+            'brand': 'Lenovo',
+            'manufacturer': 'Lenovo',
+            'model': 'TB322FC（模拟）',
+            'android': '15',
+            'sdk': 35,
+            'abis': ['arm64-v8a'],
+            'soc': 'Snapdragon（模拟）',
+            'memory_bytes': 12884901888,
+            'download_storage': {
+              'path': '/sdcard/Download',
+              'total_bytes': 274877906944,
+              'available_bytes': 137438953472,
+            },
+          },
+          'graphics': {'source': '模拟数据', 'vulkan_version': '1.3.0'},
+          'permissions': {
+            'overlay_granted': permission,
+            'overlay_running': overlay,
+            'overlay_error': '',
+            'granted': true,
+            'enabled': true,
+            'overlayChannelEnabled': true,
+            'exportChannelEnabled': true,
+          },
+        };
+      case 'openProject':
+        return null;
+      case 'exec':
+        return command(
+          (args['args'] as List?)?.cast<String>() ??
+              (args['cmd'] as String).split(' '),
+        );
+      case 'shell':
+        return reply('/sdcard/Download/libVkLayer_GLES_RenderDoc.so');
+      case 'agentState':
+        return {'granted': true};
+      case 'listApps':
+        return [
+          {'package': 'com.hypergryph.endfield', 'label': '终末地'},
+          {'package': 'com.hottagames.yh.laohu', 'label': '异环'},
+          {'package': 'com.example.demo', 'label': '示例应用'},
+        ];
+      case 'notificationState':
+        return {'enabled': true, 'exportChannelEnabled': true};
+      case 'hasOverlayPermission':
+        return permission;
+      case 'requestOverlayPermission':
+        permission = true;
+        return null;
+      case 'overlayRunning':
+        return overlay;
+      case 'overlayError':
+        return '';
+      case 'startOverlay':
+        overlay = true;
+        return null;
+      case 'stopOverlay':
+        overlay = false;
+        return null;
+      case 'thumbnail':
+        return thumbnail();
+      case 'exportState':
+        return exports;
+      case 'startExport':
+        final id = 'preview-${exports.length + 1}';
+        exports.add({
+          'id': id,
+          'name': args['name'],
+          'state': 'done',
+          'bytes': args['size'],
+          'total': args['size'],
+          'path': 'Download/RDCParasite/${args['name']}',
+          'uri': 'content://preview/$id',
+        });
+        return {'id': id};
+      case 'cancelExport':
+        for (final job in exports) {
+          if (job['id'] == args['id']) job['state'] = 'cancelled';
+        }
+        return null;
+      case 'startLog':
+        for (final line in [
+          '[UI PREVIEW] 以下为模拟日志，不连接 root agent。',
+          'RenderDoc: Initialised capture layer in Vulkan instance.',
+          'RenderDoc: Starting capture of frame 3581.',
+          'RenderDoc: Finished capture, 57 draw calls.',
+        ]) {
+          ServicesBinding.instance.channelBuffers.push(
+            _PreviewMessenger.logChannel,
+            _PreviewMessenger.codec.encodeSuccessEnvelope(line),
+            (_) {},
+          );
+        }
+        return null;
+      case 'stopLog':
+      case 'requestNotificationPermission':
+      case 'notificationSettings':
+      case 'shareCapture':
+        return null;
+      default:
+        throw UnsupportedError('Preview method: ${call.method}');
+    }
+  }
+
+  Future<Map<String, dynamic>> command(List<String> args) async {
+    switch (args.first) {
+      case 'about':
+        return reply({
+          'schema': 1,
+          'status': snapshot(),
+          'module_details': {
+            'name': 'Parasite',
+            'version_code': '5',
+            'author': 'dushuangfei',
+            'config_dir': '/data/adb/parasite',
+          },
+          'environment': {
+            'selinux': 'Enforcing',
+            'kernel': '模拟内核',
+            'gles': '模拟 Adreno GPU / 驱动',
+            'graphics_source': '模拟数据',
+          },
+          'build_record_state': 'present',
+          'build_info_base64': base64Encode(
+            utf8.encode(
+              jsonEncode({
+                'renderdoc_version': '1.46（模拟）',
+                'renderdic_commit': '模拟预览',
+                'renderdic_dirty': false,
+                'toolchain': {
+                  'ndk': 'r16b（模拟）',
+                  'ndk_clang': '5.0（模拟）',
+                  'android_api': 23,
+                },
+                'cmake_flags': {
+                  'ANDROID_ABI': 'arm64-v8a',
+                  'CMAKE_BUILD_TYPE': 'RelWithDebInfo',
+                },
+                'artifacts': [
+                  {
+                    'file': 'libVkLayer_GLES_RenderDoc.so',
+                    'sha256': snapshot()['layer']['sha256'],
+                    'build_id': '模拟 Build ID',
+                    'has_debug_info': false,
+                  },
+                ],
+              }),
+            ),
+          ),
+        });
+      case 'status':
+        return reply(snapshot());
+      case 'control':
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        armed = args[1] == 'arm';
+        return reply({'code': 0, 'output': '模拟操作完成', 'state': snapshot()});
+      case 'arm':
+      case 'disarm':
+        armed = args.first == 'arm';
+      case 'launch':
+        running = true;
+      case 'overlay':
+        config['overlay'] = args[1];
+      case 'set':
+        config[args[1]] = args[2];
+      case 'select-target':
+        config['active_target'] = args[1];
+      case 'target-add':
+        final targets = (config['targets'] as String).split(' ').toSet();
+        targets.add(args[1]);
+        config['targets'] = targets.join(' ');
+      case 'target-remove':
+        final targets = (config['targets'] as String).split(' ')
+          ..remove(args[1]);
+        config['targets'] = targets.join(' ');
+        if (config['active_target'] == args[1]) {
+          config['active_target'] = targets.firstOrNull ?? '';
+        }
+      case 'trigger':
+        captures.add({
+          'name': 'Preview_frame${4000 + captures.length}.rdc',
+          'package': config['active_target'],
+          'origin': 'media',
+          'size': 149794806,
+          'mtime': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        });
+      case 'capture':
+        captures.removeWhere(
+          (c) =>
+              c['package'] == args[2] &&
+              (args[1] == 'delete-all' ||
+                  (c['origin'] == args[3] && c['name'] == args[4])),
+        );
+      case 'delete':
+        captures.removeWhere((c) => args[1] == 'all' || c['name'] == args[1]);
+      case 'import-layer':
+      case 'diagnostics':
+        return reply('模拟操作完成；未读写设备文件。');
+      default:
+        throw UnsupportedError('Preview command: ${args.first}');
+    }
+    return reply('模拟操作完成');
+  }
+
+  Future<String> thumbnail() async {
+    if (_thumbnail != null) return _thumbnail!;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, 384, 216),
+      Paint()..color = const Color(0xFF203550),
+    );
+    canvas.drawCircle(
+      const Offset(285, 62),
+      30,
+      Paint()..color = const Color(0xFFF5C77B),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, 170)
+        ..lineTo(105, 70)
+        ..lineTo(230, 190)
+        ..lineTo(300, 110)
+        ..lineTo(384, 180)
+        ..lineTo(384, 216)
+        ..lineTo(0, 216)
+        ..close(),
+      Paint()..color = const Color(0xFF547D85),
+    );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(384, 216);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final file = File('${Directory.systemTemp.path}/parasite-ui-preview.png');
+    await file.writeAsBytes(bytes!.buffer.asUint8List(), flush: true);
+    image.dispose();
+    picture.dispose();
+    _thumbnail = file.path;
+    return file.path;
+  }
+}

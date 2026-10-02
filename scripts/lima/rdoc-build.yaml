@@ -1,0 +1,31 @@
+minimumLimaVersion: 2.2.0
+base:
+  - template:_images/ubuntu-24.04
+vmType: vz
+arch: aarch64
+cpus: 8
+memory: 12GiB
+disk: 80GiB
+mountType: virtiofs
+vmOpts:
+  vz:
+    rosetta:
+      enabled: true
+      binfmt: true
+containerd:
+  system: true
+  user: false
+mounts:
+  - location: /Users/axon/Desktop/Projects/renderdic
+    mountPoint: /src/renderdic
+    writable: false
+  - location: /Users/axon/Desktop/Projects/parasite
+    mountPoint: /src/parasite
+    writable: false
+  - location: /Users/axon/Desktop/Projects/parasite/local/lima-build
+    mountPoint: /export
+    writable: true
+propagateProxyEnv: false
+portForwards:
+  - guestPort: 17897
+    ignore: true

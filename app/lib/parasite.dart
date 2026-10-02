@@ -6,6 +6,13 @@ import 'package:flutter/services.dart';
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
 class Bridge {
+  static Future<Map<String, dynamic>> environmentInfo() async =>
+      ((await _ch.invokeMethod('environmentInfo')) as Map)
+          .cast<String, dynamic>();
+
+  static Future<void> openProject(String url) =>
+      _ch.invokeMethod('openProject', {'url': url});
+
   static const MethodChannel _ch = MethodChannel(
     'com.rdcparasite.console/module',
   );

@@ -63,10 +63,20 @@ cmd_import_layer() {
   sha256sum "$_dest"
 }
 cmd_diagnostics() {
+  _diag_summary=""
+  if [ "$1" = --app-summary-base64 ]; then
+    [ "${#2}" -le 87384 ] || { echo 'App 诊断摘要过大'; return 1; }
+    case "$2" in ''|*[!A-Za-z0-9+/=]*) echo 'App 诊断摘要编码无效'; return 1 ;; esac
+    _diag_summary=$(printf '%s' "$2" | base64 -d 2>/dev/null) || return 1
+  fi
   _out=/sdcard/Download/rdoc_diag_$(date +%Y%m%d_%H%M%S).txt
   mkdir -p /sdcard/Download
   {
+    if [ -n "$_diag_summary" ]; then
+      echo '== app snapshot =='; printf '%s\n' "$_diag_summary"
+    fi
     echo '== status =='; cmd_status
+    echo '== about =='; cmd_about
     echo '== config =='; cat "$CONF"
     echo '== module =='; cat "$MODDIR/module.prop"
     echo '== agent =='; tail -100 "$DATADIR/agent.log"

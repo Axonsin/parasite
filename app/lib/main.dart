@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'parasite.dart';
 import 'pages.dart';
+import 'about_info.dart';
+import 'about_page.dart';
 
 void main() {
   runApp(const ConsoleApp());
@@ -71,6 +73,13 @@ class AppState extends ChangeNotifier {
     try {
       final s = await Parasite.status();
       if (revision != _statusRevision) return;
+      if ((aboutState.loaded || aboutState.loading) &&
+          state != null &&
+          (s?.layerSha != state!.layerSha ||
+              s?.layerPath != state!.layerPath ||
+              s?.moduleVersion != state!.moduleVersion)) {
+        aboutState.invalidate();
+      }
       agentReady = s != null;
       state = s;
       statusError = s == null ? Parasite.statusError : '';
@@ -158,6 +167,7 @@ class AppState extends ChangeNotifier {
 }
 
 final appState = AppState();
+final aboutState = AboutController(statusHint: () => appState.state);
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -190,7 +200,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: appState,
+      animation: Listenable.merge([appState, aboutState]),
       builder: (context, _) {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
@@ -199,6 +209,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           CapturesPage(),
           LogPage(),
           SettingsPage(),
+          AboutPage(controller: aboutState, active: _tab == 4),
         ];
         return Scaffold(
           appBar: AppBar(
@@ -206,7 +217,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             actions: [
               IconButton(
                 tooltip: '刷新状态',
-                onPressed: appState.busy ? null : appState.refresh,
+                onPressed: appState.busy || (_tab == 4 && aboutState.loading)
+                    ? null
+                    : _tab == 4
+                    ? aboutState.refresh
+                    : appState.refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -223,6 +238,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
               NavigationDestination(icon: Icon(Icons.terminal), label: '日志'),
               NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
+              NavigationDestination(
+                icon: Icon(Icons.info_outline),
+                label: '关于',
+              ),
             ],
           ),
         );

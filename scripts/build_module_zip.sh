@@ -13,9 +13,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 VER="$(grep -a '^version=' "$REPO/module/module.prop" | cut -d= -f2)"
 OUT="${1:-$REPO/local/parasite_${VER}.zip}"
-PYTHON=${PYTHON:-python}
-command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python3
+PYTHON=${PYTHON:-python3}
+command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python
 command -v "$PYTHON" >/dev/null 2>&1 || { echo 'Python required for packaging' >&2; exit 1; }
+"$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 6))' || {
+  echo 'Python 3.6+ required for packaging' >&2; exit 1;
+}
 
 if [ ! -f "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" ]; then
   echo "missing layer so: tools/libVkLayer_GLES_RenderDoc_patched.so" >&2
@@ -38,6 +41,9 @@ rm -rf "$STAGE/src"
 mkdir -p "$STAGE/tools"
 # deploy name is what rdoc.sh looks for; the repo keeps the "_patched" suffix
 cp "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" "$STAGE/tools/libVkLayer_GLES_RenderDoc.so"
+# Bind provenance to the actual selected variant, not its distribution filename.
+"$PYTHON" "$REPO/scripts/stage_build_info.py" "$REPO/tools/BUILD_INFO.json" \
+  "$STAGE/tools/libVkLayer_GLES_RenderDoc.so" "$STAGE/tools/BUILD_INFO.json"
 
 # LF everywhere: a CRLF shell script/heredoc fails on device in confusing ways
 find "$STAGE" -type f \( -name '*.sh' -o -name '*.prop' -o -name '*.html' \) -exec sed -i 's/\r$//' {} +

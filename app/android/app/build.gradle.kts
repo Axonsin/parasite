@@ -1,4 +1,7 @@
 import java.util.Properties
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.time.Instant
 
 plugins {
     id("com.android.application")
@@ -72,3 +75,38 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Include provenance in native assets for direct Flutter and Gradle builds alike.
+val provenanceAssets = layout.buildDirectory.dir("generated/parasiteAssets")
+val generateParasiteBuildInfo = tasks.register("generateParasiteBuildInfo") {
+    outputs.dir(provenanceAssets)
+    outputs.upToDateWhen { false }
+    doLast {
+        val repo = rootProject.projectDir.parentFile.parentFile
+        fun git(vararg arguments: String): String? = try {
+            val process = ProcessBuilder(listOf("git", "-C", repo.absolutePath) + arguments)
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val output = process.inputStream.bufferedReader().use { it.readText().trim() }
+            if (process.waitFor() == 0) output else null
+        } catch (_: Exception) { null }
+        val local = Properties().apply {
+            val source = rootProject.file("local.properties")
+            if (source.exists()) source.inputStream().use { load(it) }
+        }
+        val sdk = local.getProperty("flutter.sdk")
+        val sdkInfo = if (sdk == null) null else try {
+            JsonSlurper().parse(file("$sdk/bin/cache/flutter.version.json")) as Map<*, *>
+        } catch (_: Exception) { null }
+        val metadata = mapOf(
+            "commit" to git("rev-parse", "HEAD"),
+            "dirty" to git("status", "--porcelain")?.isNotEmpty(),
+            "build_time" to Instant.now().toString(),
+            "flutter" to sdkInfo?.get("frameworkVersion"),
+            "dart" to sdkInfo?.get("dartSdkVersion")
+        )
+        val directory = provenanceAssets.get().asFile.apply { mkdirs() }
+        directory.resolve("parasite_build_info.json").writeText(JsonOutput.toJson(metadata))
+    }
+}
+android.sourceSets.getByName("main").assets.srcDir(provenanceAssets.get().asFile)
+tasks.named("preBuild") { dependsOn(generateParasiteBuildInfo) }

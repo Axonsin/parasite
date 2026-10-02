@@ -1,0 +1,180 @@
+{
+  "build_date": "2026-10-02",
+  "renderdic_commit": "dba8fba01dd148b6f1386b750a1f9c1f8f3c0e8c",
+  "parasite_base_commit": "036e18e099dc01235da7c4954ce1f325d1f6f11d",
+  "host": "Apple Silicon / macOS 26.3.1",
+  "lima_version": "2.2.0",
+  "vm": {
+    "name": "rdoc-build",
+    "arch": "aarch64",
+    "type": "vz",
+    "cpus": 8,
+    "memory_gib": 12,
+    "disk_gib": 80,
+    "rosetta_binfmt": true
+  },
+  "container": {
+    "platform": "linux/amd64",
+    "ubuntu": "20.04.6",
+    "base_index_sha256": "8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214",
+    "toolchain_manifest_sha256": "d8b47c57c3d981ef9b976a3b7596b5d1ffb86cc2ca6e7bb1e805ae3c5acdd304"
+  },
+  "toolchain": {
+    "ndk": "16.1.4479499 (r16b), linux-x86_64",
+    "ndk_clang": "5.0.300080",
+    "llvm_static_dependency": "4.0.1",
+    "cmake": "3.25.3",
+    "java": "1.8.0_452",
+    "python2": "2.7.18",
+    "python3": "3.8.10",
+    "android_build_tools": "26.0.1",
+    "android_api": 23
+  },
+  "cmake_flags": {
+    "BUILD_ANDROID": "On",
+    "ANDROID_ABI": "arm64-v8a",
+    "ANDROID_PLATFORM": "android-23",
+    "ANDROID_STL": "c++_static",
+    "USE_INTERCEPTOR_LIB": "On",
+    "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+    "STRIP_ANDROID_LIBRARY": "Off"
+  },
+  "artifacts": [
+    {
+      "file": "libVkLayer_GLES_RenderDoc.so",
+      "size": 387131008,
+      "sha256": "55893345bc3f733a4c28cc0b04f0d21923d7aa8903c7d6d064eb23bbb46fb48b",
+      "elf_type": 3,
+      "machine": "AArch64",
+      "build_id": "a6b26c2ab4d3850756ddf1146b6882cf9193189b",
+      "has_debug_info": true,
+      "needed": [
+        "libm.so",
+        "libdl.so",
+        "liblog.so",
+        "libandroid.so",
+        "libz.so",
+        "libstdc++.so",
+        "libc.so"
+      ],
+      "layer_exports": [
+        "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr",
+        "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr"
+      ]
+    },
+    {
+      "file": "libVkLayer_GLES_RenderDoc.so.dbg",
+      "size": 387131008,
+      "sha256": "55893345bc3f733a4c28cc0b04f0d21923d7aa8903c7d6d064eb23bbb46fb48b",
+      "elf_type": 3,
+      "machine": "AArch64",
+      "build_id": "a6b26c2ab4d3850756ddf1146b6882cf9193189b",
+      "has_debug_info": true,
+      "needed": [
+        "libm.so",
+        "libdl.so",
+        "liblog.so",
+        "libandroid.so",
+        "libz.so",
+        "libstdc++.so",
+        "libc.so"
+      ],
+      "layer_exports": [
+        "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr",
+        "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr"
+      ]
+    },
+    {
+      "file": "libVkLayer_GLES_RenderDoc.stripped.so",
+      "size": 29133464,
+      "sha256": "357aaa7222387fa1d20449734f4fd87a5d8db5a9fc18aaaef6bd1c3950d455ce",
+      "elf_type": 3,
+      "machine": "AArch64",
+      "build_id": "a6b26c2ab4d3850756ddf1146b6882cf9193189b",
+      "has_debug_info": false,
+      "needed": [
+        "libm.so",
+        "libdl.so",
+        "liblog.so",
+        "libandroid.so",
+        "libz.so",
+        "libstdc++.so",
+        "libc.so"
+      ],
+      "layer_exports": [
+        "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr",
+        "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr"
+      ]
+    },
+    {
+      "file": "rdoc-trigger",
+      "size": 276696,
+      "sha256": "a16e015a6e2001b17c5c35ad08840f09da6881b2a22bb7ac65b3891fb708c399",
+      "elf_type": 2,
+      "machine": "AArch64",
+      "build_id": "896c5c38e12b55cfdf5c0441b68997b643b51b4c",
+      "has_debug_info": false,
+      "needed": []
+    },
+    {
+      "file": "rdoc-capture",
+      "size": 332112,
+      "sha256": "d101a5751d3c7c69b25d92b973c304060e7ecde8b3dea999c34896bd49d54a35",
+      "elf_type": 3,
+      "machine": "AArch64",
+      "build_id": "2d200e46749da7a5b70ea606921965ad25343969",
+      "has_debug_info": true,
+      "needed": [
+        "libVkLayer_GLES_RenderDoc.so",
+        "liblog.so",
+        "libdl.so",
+        "libm.so",
+        "libstdc++.so",
+        "libc.so"
+      ]
+    }
+  ],
+  "symbols": "local/lima-build/artifacts/libVkLayer_GLES_RenderDoc.so.dbg",
+  "test_report": "docs/LIMA_BUILD_2026-10-02.md",
+  "runtime_sections_match_after_strip": true,
+  "download_sha256_file": "scripts/lima/downloads.sha256",
+  "toolchain_versions_sha256": "15669583217eeb17d0c9ee876f736c084cfa469ff36c50c76b666c68b383f118",
+  "tests": {
+    "native_guard_ctest": "1/1 PASS",
+    "device_guard_lifecycle_benchmark_integration": "PASS",
+    "validation_cache": "unsupported/skipped",
+    "vm_restart_incremental_hashes_unchanged": true,
+    "games": {
+      "endfield": {
+        "status": "PASS",
+        "draws": 462,
+        "events": [
+          176,
+          1293,
+          2340
+        ],
+        "observed_seconds": 300.18,
+        "pid": "19417",
+        "all_same_pid": true
+      },
+      "nte": {
+        "status": "PASS",
+        "draws": 754,
+        "events": [
+          732,
+          2561,
+          4594
+        ],
+        "observed_seconds": 300.17,
+        "pid": "26252",
+        "all_same_pid": true
+      }
+    }
+  },
+  "schema_version": 1,
+  "renderdoc_version": "1.46",
+  "renderdic_dirty": false,
+  "source_digest": "2f9ed11fe9f294a3c6641cd474edc3e167c8b16c4295f70194e823bd4279cafd",
+  "build_time": "2026-10-02T09:06:54.704772+00:00",
+  "build_started_at": "2026-10-02T09:06:42.705969+00:00"
+}

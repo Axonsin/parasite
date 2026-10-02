@@ -12,6 +12,8 @@
 | --- | --- |
 | `bin/rdoc.sh` | 状态、互斥、配置、目标、武装、启动、触发和命令分发 |
 | `bin/rdoc-agent.sh` | App 私有文件请求通道；优先进入 init 挂载命名空间 |
+| `bin/rdoc-about.sh` | 只读模块、环境和 SO 构建来源信息 |
+| `tools/BUILD_INFO.json` | 可选的、按 SO SHA-256 核验的构建记录 |
 | `bin/rdoc-files.sh` | 层安全导入、诊断、来源明确的产物操作、异步复制任务 |
 | `bin/rdoc-trigger` | ARM64 target-control 抽象 socket 触发工具 |
 | `bin/rdoc-capture` | ARM64 ELF 校验 / JPEG 缩略图 / 分块复制 / 完整回放工具 |
@@ -47,6 +49,7 @@ WebUI 添加 / 移除 / 选择目标，显示当前目标、层状态和产物�
 
 ```sh
 status
+about
 control arm
 control disarm
 control state
@@ -110,3 +113,13 @@ LD_LIBRARY_PATH=/data/adb/modules/parasite/tools \
 当前层 SHA-256 为 `46d9d76c5c5ececb09590d9a98ad6b3c5a1f1c364fae4f2be6001fa9dcbe1fce`，Build ID 为 `7f4f95c64e39398c63bb1a1aa46d54a377f291f1`。已补全 Unity 的全局 Vulkan 入口查询注入，实机验证见 [终末地修复报告](TARGET_ENDFIELD_2026-09-30.md)。历史 guard-only 705a14ed 版本另见 RenderDoc 的 HANDLE_GUARD_ANDROID.md。帧生成仍禁用，严格句柄守卫和 optical-flow TODO 保留。
 
 维护状态、备份规则和剩余旧系统验证见 [TODO.md](TODO.md)。删除前先备份并校验，不能用删除代替本轮交付收尾。
+
+## 关于接口与构建记录
+
+`status.capabilities.about=true` 表示支持只读 `about` 命令；API 仍为 3，原有字段与控制流程兼容。`about` 返回 schema 1：`status` 是本次完整状态；`module_details` 包含名称、versionCode、作者、配置目录；`environment` 包含内核、SELinux 和有来源标注的 GLES 系统报告。构建记录以 `build_info_base64` 返回，避免多行 JSON 破坏 shell 的外层响应，`build_record_state` 为 present / missing / unreadable / invalid_size。读取大小限制为 256 KiB，记录从不作为 shell 配置执行。
+
+`diagnostics --app-summary-base64 <摘要>` 可附加 App 的信息快照；参数采用单行 Base64，兼容代理的一行一个参数协议，模块只解码为文本，不执行内容。摘要参数限制约 64 KiB；旧模块继续使用无参数 diagnostics。
+
+打包脚本使用 Python 3.6+，若 `tools/BUILD_INFO.json` 存在则核验实际打包 SO 的 SHA-256，拒绝过期记录；不存在时保留旧构建的打包兼容性。分发重命名不影响校验，`deployment` 记录源 artifact 与分发文件的对应关系。SO 导入保留原记录，但 App 根据新文件的实际哈希重新判断，不沿用旧版本信息。
+
+Lima 构建在编译前记录 RenderDic 实际提交、源码修改状态、版本宏、源状态摘要和 CMake/NDK 输入，编译后检查源码未变化，再为导出的完整、stripped SO 和辅助工具记录哈希及 ELF Build ID。增量构建重新配置 Git 构建标识，并同样导出、检查、生成记录；打包使用导出目录内与这些二进制对应的记录。没有修改 RenderDic 捕获逻辑。

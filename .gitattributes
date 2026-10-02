@@ -15,6 +15,7 @@ app/** text eol=lf
 app/**/*.bat text eol=crlf
 
 # binaries / artifacts
+*.png  binary
 *.so   binary
 *.rdc  binary
 module/bin/rdoc-trigger binary

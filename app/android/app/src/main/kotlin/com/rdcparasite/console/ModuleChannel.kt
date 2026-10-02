@@ -49,6 +49,18 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     fun register() {
         MethodChannel(engine.dartExecutor.binaryMessenger, METHOD_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "environmentInfo" -> pool.execute {
+                    try {
+                        val info = EnvironmentInfo(activity).collect()
+                        activity.runOnUiThread { result.success(info) }
+                    } catch (e: Exception) {
+                        activity.runOnUiThread { result.error("ENVIRONMENT", e.message, null) }
+                    }
+                }
+                "openProject" -> try {
+                    EnvironmentInfo(activity).openProject(call.argument<String>("url") ?: "")
+                    result.success(null)
+                } catch (e: Exception) { result.error("OPEN_PROJECT", e.message, null) }
                 "exec" -> {
                     val cmd = call.argument<String>("cmd") ?: ""
                     val timeout = (call.argument<Int>("timeoutMs") ?: 15000).toLong()

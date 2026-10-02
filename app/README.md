@@ -17,5 +17,24 @@ bash scripts/build_app.sh debug      # debug build
 ```
 
 Layout: `lib/main.dart` (app shell, control page, target picker), `lib/parasite.dart` (module adapter
-and models), `lib/pages.dart` (captures, live log, settings), `android/app/src/main/kotlin/...`
+and models), `lib/pages.dart` (captures, live log, settings),
+`lib/about_info.dart` / `lib/about_page.dart` (version/environment snapshot and diagnostics), `android/app/src/main/kotlin/...`
 (platform channel: agent client, app list, overlay service + bridge).
+
+## Android 模拟器 UI 预览
+
+在 Android Studio 中打开本目录，配置 Flutter SDK，启动 ARM64 Android 模拟器。
+运行 `lib/main_preview.dart`，即可用原有页面和模拟模块数据检查布局、切换目标、
+武装状态、产物、日志和设置，无需连接手机、安装 root 模块或编译 RenderDoc。
+右上角的「模拟预览」标记表示所有 Parasite 平台调用均在内存中模拟；
+预览入口仅允许 debug 构建。缩略图为生成的示例图，导出和悬浮窗操作仅模拟状态。
+
+```sh
+flutter pub get
+flutter run -t lib/main_preview.dart -d emulator-5554
+```
+
+模拟器编号以 `flutter devices` 输出为准。Android Studio Debug 运行时，
+修改 Dart 布局后点击 Hot Reload（闪电图标）；命令行运行时按 `r`。
+真机功能测试继续运行 `lib/main.dart`。同一设备上的 debug 和 release 安装包
+签名不同，请勿用 debug 构建覆盖已有 release 安装。
