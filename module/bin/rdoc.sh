@@ -33,7 +33,7 @@ _operation=$1
 [ "$1" != agent ] || _operation=agent-$2
 [ "$1" != control ] || _operation=$2
 case "$_operation" in
-  arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
+  compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
     mkdir -p "$DATADIR"
     _lock=$DATADIR/operation.lock
     # Serialize duplicate starts without preventing stop during a long capture command.
@@ -141,6 +141,31 @@ app_libdir() {
 
 so_path() { echo "$MODDIR/tools/$SO_FILE"; }
 
+# Keep the packaged filename/SONAME for replay helper linkage, but deploy the stock
+# layer under the module's name. ZZZ exits when the legacy basename stays mapped.
+# Custom imports keep their requested basename. Detect/remove the old name too so
+# upgrades cannot leave a second layer in an application's lib directory.
+deployment_file() {
+  case "$SO_FILE" in
+    libVkLayer_GLES_RenderDoc.so)
+      if [ "$(compat_value "${1:-$ACTIVE_TARGET}" deployment_name)" = original ]; then
+        echo "$SO_FILE"
+      else echo libVkLayer_Parasite.so; fi ;;
+    *) echo "$SO_FILE" ;;
+  esac
+}
+deployed_layer() {
+  [ -n "$1" ] || return 1
+  for _name in libVkLayer_Parasite.so "$SO_FILE"; do
+    [ -f "$1/$_name" ] && { echo "$1/$_name"; return 0; }
+  done
+  return 1
+}
+remove_deployed_layer() {
+  [ -n "$1" ] || return 1
+  rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf"
+}
+
 file_sha() { [ -f "$1" ] && sha256sum "$1" 2>/dev/null | cut -d' ' -f1 || echo ""; }
 
 json_escape() {
@@ -175,7 +200,7 @@ set_card() {
 card_text() {
   _state=$1
   if [ "$_state" = "armed" ]; then
-    printf '%s: 已武装 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$(basename "$SO_FILE")"
+    printf '%s: 已武装 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$(deployment_file)"
   else
     printf 'RenderDoc 层寄生：未武装（点 action 或 WebUI 武装，目标 %s）' "$TARGETS"
   fi
@@ -193,10 +218,11 @@ cmd_status() {
     _installed=false; _deployed=false; _dsha=""; _pid=""
     if [ -n "$_libdir" ]; then
       _installed=true
-      if [ -f "$_libdir/$SO_FILE" ]; then
+      _deployed_path=$(deployed_layer "$_libdir")
+      if [ -n "$_deployed_path" ]; then
         _deployed=true
         _armed=1
-        _dsha=$(file_sha "$_libdir/$SO_FILE")
+        _dsha=$(file_sha "$_deployed_path")
       fi
     fi
     _pid=$(pidof "$pkg" 2>/dev/null | tr -d '\r')
@@ -219,9 +245,10 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"fast_control":true,"about":true},
+"capabilities":{"fast_control":true,"about":true,"compatibility":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$LAUNCH_ACTIVITY")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
+"compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
 "props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"},
@@ -241,14 +268,14 @@ cmd_control_state() {
     _control_lib=$(app_libdir "$pkg" 2>/dev/null)
     _control_installed=false; _control_deployed=false
     [ -z "$_control_lib" ] || _control_installed=true
-    if [ -n "$_control_lib" ] && [ -f "$_control_lib/$SO_FILE" ]; then
+    if deployed_layer "$_control_lib" >/dev/null; then
       _control_deployed=true; _control_armed=true
     fi
     [ -z "$_control_targets" ] || _control_targets="$_control_targets,"
     _control_targets="$_control_targets{\"package\":\"$pkg\",\"installed\":$_control_installed,\"libdir\":\"$(json_escape "$_control_lib")\",\"deployed\":$_control_deployed,\"pid\":\"$(pidof "$pkg" 2>/dev/null | tr -d '\r')\"}"
   done
   cat <<EOF
-{"armed":$_control_armed,"targets":[$_control_targets],
+{"armed":$_control_armed,"targets":[$_control_targets],"compatibility":$(compat_status),
 "props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"}}
 EOF
 }
@@ -303,6 +330,7 @@ cmd_arm() {
   _pkgs=$*
   [ -n "$_pkgs" ] || _pkgs=$(first_target)
   _so=$(so_path)
+  _deploy_file=$(deployment_file "$(echo "$_pkgs" | awk '{print $1}')")
   if [ ! -f "$_so" ]; then echo "ERROR: layer not found: $_so"; return 1; fi
 
   _rp=$(resetprop_tool)
@@ -315,7 +343,7 @@ cmd_arm() {
     # older Android reads gpu_debug_app, 11+ also honours gpu_debug_layer_app; set both to be safe
     settings put global gpu_debug_app "$(echo "$_pkgs" | awk '{print $1}')"
     settings put global gpu_debug_layer_app "$_list"
-    settings put global gpu_debug_layers_gles "$SO_FILE"
+    settings put global gpu_debug_layers_gles "$_deploy_file"
     settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
   fi
 
@@ -324,11 +352,24 @@ cmd_arm() {
     _libdir=$(app_libdir "$pkg" 2>/dev/null)
     if [ -z "$_libdir" ]; then echo "  $pkg: not installed"; continue; fi
     if [ ! -d "$_libdir" ]; then echo "  $pkg: no arm64 lib dir ($_libdir)"; continue; fi
-    cp -f "$_so" "$_libdir/$SO_FILE" || { echo "  $pkg: copy failed"; continue; }
-    chown system:system "$_libdir/$SO_FILE" 2>/dev/null
-    chmod 644 "$_libdir/$SO_FILE" 2>/dev/null
-    chcon u:object_r:apk_data_file:s0 "$_libdir/$SO_FILE" 2>/dev/null
-    _state=$(ls -laZ "$_libdir/$SO_FILE" 2>/dev/null)
+    # Never replace a library while the application can still execute its mapping.
+    if [ -n "$(pidof "$pkg" 2>/dev/null)" ]; then
+      am force-stop "$pkg" || { echo "  $pkg: stop failed"; continue; }
+    fi
+    remove_deployed_layer "$_libdir" || { echo "  $pkg: cleanup failed"; continue; }
+    _deploy_file=$(deployment_file "$pkg")
+    cp -f "$_so" "$_libdir/$_deploy_file" || { echo "  $pkg: copy failed"; continue; }
+    chown system:system "$_libdir/$_deploy_file" 2>/dev/null
+    chmod 644 "$_libdir/$_deploy_file" 2>/dev/null
+    chcon u:object_r:apk_data_file:s0 "$_libdir/$_deploy_file" 2>/dev/null
+    if ! printf 'hook_policy=%s\n' "$(compat_value "$pkg" hook_policy)" > "$_libdir/parasite-compat.conf"; then
+      remove_deployed_layer "$_libdir"
+      echo "  $pkg: profile write failed"
+      continue
+    fi
+    chmod 644 "$_libdir/parasite-compat.conf"
+    chcon u:object_r:apk_data_file:s0 "$_libdir/parasite-compat.conf" 2>/dev/null
+    _state=$(ls -laZ "$_libdir/$_deploy_file" 2>/dev/null)
     case "$_state" in
       *apk_data_file*) echo "  $pkg: deployed ($_libdir)" ;;
       *) echo "  $pkg: deployed but unlabelled - loader may refuse: $_state" ;;
@@ -343,7 +384,8 @@ cmd_arm() {
     0|1) prop_set debug.rdoc.overlay "$OVERLAY"; echo "  debug.rdoc.overlay=$OVERLAY" ;;
   esac
 
-  [ "$_ok" = 1 ] && set_card "$(card_text armed)"
+  [ "$_ok" = 1 ] || { echo 'ERROR: no layer deployed'; return 1; }
+  set_card "$(card_text armed)"
   echo "arm done. launch the app, then: rdoc.sh trigger  (mode: $TRIGGER_MODE)"
 }
 
@@ -354,7 +396,7 @@ cmd_disarm() {
     pid=$(pidof "$pkg" 2>/dev/null | tr -d '\r')
     [ -n "$pid" ] && am force-stop "$pkg"
     _libdir=$(app_libdir "$pkg" 2>/dev/null)
-    [ -n "$_libdir" ] && rm -f "$_libdir/$SO_FILE" && echo "  $pkg: layer removed"
+    [ -n "$_libdir" ] && remove_deployed_layer "$_libdir" && echo "  $pkg: layer removed"
   done
 
   _rp=$(resetprop_tool)
@@ -600,7 +642,7 @@ cmd_set() {
 # action.sh shows this in a dialog: keep it to a few lines and make it a toggle
 cmd_action() {
   _libdir=$(app_libdir "$(first_target)" 2>/dev/null)
-  if [ -n "$_libdir" ] && [ -f "$_libdir/$SO_FILE" ]; then
+  if deployed_layer "$_libdir" >/dev/null; then
     cmd_disarm
     echo "状态：已解除"
   else
@@ -609,10 +651,12 @@ cmd_action() {
   fi
 }
 
+. "$MODDIR/bin/rdoc-compat.sh"
 . "$MODDIR/bin/rdoc-files.sh"
 . "$MODDIR/bin/rdoc-about.sh"
 
 case "$1" in
+  compat-set) shift; cmd_compat_set "$@" ;;
   status) shift; cmd_status "$@" ;;
   about) shift; cmd_about "$@" ;;
   control) shift; cmd_control "$@" ;;

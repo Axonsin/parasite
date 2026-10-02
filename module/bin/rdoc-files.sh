@@ -6,7 +6,7 @@ valid_package() {
 armed_any() {
   for _target in $TARGETS; do
     _lib=$(app_libdir "$_target")
-    [ -n "$_lib" ] && [ -f "$_lib/$SO_FILE" ] && return 0
+    deployed_layer "$_lib" >/dev/null && return 0
   done
   return 1
 }

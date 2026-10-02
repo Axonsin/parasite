@@ -313,6 +313,8 @@ class ParasiteState {
       ...snapshot,
       'armed': control['armed'],
       'targets': control['targets'],
+      if (control['compatibility'] is Map)
+        'compatibility': control['compatibility'],
       'props': {
         ...(snapshot['props'] as Map? ?? {}),
         ...(control['props'] as Map? ?? {}),

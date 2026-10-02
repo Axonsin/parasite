@@ -1,34 +1,17 @@
 {
-  "build_date": "2026-10-02",
+  "schema_version": 1,
   "renderdic_commit": "dba8fba01dd148b6f1386b750a1f9c1f8f3c0e8c",
-  "parasite_base_commit": "036e18e099dc01235da7c4954ce1f325d1f6f11d",
-  "host": "Apple Silicon / macOS 26.3.1",
-  "lima_version": "2.2.0",
-  "vm": {
-    "name": "rdoc-build",
-    "arch": "aarch64",
-    "type": "vz",
-    "cpus": 8,
-    "memory_gib": 12,
-    "disk_gib": 80,
-    "rosetta_binfmt": true
-  },
-  "container": {
-    "platform": "linux/amd64",
-    "ubuntu": "20.04.6",
-    "base_index_sha256": "8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214",
-    "toolchain_manifest_sha256": "d8b47c57c3d981ef9b976a3b7596b5d1ffb86cc2ca6e7bb1e805ae3c5acdd304"
-  },
+  "renderdic_dirty": true,
+  "renderdoc_version": "1.46",
+  "source_digest": "2dfaa6a332b6c05b5dfdc656e225c8a931bd0e78ad6320bdaf5e347d56379efe",
+  "build_started_at": "2026-10-02T16:33:42.774064+00:00",
+  "host": "Linux-6.8.0-134-generic-x86_64-with-glibc2.29",
   "toolchain": {
-    "ndk": "16.1.4479499 (r16b), linux-x86_64",
-    "ndk_clang": "5.0.300080",
-    "llvm_static_dependency": "4.0.1",
-    "cmake": "3.25.3",
-    "java": "1.8.0_452",
-    "python2": "2.7.18",
-    "python3": "3.8.10",
-    "android_build_tools": "26.0.1",
-    "android_api": 23
+    "ndk": "16.1.4479499",
+    "ndk_clang": "Android clang version 5.0.300080  (based on LLVM 5.0.300080)",
+    "cmake": "cmake version 3.25.3",
+    "android_api": "android-23",
+    "llvm_static_dependency": "4.0.1"
   },
   "cmake_flags": {
     "BUILD_ANDROID": "On",
@@ -39,14 +22,19 @@
     "CMAKE_BUILD_TYPE": "RelWithDebInfo",
     "STRIP_ANDROID_LIBRARY": "Off"
   },
+  "container": {
+    "platform": "x86_64",
+    "os": "NAME=\"Ubuntu\"\nVERSION=\"20.04.6 LTS (Focal Fossa)\"\nID=ubuntu\nID_LIKE=debian\nPRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\nVERSION_ID=\"20.04\"\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nVERSION_CODENAME=focal\nUBUNTU_CODENAME=focal"
+  },
+  "build_time": "2026-10-02T16:33:58.481376+00:00",
   "artifacts": [
     {
       "file": "libVkLayer_GLES_RenderDoc.so",
-      "size": 387131008,
-      "sha256": "55893345bc3f733a4c28cc0b04f0d21923d7aa8903c7d6d064eb23bbb46fb48b",
+      "size": 387134536,
+      "sha256": "61a36974ab9efa9f998e8a31e858a6f5b158974fe5896c94c071bb6fc6a1330b",
       "elf_type": 3,
       "machine": "AArch64",
-      "build_id": "a6b26c2ab4d3850756ddf1146b6882cf9193189b",
+      "build_id": "1af6cce4295ac5c40886eaa2a034894b8335189a",
       "has_debug_info": true,
       "needed": [
         "libm.so",
@@ -57,18 +45,15 @@
         "libstdc++.so",
         "libc.so"
       ],
-      "layer_exports": [
-        "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr",
-        "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr"
-      ]
+      "abi": "arm64-v8a"
     },
     {
       "file": "libVkLayer_GLES_RenderDoc.so.dbg",
-      "size": 387131008,
-      "sha256": "55893345bc3f733a4c28cc0b04f0d21923d7aa8903c7d6d064eb23bbb46fb48b",
+      "size": 387134536,
+      "sha256": "61a36974ab9efa9f998e8a31e858a6f5b158974fe5896c94c071bb6fc6a1330b",
       "elf_type": 3,
       "machine": "AArch64",
-      "build_id": "a6b26c2ab4d3850756ddf1146b6882cf9193189b",
+      "build_id": "1af6cce4295ac5c40886eaa2a034894b8335189a",
       "has_debug_info": true,
       "needed": [
         "libm.so",
@@ -79,18 +64,15 @@
         "libstdc++.so",
         "libc.so"
       ],
-      "layer_exports": [
-        "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr",
-        "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr"
-      ]
+      "abi": "arm64-v8a"
     },
     {
       "file": "libVkLayer_GLES_RenderDoc.stripped.so",
-      "size": 29133464,
-      "sha256": "357aaa7222387fa1d20449734f4fd87a5d8db5a9fc18aaaef6bd1c3950d455ce",
+      "size": 29108888,
+      "sha256": "68acdce401b6de908ca9a1db47ab1870f86bf9bfe12556e30fbf2897be7aa9c3",
       "elf_type": 3,
       "machine": "AArch64",
-      "build_id": "a6b26c2ab4d3850756ddf1146b6882cf9193189b",
+      "build_id": "1af6cce4295ac5c40886eaa2a034894b8335189a",
       "has_debug_info": false,
       "needed": [
         "libm.so",
@@ -101,10 +83,7 @@
         "libstdc++.so",
         "libc.so"
       ],
-      "layer_exports": [
-        "VK_LAYER_RENDERDOC_CaptureGetDeviceProcAddr",
-        "VK_LAYER_RENDERDOC_CaptureGetInstanceProcAddr"
-      ]
+      "abi": "arm64-v8a"
     },
     {
       "file": "rdoc-trigger",
@@ -114,7 +93,8 @@
       "machine": "AArch64",
       "build_id": "896c5c38e12b55cfdf5c0441b68997b643b51b4c",
       "has_debug_info": false,
-      "needed": []
+      "needed": [],
+      "abi": "arm64-v8a"
     },
     {
       "file": "rdoc-capture",
@@ -131,50 +111,13 @@
         "libm.so",
         "libstdc++.so",
         "libc.so"
-      ]
+      ],
+      "abi": "arm64-v8a"
     }
   ],
-  "symbols": "local/lima-build/artifacts/libVkLayer_GLES_RenderDoc.so.dbg",
-  "test_report": "docs/LIMA_BUILD_2026-10-02.md",
-  "runtime_sections_match_after_strip": true,
-  "download_sha256_file": "scripts/lima/downloads.sha256",
-  "toolchain_versions_sha256": "15669583217eeb17d0c9ee876f736c084cfa469ff36c50c76b666c68b383f118",
-  "tests": {
-    "native_guard_ctest": "1/1 PASS",
-    "device_guard_lifecycle_benchmark_integration": "PASS",
-    "validation_cache": "unsupported/skipped",
-    "vm_restart_incremental_hashes_unchanged": true,
-    "games": {
-      "endfield": {
-        "status": "PASS",
-        "draws": 462,
-        "events": [
-          176,
-          1293,
-          2340
-        ],
-        "observed_seconds": 300.18,
-        "pid": "19417",
-        "all_same_pid": true
-      },
-      "nte": {
-        "status": "PASS",
-        "draws": 754,
-        "events": [
-          732,
-          2561,
-          4594
-        ],
-        "observed_seconds": 300.17,
-        "pid": "26252",
-        "all_same_pid": true
-      }
-    }
-  },
-  "schema_version": 1,
-  "renderdoc_version": "1.46",
-  "renderdic_dirty": false,
-  "source_digest": "2f9ed11fe9f294a3c6641cd474edc3e167c8b16c4295f70194e823bd4279cafd",
-  "build_time": "2026-10-02T09:06:54.704772+00:00",
-  "build_started_at": "2026-10-02T09:06:42.705969+00:00"
+  "deployment": {
+    "file": "libVkLayer_GLES_RenderDoc.so",
+    "source_artifact": "libVkLayer_GLES_RenderDoc.stripped.so",
+    "sha256": "68acdce401b6de908ca9a1db47ab1870f86bf9bfe12556e30fbf2897be7aa9c3"
+  }
 }

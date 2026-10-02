@@ -4,6 +4,23 @@
 
 ## 安装与目录
 
+### 按目标的高级兼容设置
+
+Flutter「设置 → 高级兼容设置」按当前目标保存 `hook_policy=auto|legacy` 与
+`deployment_name=parasite|original`，默认 `auto` / `parasite`。修改前需要解除武装，重新武装并启动生效。
+传统方式跳过新增的短入口处理，仍使用原 interceptor 与 PLT/dlsym 回退，不等于禁用捕获。
+文件名策略只影响默认层；自定义 SO 保留原名。模块 tools 中的默认 SO 名称始终不变。
+
+CLI：`rdoc.sh compat-set PACKAGE hook_policy auto` 或
+`rdoc.sh compat-set PACKAGE deployment_name parasite`。配置存于
+`/data/adb/parasite/compat/PACKAGE`，不会作为 shell 脚本执行；更新模块保留配置。
+武装时生成应用 lib 目录中的 `parasite-compat.conf`，层在启动注册 hooks 时读取。
+
+API 3 增加 `capabilities.compatibility` 与 `status.compatibility`，旧客户端继续兼容。
+状态区分所选策略、实际投送文件和当前 PID 的运行日志。`runtime_hook` 为 `short`、`inline`、
+`fallback` 或 `unknown`；`engine_capture=observed` 仅表示当前 Unity 引擎注入和层初始化日志已出现，
+不代替 RDC 回放验收。没有记录时显示尚未确认，不能据配置推断成功。
+
 `bash scripts/build_module_zip.sh` 生成 `local/parasite_v0.5.0.zip`，在 KSU / SukiSU 管理器安装。配置位于模块外的 `/data/adb/parasite/config.sh`，更新保留已有配置。
 
 常规模块安装先放入 `modules_update`，重启后生效。本轮已备份旧模块并直接更新运行目录、重启 agent，未重启设备。后续测试更新也应先备份、停止 agent、复制文件、校验权限 / 哈希，再启动，避免执行中替换脚本。

@@ -1,0 +1,79 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parasite_console/compatibility_settings.dart';
+
+void main() {
+  testWidgets('expanded settings fit a narrow screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: CompatibilitySettings(
+                state: const {
+                  'package': 'com.example.long_package_name',
+                  'hook_policy': 'legacy',
+                },
+                disabled: false,
+                armed: false,
+                onChanged: (_, _) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('高级兼容设置'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('policy selection is explicit and disabled while armed', (
+    tester,
+  ) async {
+    final changes = <String>[];
+    Future<void> show(bool armed) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CompatibilitySettings(
+                state: const {
+                  'package': 'com.example.game',
+                  'hook_policy': 'auto',
+                  'deployment_name': 'parasite',
+                  'runtime_hook': 'unknown',
+                },
+                disabled: false,
+                armed: armed,
+                onChanged: (key, value) => changes.add('$key=$value'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(false);
+    await tester.tap(find.text('高级兼容设置'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('尚未确认'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hook_policy')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('传统方式（不使用短入口修复）').last);
+    await tester.pumpAndSettle();
+    expect(changes, ['hook_policy=legacy']);
+    await show(true);
+    final dropdown = tester.widget<DropdownButton<String>>(
+      find.byKey(const ValueKey('hook_policy')),
+    );
+    expect(dropdown.onChanged, isNull);
+  });
+}

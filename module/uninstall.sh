@@ -7,6 +7,10 @@ CONF=$DATADIR/config.sh
 TARGETS=com.hottagames.yh.laohu
 SO_FILE=libVkLayer_GLES_RenderDoc.so
 [ -f "$CONF" ] && . "$CONF"
+[ -n "$targets" ] && TARGETS=$targets
+[ -n "$so_file" ] && SO_FILE=$so_file
+DEPLOY_FILE=$SO_FILE
+[ "$SO_FILE" != libVkLayer_GLES_RenderDoc.so ] || DEPLOY_FILE=libVkLayer_Parasite.so
 
 echo "rdoc-hider: removing the deployed layer and restoring props"
 
@@ -16,7 +20,9 @@ for pkg in $TARGETS; do
   apk=$(pm path "$pkg" 2>/dev/null | tr -d '\r' | head -1 | sed 's/^package://')
   [ -n "$apk" ] || continue
   libdir="$(dirname "$apk")/lib/arm64"
-  [ -f "$libdir/$SO_FILE" ] && rm -f "$libdir/$SO_FILE" && echo "  removed $libdir/$SO_FILE"
+  for name in libVkLayer_Parasite.so "$SO_FILE" parasite-compat.conf; do
+    [ -f "$libdir/$name" ] && rm -f "$libdir/$name" && echo "  removed $libdir/$name"
+  done
 done
 
 rp=""

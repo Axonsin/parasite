@@ -1,3 +1,5 @@
+import 'compatibility_settings.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -455,6 +457,24 @@ class SettingsPage extends StatelessWidget {
               ),
             ],
           ),
+          if ((s.snapshot['capabilities'] as Map?)?['compatibility'] == true)
+            CompatibilitySettings(
+              state:
+                  (s.snapshot['compatibility'] as Map?)
+                      ?.cast<String, dynamic>() ??
+                  {},
+              disabled: appState.busy,
+              armed: s.armed,
+              onChanged: (key, value) => appState.run(
+                '保存兼容设置',
+                () => Bridge.moduleArgs([
+                  'compat-set',
+                  s.activeTarget,
+                  key,
+                  value,
+                ]),
+              ),
+            ),
           _Section(
             title: '部署范围',
             children: [

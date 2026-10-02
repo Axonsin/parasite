@@ -30,6 +30,7 @@ settings_gate=1
 # force_debuggable: set ro.force.debuggable=1 while armed (opens the layer load gate)
 force_debuggable=1
 # so_file: which file from tools/ to deploy
+# The stock SO is deployed into apps as libVkLayer_Parasite.so; the tools filename stays unchanged.
 so_file=libVkLayer_GLES_RenderDoc.so
 # trigger_wait: seconds a trigger waits for a capture to be written
 trigger_wait=90
