@@ -20,7 +20,18 @@
 
 界面截图：`local/about-validation/about-top.png`、`about-finished.png`、`about-diagnostics.png`。模拟器中的 debug App 可继续查看关于页面。
 
-实体手机当前未连接，因此未执行实体机上的 App / 模块联合升级或真机验收；本轮没有重新进行游戏截帧测试。旧游戏测试记录仍独立保留，新构建记录不自动声称经过这些测试。
+## Android 15 实机
+
+后续通过 ADB 在 Lenovo TB322FC（Android 15 / SDK 35）上完成联合部署。使用原 release 签名覆盖安装 `local/parasite.apk`，保留 App 数据。先备份原 APK、模块脚本及配置，再更新 `rdoc.sh`、`rdoc-files.sh`、`rdoc-about.sh` 和 `tools/BUILD_INFO.json`，重启原代理；不替换设备原有完整符号 SO。
+
+- 已检查横屏、竖屏、第五个导航项、模块代理连接、可展开的构建参数和设备/图形信息，页面无阻断错误。实际 App 为 0.2.0+2 / release，模块为 v0.5.0 / API 3。
+- 设备完整 SO 为 387131008 字节，SHA-256 为 `55893345bc3f733a4c28cc0b04f0d21923d7aa8903c7d6d064eb23bbb46fb48b`；页面按哈希匹配 RenderDoc 1.46、RenderDic 提交、Build ID、arm64-v8a、含调试符号及对应工具链。未误用 ZIP 中精简 SO 的信息。
+- 系统报告 SM8750P / QTI、Adreno 830、Vulkan 1.3.0；SELinux 为 Enforcing。RAM、存储、补丁及内核信息均已显示。
+- 已操作刷新和复制摘要；通过 UI 导出 `/sdcard/Download/rdoc_diag_20261002_173455.txt`，核验包含 App 摘要、模块 about/构建记录、配置及日志。App 摘要没有 token、序列号、IMEI 或产物列表。
+- 前后完整配置文件逐字节一致；目标、未武装状态、系统捕获属性、SO 哈希和原有 3 个产物均一致，代理继续运行。没有启动目标游戏、武装或触发截帧。
+- 本地备份及采集证据保存在 `local/real-device-about/`；设备侧回滚备份位于 `/data/adb/parasite/backups/about-20261002/`。截图包括 `about-top.png`、`about-scroll-5.png`、`about-scroll-12.png`、`about-export.png` 和 `about-final.png`。
+
+本轮没有重新进行游戏截帧测试。旧游戏测试记录仍独立保留，新构建记录不自动声称经过这些测试。
 
 ## 构建修复
 
