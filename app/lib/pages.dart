@@ -1,7 +1,7 @@
 import 'compatibility_settings.dart';
+import 'capture_preview.dart';
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -131,11 +131,22 @@ class _CaptureTileState extends State<CaptureTile> {
                 future: _thumbnail,
                 builder: (_, snapshot) => snapshot.data == null
                     ? const Icon(Icons.movie_outlined)
-                    : Image.file(
-                        File(snapshot.data!),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.movie_outlined),
+                    : Semantics(
+                        button: true,
+                        label: '放大预览 ${c.name}',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => showCapturePreview(
+                            context,
+                            path: snapshot.data!,
+                            tag: 'capture-preview/${c.identity}',
+                            name: c.name,
+                          ),
+                          child: CapturePreviewImage(
+                            path: snapshot.data!,
+                            tag: 'capture-preview/${c.identity}',
+                          ),
+                        ),
                       ),
               ),
             ),
