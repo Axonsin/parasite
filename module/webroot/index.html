@@ -291,6 +291,7 @@ function render() {
     ["ro.force.debuggable", esc(s.props ? s.props.force_debuggable : "?")],
     ["gpu_debug_layers", esc(s.props ? s.props.enable_gpu_debug_layers : "?")],
     ["gpu_debug_app", esc(s.props && s.props.gpu_debug_app || "-")],
+    ["debug.gles.layers", esc(s.props && s.props.gles_layers || "-")],
     ["目标 lib 目录", '<span class="mono">' + esc(t.libdir || "-") + "</span>"],
     ["层是否在 lib 目录", t.deployed ? "是" + (t.deployed_sha ? "（" + esc(t.deployed_sha.slice(0, 12)) + "…）" : '') : "否"],
     ["target control 端口", esc(String(s.port || "-"))],

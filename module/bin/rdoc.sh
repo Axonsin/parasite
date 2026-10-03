@@ -251,7 +251,7 @@ cmd_status() {
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
-"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"},
+"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')","gles_layers":"$(getprop debug.gles.layers | tr -d '\r')"},
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
 "port":$(find_port),
 "targets":[$_targets_json],
@@ -276,7 +276,7 @@ cmd_control_state() {
   done
   cat <<EOF
 {"armed":$_control_armed,"targets":[$_control_targets],"compatibility":$(compat_status),
-"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')"}}
+"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')","gles_layers":"$(getprop debug.gles.layers | tr -d '\r')"}}
 EOF
 }
 
@@ -330,7 +330,6 @@ cmd_arm() {
   _pkgs=$*
   [ -n "$_pkgs" ] || _pkgs=$(first_target)
   _so=$(so_path)
-  _deploy_file=$(deployment_file "$(echo "$_pkgs" | awk '{print $1}')")
   if [ ! -f "$_so" ]; then echo "ERROR: layer not found: $_so"; return 1; fi
 
   _rp=$(resetprop_tool)
@@ -343,8 +342,19 @@ cmd_arm() {
     # older Android reads gpu_debug_app, 11+ also honours gpu_debug_layer_app; set both to be safe
     settings put global gpu_debug_app "$(echo "$_pkgs" | awk '{print $1}')"
     settings put global gpu_debug_layer_app "$_list"
-    settings put global gpu_debug_layers_gles "$_deploy_file"
     settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
+    # The settings above only gate GLES layering; the EGL loader reads the library
+    # list from this property, and while it is empty a GLES-only app renders without
+    # the layer (no overlay, no captures) even though the Vulkan side still works.
+    # Per-target compat can deploy under different names, so list every name this
+    # arm produces; the loader accepts a comma list and skips names a target lacks.
+    _gles=
+    for pkg in $_pkgs; do
+      _n=$(deployment_file "$pkg")
+      case ":$_gles:" in *":$_n:"*) ;; *) _gles="${_gles:+$_gles,}$_n" ;; esac
+    done
+    settings put global gpu_debug_layers_gles "$_gles"
+    prop_set debug.gles.layers "$_gles"
   fi
 
   _ok=0

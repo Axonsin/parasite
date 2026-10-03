@@ -25,7 +25,15 @@ settings put global enable_gpu_debug_layers 1
 settings put global gpu_debug_app com.hottagames.yh.laohu
 settings put global gpu_debug_layers_gles libVkLayer_GLES_RenderDoc.so
 settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture   # vulkan 游戏才需要
+setprop debug.gles.layers libVkLayer_GLES_RenderDoc.so            # GLES 游戏必需（2026-10-04）
 ```
+
+GLES 游戏的关键在最后一行：settings 只是门控，EGL 加载器要装载的层库列表读的是系统属性
+`debug.gles.layers`（逗号分隔多库名，见 NDK「GLES layers」指南）。缺了它，GLES-only 游戏
+（如碧蓝航线）里层会因检测到 `EGL_ANDROID_GLES_layers` 而放弃自带 EGL hook，只剩系统
+UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的，多目标按部署名去重逗号列出；
+`rdoc.sh` 的 arm/disarm 已自动设置/清理，截帧触发（prop nonce 与 socket 协议）与产物发现
+对 GLES 均实测可用（2026-10-04，详见 docs/GLES_LAYERS_FIX_2026-10-04.md）。
 
 ### layer .so 的放置（关键决策：放游戏自己的 native lib 目录）
 - 位置：`/data/app/~~xxx/com.hottagames.yh.laohu-yyy/lib/arm64/libVkLayer_GLES_RenderDoc.so`

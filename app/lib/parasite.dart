@@ -70,8 +70,20 @@ class Bridge {
           .toList();
   static Future<void> cancelExport(String id) =>
       _ch.invokeMethod('cancelExport', {'id': id});
+
+  /// Removes one export record (the notice card); the exported file stays.
+  static Future<void> deleteExport(String id) =>
+      _ch.invokeMethod('deleteExport', {'id': id});
   static Future<void> shareCapture(String uri) =>
       _ch.invokeMethod('shareCapture', {'uri': uri});
+
+  /// Shares a capture file straight from the game's RenderDoc directory.
+  static Future<void> sharePath(String path) =>
+      _ch.invokeMethod('sharePath', {'path': path});
+
+  /// Opens the folder containing the capture in the system file manager.
+  static Future<void> openFolder(String path) =>
+      _ch.invokeMethod('openFolder', {'path': path});
 
   /// Runs a one-line shell script as root (the agent executes it with sh -c).
   static Future<ExecResult> shell(
@@ -324,6 +336,7 @@ class ParasiteState {
   final String propGpuDebugApp;
   final String propCaptureNow;
   final String propOverlay;
+  final String propGlesLayers;
   final int port;
   final List<TargetState> targetList;
   final List<CaptureFile> captures;
@@ -354,6 +367,7 @@ class ParasiteState {
     required this.propGpuDebugApp,
     required this.propCaptureNow,
     required this.propOverlay,
+    required this.propGlesLayers,
     required this.port,
     required this.targetList,
     required this.captures,
@@ -429,6 +443,7 @@ class ParasiteState {
       propGpuDebugApp: asStr(props['gpu_debug_app']),
       propCaptureNow: asStr(props['rdoc_capturenow']),
       propOverlay: asStr(props['rdoc_overlay']),
+      propGlesLayers: asStr(props['gles_layers']),
       port: asInt(j['port']),
       targetList: ((j['targets'] as List?) ?? [])
           .map((e) => TargetState.fromMap((e as Map).cast<String, dynamic>()))

@@ -158,6 +158,7 @@ class _PreviewBackend {
       'gpu_debug_app': config['active_target'],
       'rdoc_capturenow': '',
       'rdoc_overlay': config['overlay'],
+      'gles_layers': armed ? 'libVkLayer_Parasite.so' : '',
     },
     'targets': [
       for (final package in (config['targets'] as String).split(' '))
@@ -293,6 +294,13 @@ class _PreviewBackend {
         for (final job in exports) {
           if (job['id'] == args['id']) job['state'] = 'cancelled';
         }
+        return null;
+      case 'deleteExport':
+        exports.removeWhere((job) => job['id'] == args['id']);
+        return null;
+      case 'sharePath':
+        return null;
+      case 'openFolder':
         return null;
       case 'startLog':
         for (final line in [

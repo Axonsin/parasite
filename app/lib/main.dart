@@ -784,6 +784,10 @@ class _DetailCard extends StatelessWidget {
         state.propGpuDebugApp.isEmpty ? '-' : state.propGpuDebugApp,
       ],
       [
+        'debug.gles.layers',
+        state.propGlesLayers.isEmpty ? '-' : state.propGlesLayers,
+      ],
+      [
         'debug.rdoc.overlay',
         state.propOverlay.isEmpty ? '默认（显示）' : state.propOverlay,
       ],

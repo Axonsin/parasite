@@ -34,7 +34,8 @@ class DeploymentTests(unittest.TestCase):
             'pm': f"echo package:{self.root}/app/base.apk",
             'pidof': 'exit 0', 'getprop': 'exit 0', 'logcat': 'exit 0',
             'settings': 'echo "$*" >> "$TEST_SETTINGS"',
-            'setprop': 'exit 0', 'resetprop': 'exit 0',
+            'setprop': 'echo "$@" >> "$TEST_PROPS"',
+            'resetprop': 'echo "$@" >> "$TEST_PROPS"',
             'chown': 'exit 0', 'chcon': 'exit 0', 'am': 'exit 0',
             'stat': "python3 -c 'import os,sys; print(os.stat(sys.argv[-1]).st_size)' \"$@\"",
         }.items():
@@ -46,7 +47,8 @@ class DeploymentTests(unittest.TestCase):
             path.write_text(path.read_text().replace('DATADIR=/data/adb/parasite',
                                                      f'DATADIR={self.data}'))
         self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}',
-                        TEST_SETTINGS=str(self.root / 'settings.log'))
+                        TEST_SETTINGS=str(self.root / 'settings.log'),
+                        TEST_PROPS=str(self.root / 'props.log'))
 
     def tearDown(self):
         self.temp.cleanup()
@@ -66,11 +68,20 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse((self.lib / SOURCE).exists())
         self.assertIn('put global gpu_debug_layers_gles ' + DEPLOYED,
                       (self.root / 'settings.log').read_text())
+        # The EGL loader reads the GLES layer list from the debug.gles.layers property,
+        # not from the settings above; without it GLES-only apps never load the layer.
+        props = (self.root / 'props.log').read_text()
+        self.assertIn('debug.gles.layers ' + DEPLOYED, props)
         self.assertTrue(json.loads(self.run_script('status').stdout)['targets'][0]['deployed'])
         # An alias deployment must still block changing/removing its source configuration.
         self.assertNotEqual(self.run_script('set', 'so_file', 'custom.so', check=False).returncode, 0)
         self.assertFalse(self.control('disarm')['state']['armed'])
         self.assertFalse((self.lib / DEPLOYED).exists())
+        # Disarm must clear the property again; the log is append-only, so only the
+        # last debug.gles.layers entry may carry a library name.
+        gles = [line for line in (self.root / 'props.log').read_text().splitlines()
+                if line.startswith('debug.gles.layers')]
+        self.assertEqual(gles[-1].strip(), 'debug.gles.layers')
 
     def test_legacy_state_and_both_names_are_cleaned(self):
         (self.lib / SOURCE).write_bytes(b'legacy')
@@ -135,6 +146,19 @@ class DeploymentTests(unittest.TestCase):
         self.control('disarm')
         self.run_script('select-target', 'com.example.game')
         self.assertEqual(json.loads(self.run_script('status').stdout)['compatibility']['hook_policy'], 'legacy')
+
+    def test_gles_prop_lists_every_deployed_name(self):
+        # Targets may deploy under different names via per-target compat; the EGL
+        # loader reads a comma list, so arming several targets must cover them all.
+        self.run_script('target-add', 'com.example.second')
+        self.run_script('compat-set', 'com.example.game', 'deployment_name', 'original')
+        self.run_script('arm', 'com.example.game', 'com.example.second')
+        self.assertIn('debug.gles.layers ' + SOURCE + ',' + DEPLOYED,
+                      (self.root / 'props.log').read_text())
+        self.control('disarm')
+        gles = [line for line in (self.root / 'props.log').read_text().splitlines()
+                if line.startswith('debug.gles.layers')]
+        self.assertEqual(gles[-1].strip(), 'debug.gles.layers')
 
     def test_invalid_profile_does_not_write(self):
         for args in [('com.unknown.game', 'hook_policy', 'legacy'),

@@ -19,6 +19,14 @@ class CompatibilitySettings extends StatelessWidget {
     this.pending = false,
   });
 
+  /// Engine-capture evidence; graphics_api says which side proved it (Vulkan
+  /// VKINJECT engine records, or GLES layer init plus capturer registration).
+  String get captureText {
+    if (state['engine_capture'] != 'observed') return '尚未确认';
+    const apis = {'vulkan': '（Vulkan）', 'gles': '（GLES）'};
+    return '已观察到引擎注入及层初始化${apis[state['graphics_api']] ?? ''}';
+  }
+
   @override
   Widget build(BuildContext context) {
     Widget choice(String key, String title, Map<String, String> options) {
@@ -86,7 +94,7 @@ class CompatibilitySettings extends StatelessWidget {
               '进程：${(state['pid'] ?? '').isEmpty ? '未运行' : state['pid']}\n'
               '实际策略：${const {'auto': '自动', 'legacy': '不使用短入口修复'}[state['runtime_policy']] ?? '尚无记录'}\n'
               '${hooks[state['runtime_hook']] ?? hooks['unknown']}\n'
-              'Unity 捕获层：${state['engine_capture'] == 'observed' ? '已观察到引擎注入及层初始化' : '尚未确认'}',
+              '引擎捕获层：$captureText',
             ),
           ),
         ],

@@ -34,7 +34,10 @@ Map<String, dynamic> control(bool armed) => {
   'state': {
     'armed': armed,
     'targets': snapshot(armed: armed)['targets'],
-    'props': {'enable_gpu_debug_layers': armed ? '1' : '0'},
+    'props': {
+      'enable_gpu_debug_layers': armed ? '1' : '0',
+      'gles_layers': armed ? 'libVkLayer_Parasite.so' : '',
+    },
   },
 };
 
@@ -89,6 +92,7 @@ void main() {
     expect(model.state!.armed, true);
     expect(model.state!.captures.single.name, 'original.rdc');
     expect(model.state!.propGpuDebugLayers, '1');
+    expect(model.state!.propGlesLayers, 'libVkLayer_Parasite.so');
     expect(model.pendingArmed, null);
     expect(model.busy, false);
     expect(execs.single['args'], ['control', 'arm']);

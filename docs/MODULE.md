@@ -18,8 +18,10 @@ CLI：`rdoc.sh compat-set PACKAGE hook_policy auto` 或
 
 API 3 增加 `capabilities.compatibility` 与 `status.compatibility`，旧客户端继续兼容。
 状态区分所选策略、实际投送文件和当前 PID 的运行日志。`runtime_hook` 为 `short`、`inline`、
-`fallback` 或 `unknown`；`engine_capture=observed` 仅表示当前 Unity 引擎注入和层初始化日志已出现，
-不代替 RDC 回放验收。没有记录时显示尚未确认，不能据配置推断成功。
+`fallback` 或 `unknown`；`engine_capture=observed` 仅表示当前引擎注入和层初始化日志已出现——
+Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据 `Initialising Android GLES layer`
+加 OpenGLES capturer 注册（GLES 经 EGL 加载器装载，不产生 VKINJECT 记录）——不代替 RDC 回放验收。
+`graphics_api` 标注证据来源（`vulkan` / `gles` / `unknown`）。没有记录时显示尚未确认，不能据配置推断成功。
 
 `bash scripts/build_module_zip.sh` 生成 `local/parasite_v0.5.0.zip`，在 KSU / SukiSU 管理器安装。配置位于模块外的 `/data/adb/parasite/config.sh`，更新保留已有配置。
 
@@ -49,7 +51,7 @@ WebUI 添加 / 移除 / 选择目标，显示当前目标、层状态和产物�
 | --- | --- | --- |
 | `targets` | `com.hottagames.yh.laohu` | 空格分隔目标列表 |
 | `active_target` | 第一项目标 | 当前控制目标 |
-| `settings_gate` | `1` | 武装时写入 gpu_debug_* settings |
+| `settings_gate` | `1` | 武装时写入 gpu_debug_* settings，并设置 `debug.gles.layers` 属性供 EGL 加载器装载 GLES 层 |
 | `force_debuggable` | `1` | 武装时打开 ro.force.debuggable |
 | `so_file` | `libVkLayer_GLES_RenderDoc.so` | 模块 tools 下的投送层 |
 | `trigger_mode` | `auto` | auto / prop / socket |

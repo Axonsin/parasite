@@ -29,7 +29,7 @@ compat_status() {
   _cs_lib=$(app_libdir "$_cs_pkg")
   _cs_path=$(deployed_layer "$_cs_lib")
   _cs_pid=$(_first_target_pid)
-  _cs_policy=unknown; _cs_hook=unknown; _cs_capture=unknown
+  _cs_policy=unknown; _cs_hook=unknown; _cs_capture=unknown; _cs_api=unknown
   # Read only the newest session, and only records belonging to the live PID.
   _cs_log=$(ls -t /sdcard/Android/media/"$_cs_pkg"/files/RenderDoc/RenderDoc_app_*.log 2>/dev/null | head -1)
   if [ -n "$_cs_pid" ] && [ -f "$_cs_log" ]; then
@@ -41,11 +41,17 @@ compat_status() {
     # hwui/Chromium initialization alone is not proof of engine injection.
     if printf '%s\n' "$_cs_records" | grep -q "VKINJECT:.*engine='Unity'" &&
        printf '%s\n' "$_cs_records" | grep -q 'Initialised capture layer in Vulkan instance'; then
-      _cs_capture=observed
+      _cs_capture=observed; _cs_api=vulkan
+    elif printf '%s\n' "$_cs_records" | grep -q 'Initialising Android GLES layer' &&
+         printf '%s\n' "$_cs_records" | grep -q 'Adding OpenGLES frame capturer'; then
+      # GLES games never produce VKINJECT engine records: layering loads the library
+      # through the EGL loader, so layer init plus a registered GL capturer is the
+      # GLES-side proof that engine frames are being intercepted.
+      _cs_capture=observed; _cs_api=gles
     fi
   fi
-  printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","pid":"%s"}' \
+  printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","graphics_api":"%s","pid":"%s"}' \
     "$(json_escape "$_cs_pkg")" "$(compat_value "$_cs_pkg" hook_policy)" \
     "$(compat_value "$_cs_pkg" deployment_name)" "$(json_escape "${_cs_path##*/}")" \
-    "$_cs_policy" "$_cs_hook" "$_cs_capture" "$_cs_pid"
+    "$_cs_policy" "$_cs_hook" "$_cs_capture" "$_cs_api" "$_cs_pid"
 }

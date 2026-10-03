@@ -106,4 +106,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('兼容设置已修改，重新武装并启动后生效。'), findsOneWidget);
   });
+  testWidgets('engine capture evidence names the proving graphics API', (
+    tester,
+  ) async {
+    Future<void> pump(Map<String, dynamic> extra) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CompatibilitySettings(
+              state: Map<String, dynamic>.from({
+                'package': 'com.example.game',
+                'hook_policy': 'auto',
+              })..addAll(extra),
+              disabled: false,
+              armed: false,
+              onChanged: (_, _) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pump(const {
+      'engine_capture': 'observed',
+      'graphics_api': 'gles',
+    });
+    await tester.tap(find.text('高级兼容设置'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已观察到引擎注入及层初始化（GLES）'), findsOneWidget);
+
+    await pump(const {
+      'engine_capture': 'observed',
+      'graphics_api': 'vulkan',
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已观察到引擎注入及层初始化（Vulkan）'), findsOneWidget);
+
+    await pump(const {'engine_capture': 'observed'});
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已观察到引擎注入及层初始化'), findsOneWidget);
+    expect(find.textContaining('（GLES）'), findsNothing);
+  });
 }
