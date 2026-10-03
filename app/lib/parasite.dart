@@ -251,11 +251,8 @@ class CaptureFile {
       ? '${(size / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB'
       : '${(size / (1024 * 1024)).toStringAsFixed(0)} MB';
 
-  String get timeText {
-    final d = DateTime.fromMillisecondsSinceEpoch(mtime * 1000);
-    String p(int v) => v.toString().padLeft(2, '0');
-    return '${d.year}-${p(d.month)}-${p(d.day)} ${p(d.hour)}:${p(d.minute)}';
-  }
+  /// Bottom-left card stamp, e.g. `2026-10-04 | 01:23:45`.
+  String get stampText => formatStamp(mtime);
 
   factory CaptureFile.fromMap(Map<String, dynamic> m) => CaptureFile(
     name: m['name'] as String,
@@ -265,6 +262,14 @@ class CaptureFile {
     origin: m['origin'] as String? ?? 'media',
     path: m['path'] as String? ?? '',
   );
+}
+
+/// Shared card timestamp: date | wall time with seconds, from epoch seconds.
+String formatStamp(int epochSeconds) {
+  final d = DateTime.fromMillisecondsSinceEpoch(epochSeconds * 1000);
+  String p(int v) => v.toString().padLeft(2, '0');
+  return '${d.year}-${p(d.month)}-${p(d.day)} | '
+      '${p(d.hour)}:${p(d.minute)}:${p(d.second)}';
 }
 
 class ActivityEntry {

@@ -35,7 +35,12 @@ object ExportStore {
     }
     @Synchronized fun list(ctx: Context): List<JSONObject> = folder(ctx).listFiles().orEmpty()
         .filter { it.extension == "json" }.sortedByDescending { it.lastModified() }
-        .mapNotNull { runCatching { JSONObject(it.readText()) }.getOrNull() }
+        // "updated" is the record file's last write (epoch seconds, like capture mtimes):
+        // when the job reached its current state
+        .mapNotNull {
+            runCatching { JSONObject(it.readText()).put("updated", it.lastModified() / 1000) }
+                .getOrNull()
+        }
     @Synchronized fun delete(ctx: Context, id: String): Boolean {
         // Only terminal records may go: an active job still owns its part file and worker,
         // and its record is the only handle the recovery path has to it.

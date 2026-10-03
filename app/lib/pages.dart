@@ -154,29 +154,47 @@ class _CaptureTileState extends State<CaptureTile> {
                 ),
               ),
               title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-              subtitle: Text('${c.sizeText} · ${c.timeText}'),
+              subtitle: Text(c.sizeText),
             ),
             Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if (widget.modern)
-                  IconButton(
-                    key: const ValueKey('capture-more'),
-                    tooltip: '更多操作 ${c.name}',
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: appState.busy ? null : _showActions,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16),
+                    child: Text(
+                      c.stampText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
                   ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: '删除 ${c.name}',
-                  onPressed: appState.busy
-                      ? null
-                      : () => appState.run(
-                          '删除 ${c.name}',
-                          () => widget.modern
-                              ? Parasite.deleteFile(c)
-                              : Parasite.deleteCapture(c.name),
-                        ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (widget.modern)
+                      IconButton(
+                        key: const ValueKey('capture-more'),
+                        tooltip: '更多操作 ${c.name}',
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: appState.busy ? null : _showActions,
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: '删除 ${c.name}',
+                      onPressed: appState.busy
+                          ? null
+                          : () => appState.run(
+                              '删除 ${c.name}',
+                              () => widget.modern
+                                  ? Parasite.deleteFile(c)
+                                  : Parasite.deleteCapture(c.name),
+                            ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -331,51 +349,70 @@ class _ExportCardState extends State<ExportCard> {
                               .toDouble()
                         : null,
                   ),
-                  TextButton(
-                    onPressed: () => Bridge.cancelExport(j['id'] as String),
-                    child: const Text('取消导出'),
+                  Row(
+                    children: [
+                      Expanded(child: _JobStamp(j)),
+                      TextButton(
+                        onPressed: () => Bridge.cancelExport(j['id'] as String),
+                        child: const Text('取消导出'),
+                      ),
+                    ],
                   ),
                 ],
                 if (j['state'] == 'done' ||
                     j['state'] == 'error' ||
                     j['state'] == 'cancelled')
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (j['state'] == 'done')
-                        TextButton.icon(
-                          onPressed: () => Bridge.shareCapture(j['uri'] as String),
-                          icon: const Icon(Icons.share),
-                          label: const Text('分享 RDC'),
-                        )
-                      else
-                        TextButton.icon(
-                          onPressed: () => appState.run('重试导出', () async {
-                            await Bridge.startExport(CaptureFile.fromMap(j));
-                            return const ExecResult(
-                              code: 0,
-                              stdout: '导出任务已启动',
-                              stderr: '',
-                            );
-                          }, refreshAfter: false),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('重试导出'),
-                        ),
-                      // clears the record only - the exported file stays in Download
-                      IconButton(
-                        key: ValueKey('delete-export/${j['id']}'),
-                        tooltip: '删除记录 ${j['name']}',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: appState.busy
-                            ? null
-                            : () => appState.run('删除导出记录 ${j['name']}', () async {
-                                await Bridge.deleteExport(j['id'] as String);
-                                return const ExecResult(
-                                  code: 0,
-                                  stdout: '已删除记录（导出文件保留）',
-                                  stderr: '',
-                                );
-                              }),
+                      Expanded(child: _JobStamp(j)),
+                      const SizedBox(width: 8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (j['state'] == 'done')
+                            TextButton.icon(
+                              onPressed: () =>
+                                  Bridge.shareCapture(j['uri'] as String),
+                              icon: const Icon(Icons.share),
+                              label: const Text('分享 RDC'),
+                            )
+                          else
+                            TextButton.icon(
+                              onPressed: () =>
+                                  appState.run('重试导出', () async {
+                                    await Bridge.startExport(
+                                      CaptureFile.fromMap(j),
+                                    );
+                                    return const ExecResult(
+                                      code: 0,
+                                      stdout: '导出任务已启动',
+                                      stderr: '',
+                                    );
+                                  }, refreshAfter: false),
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('重试导出'),
+                            ),
+                          // clears the record only - the exported file stays in Download
+                          IconButton(
+                            key: ValueKey('delete-export/${j['id']}'),
+                            tooltip: '删除记录 ${j['name']}',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: appState.busy
+                                ? null
+                                : () => appState.run(
+                                    '删除导出记录 ${j['name']}', () async {
+                                    await Bridge.deleteExport(
+                                      j['id'] as String,
+                                    );
+                                    return const ExecResult(
+                                      code: 0,
+                                      stdout: '已删除记录（导出文件保留）',
+                                      stderr: '',
+                                    );
+                                  }),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -388,6 +425,24 @@ class _ExportCardState extends State<ExportCard> {
 }
 
 // ---------------------------------------------------------------- live log
+
+/// Bottom-left record stamp: when the export job reached its current state
+/// (the store stamps each record with its file mtime).
+class _JobStamp extends StatelessWidget {
+  final Map<String, dynamic> job;
+  const _JobStamp(this.job);
+
+  @override
+  Widget build(BuildContext context) {
+    final updated = (job['updated'] as num?)?.toInt() ?? 0;
+    return Text(
+      updated > 0 ? formatStamp(updated) : '',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 12, color: Colors.black54),
+    );
+  }
+}
 
 class LogPage extends StatefulWidget {
   const LogPage({super.key});

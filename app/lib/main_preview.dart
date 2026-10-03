@@ -288,6 +288,7 @@ class _PreviewBackend {
           'total': args['size'],
           'path': 'Download/RDCParasite/${args['name']}',
           'uri': 'content://preview/$id',
+          'updated': DateTime.now().millisecondsSinceEpoch ~/ 1000,
         });
         return {'id': id};
       case 'cancelExport':

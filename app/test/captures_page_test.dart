@@ -30,8 +30,15 @@ void main() {
         'total': 10,
         'path': 'Download/RDCParasite/game_frame1.rdc',
         'uri': 'content://test/1',
+        'updated': 1791045120,
       },
-      {'id': 'job-error', 'name': 'game_frame2.rdc', 'state': 'error', 'error': 'boom'},
+      {
+        'id': 'job-error',
+        'name': 'game_frame2.rdc',
+        'state': 'error',
+        'error': 'boom',
+        'updated': 1791045300,
+      },
     ];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -64,6 +71,9 @@ void main() {
     await pumpTile(tester);
     expect(find.byKey(const ValueKey('capture-more')), findsOneWidget);
     expect(find.text('导出到 Download'), findsNothing);
+    // timestamp moved to the bottom-left row, subtitle keeps only the size
+    expect(find.text(fixture.stampText), findsOneWidget);
+    expect(find.text(fixture.sizeText), findsOneWidget);
   });
 
   testWidgets('more icon and long-press both open the action sheet', (tester) async {
@@ -122,6 +132,9 @@ void main() {
     final widths = cards.map((c) => tester.getSize(find.byWidget(c)).width);
     expect(widths.every((w) => (w - widths.first).abs() < 0.5), isTrue);
     expect(widths.first, greaterThan(340));
+    // each notice card carries a bottom-left record stamp
+    expect(find.text(formatStamp(1791045120)), findsOneWidget);
+    expect(find.text(formatStamp(1791045300)), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('delete-export/job-done')));
     await tester.pump(const Duration(milliseconds: 50));
