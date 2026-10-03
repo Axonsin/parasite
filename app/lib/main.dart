@@ -685,7 +685,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
                         ? null
                         : () => _pickTarget(context),
                     icon: const Icon(Icons.apps),
-                    label: const Text('选择目标'),
+                    label: const Text('选择应用'),
                   ),
                 ),
               ],

@@ -84,7 +84,7 @@ void main() {
             throw PlatformException(code: 'APP_LIST', message: 'query failed');
           });
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: ControlPage())));
-      await tester.tap(find.text('选择目标'));
+      await tester.tap(find.text('选择应用'));
       await tester.pumpAndSettle();
       expect(find.textContaining('读取应用列表失败'), findsOneWidget);
       expect(find.byType(TargetPicker), findsNothing);

@@ -312,6 +312,15 @@ class _LogPageState extends State<LogPage> {
   final ScrollController _scroll = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    // IndexedStack builds every tab at cold start, so tailing begins with the
+    // app; 开始/停止 remains the manual control from there.
+    _running = true;
+    _begin();
+  }
+
+  @override
   void dispose() {
     _sub?.cancel();
     Bridge.stopLog();
@@ -319,10 +328,8 @@ class _LogPageState extends State<LogPage> {
     super.dispose();
   }
 
-  Future<void> _start() async {
-    if (_running) return;
+  Future<void> _begin() async {
     _lines.clear();
-    setState(() => _running = true);
     _sub = Bridge.logChannel.receiveBroadcastStream().listen(
       (event) {
         final line = '$event';
@@ -343,6 +350,12 @@ class _LogPageState extends State<LogPage> {
       },
     );
     await Bridge.startLog(lines: 300);
+  }
+
+  Future<void> _start() async {
+    if (_running) return;
+    setState(() => _running = true);
+    await _begin();
   }
 
   Future<void> _stop() async {
@@ -395,8 +408,12 @@ class _LogPageState extends State<LogPage> {
               borderRadius: BorderRadius.circular(10),
             ),
             child: _lines.isEmpty
-                ? const Center(
-                    child: Text('点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）'),
+                ? Center(
+                    child: Text(
+                      _running
+                          ? '正在读取层日志（logcat 的 renderdoc 标签，需要 root）…'
+                          : '点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）',
+                    ),
                   )
                 : ListView.builder(
                     controller: _scroll,

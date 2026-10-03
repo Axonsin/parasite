@@ -341,7 +341,7 @@ void main() {
       expect(find.text(b), findsNothing);
       expect(find.byIcon(Icons.radio_button_checked), findsNothing);
       expect(find.byIcon(Icons.remove_circle_outline), findsNothing);
-      await tester.tap(find.text('选择目标'));
+      await tester.tap(find.text('选择应用'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('游戏 B'));
       await tester.pumpAndSettle();
@@ -353,7 +353,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '选择目标'))
+            .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '选择应用'))
             .onPressed,
         isNull,
       );
