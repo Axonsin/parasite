@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exposed to FileProvider only for share/open-folder URIs built by ModuleChannel, which
+     additionally validates that the path is a RenderDoc capture file before sharing. -->
+<paths>
+    <!-- captures live in the target app's media / data directory on shared storage -->
+    <external-path name="renderdoc-media" path="Android/media/" />
+    <external-path name="renderdoc-data" path="Android/data/" />
+    <!-- app-owned staging: thumbnails and export part files -->
+    <external-files-path name="app-captures" path="captures/" />
+    <files-path name="app-files" path="captures/" />
+</paths>

@@ -121,73 +121,135 @@ class _CaptureTileState extends State<CaptureTile> {
   Widget build(BuildContext context) {
     final c = widget.capture;
     return Card(
-      child: Column(
-        children: [
-          ListTile(
-            leading: SizedBox(
-              width: 72,
-              height: 48,
-              child: FutureBuilder<String?>(
-                future: _thumbnail,
-                builder: (_, snapshot) => snapshot.data == null
-                    ? const Icon(Icons.movie_outlined)
-                    : Semantics(
-                        button: true,
-                        label: '放大预览 ${c.name}',
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () => showCapturePreview(
-                            context,
-                            path: snapshot.data!,
-                            tag: 'capture-preview/${c.identity}',
-                            name: c.name,
-                          ),
-                          child: CapturePreviewImage(
-                            path: snapshot.data!,
-                            tag: 'capture-preview/${c.identity}',
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onLongPress: widget.modern ? _showActions : null,
+        child: Column(
+          children: [
+            ListTile(
+              leading: SizedBox(
+                width: 72,
+                height: 48,
+                child: FutureBuilder<String?>(
+                  future: _thumbnail,
+                  builder: (_, snapshot) => snapshot.data == null
+                      ? const Icon(Icons.movie_outlined)
+                      : Semantics(
+                          button: true,
+                          label: '放大预览 ${c.name}',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => showCapturePreview(
+                              context,
+                              path: snapshot.data!,
+                              tag: 'capture-preview/${c.identity}',
+                              name: c.name,
+                            ),
+                            child: CapturePreviewImage(
+                              path: snapshot.data!,
+                              tag: 'capture-preview/${c.identity}',
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
+              title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
+              subtitle: Text('${c.sizeText} · ${c.timeText}'),
             ),
-            title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-            subtitle: Text('${c.sizeText} · ${c.timeText}'),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (widget.modern)
-                TextButton.icon(
-                  icon: const Icon(Icons.download),
-                  label: const Text('导出到 Download'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (widget.modern)
+                  IconButton(
+                    key: const ValueKey('capture-more'),
+                    tooltip: '更多操作 ${c.name}',
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: appState.busy ? null : _showActions,
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: '删除 ${c.name}',
                   onPressed: appState.busy
                       ? null
-                      : () async {
-                          await appState.run('导出 ${c.name}', () async {
-                            final id = await Bridge.startExport(c);
-                            return ExecResult(
-                              code: 0,
-                              stdout: id == null ? '已取消保存' : '导出任务已启动',
-                              stderr: '',
-                            );
-                          }, refreshAfter: false);
-                        },
+                      : () => appState.run(
+                          '删除 ${c.name}',
+                          () => widget.modern
+                              ? Parasite.deleteFile(c)
+                              : Parasite.deleteCapture(c.name),
+                        ),
                 ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: '删除 ${c.name}',
-                onPressed: appState.busy
-                    ? null
-                    : () => appState.run(
-                        '删除 ${c.name}',
-                        () => widget.modern
-                            ? Parasite.deleteFile(c)
-                            : Parasite.deleteCapture(c.name),
-                      ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _export() => appState.run('导出 ${widget.capture.name}', () async {
+    final id = await Bridge.startExport(widget.capture);
+    return ExecResult(
+      code: 0,
+      stdout: id == null ? '已取消保存' : '导出任务已启动',
+      stderr: '',
+    );
+  }, refreshAfter: false);
+
+  Future<void> _share() => appState.run('分享 ${widget.capture.name}', () async {
+    await Bridge.sharePath(widget.capture.path);
+    return const ExecResult(code: 0, stdout: '已调起系统分享', stderr: '');
+  }, refreshAfter: false);
+
+  Future<void> _openFolder() =>
+      appState.run('打开 ${widget.capture.name} 所在文件夹', () async {
+        await Bridge.openFolder(widget.capture.path);
+        return const ExecResult(code: 0, stdout: '已调起文件管理器', stderr: '');
+      }, refreshAfter: false);
+
+  Future<void> _showActions() {
+    final c = widget.capture;
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                c.name,
+                style: Theme.of(sheet).textTheme.titleSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-          ),
-        ],
+            ),
+            ListTile(
+              leading: const Icon(Icons.download),
+              title: const Text('导出到 Download'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _export();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_open),
+              title: const Text('打开所在文件夹'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _openFolder();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: const Text('分享'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _share();
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -231,14 +293,20 @@ class _ExportCardState extends State<ExportCard> {
 
   @override
   Widget build(BuildContext context) => Column(
+    // stretch keeps every notice card as wide as the capture tiles instead of
+    // shrink-wrapping each to its own text width and centering it.
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (_notifications.isNotEmpty &&
           (_notifications['enabled'] != true ||
               _notifications['exportChannelEnabled'] != true))
-        TextButton.icon(
-          onPressed: Bridge.notificationSettings,
-          icon: const Icon(Icons.notifications_off_outlined),
-          label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: TextButton.icon(
+            onPressed: Bridge.notificationSettings,
+            icon: const Icon(Icons.notifications_off_outlined),
+            label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+          ),
         ),
       for (final j in _jobs.take(5))
         Card(
@@ -268,24 +336,48 @@ class _ExportCardState extends State<ExportCard> {
                     child: const Text('取消导出'),
                   ),
                 ],
-                if (j['state'] == 'done')
-                  TextButton.icon(
-                    onPressed: () => Bridge.shareCapture(j['uri'] as String),
-                    icon: const Icon(Icons.share),
-                    label: const Text('分享 RDC'),
-                  ),
-                if (j['state'] == 'error' || j['state'] == 'cancelled')
-                  TextButton.icon(
-                    onPressed: () => appState.run('重试导出', () async {
-                      await Bridge.startExport(CaptureFile.fromMap(j));
-                      return const ExecResult(
-                        code: 0,
-                        stdout: '导出任务已启动',
-                        stderr: '',
-                      );
-                    }, refreshAfter: false),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('重试导出'),
+                if (j['state'] == 'done' ||
+                    j['state'] == 'error' ||
+                    j['state'] == 'cancelled')
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      if (j['state'] == 'done')
+                        TextButton.icon(
+                          onPressed: () => Bridge.shareCapture(j['uri'] as String),
+                          icon: const Icon(Icons.share),
+                          label: const Text('分享 RDC'),
+                        )
+                      else
+                        TextButton.icon(
+                          onPressed: () => appState.run('重试导出', () async {
+                            await Bridge.startExport(CaptureFile.fromMap(j));
+                            return const ExecResult(
+                              code: 0,
+                              stdout: '导出任务已启动',
+                              stderr: '',
+                            );
+                          }, refreshAfter: false),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('重试导出'),
+                        ),
+                      // clears the record only - the exported file stays in Download
+                      IconButton(
+                        key: ValueKey('delete-export/${j['id']}'),
+                        tooltip: '删除记录 ${j['name']}',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: appState.busy
+                            ? null
+                            : () => appState.run('删除导出记录 ${j['name']}', () async {
+                                await Bridge.deleteExport(j['id'] as String);
+                                return const ExecResult(
+                                  code: 0,
+                                  stdout: '已删除记录（导出文件保留）',
+                                  stderr: '',
+                                );
+                              }),
+                      ),
+                    ],
                   ),
               ],
             ),

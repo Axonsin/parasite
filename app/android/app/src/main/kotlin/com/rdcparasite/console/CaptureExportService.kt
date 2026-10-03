@@ -36,6 +36,14 @@ object ExportStore {
     @Synchronized fun list(ctx: Context): List<JSONObject> = folder(ctx).listFiles().orEmpty()
         .filter { it.extension == "json" }.sortedByDescending { it.lastModified() }
         .mapNotNull { runCatching { JSONObject(it.readText()) }.getOrNull() }
+    @Synchronized fun delete(ctx: Context, id: String): Boolean {
+        // Only terminal records may go: an active job still owns its part file and worker,
+        // and its record is the only handle the recovery path has to it.
+        val json = runCatching { read(ctx, id) }.getOrNull()
+            ?: return false
+        check(json.optString("state") in listOf("done", "error", "cancelled")) { "任务仍在进行，请先取消导出" }
+        return file(ctx, id).delete()
+    }
 }
 
 /** User-started foreground transfer; root jobs return promptly and never monopolise the agent. */

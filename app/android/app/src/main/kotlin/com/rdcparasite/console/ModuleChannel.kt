@@ -170,6 +170,13 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     CaptureExportService.cancel(activity, id)
                     result.success(null)
                 }
+                "deleteExport" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    try {
+                        ExportStore.delete(activity, id)
+                        result.success(null)
+                    } catch (e: Exception) { result.error("EXPORT", e.message, null) }
+                }
                 "shareCapture" -> {
                     val uri = Uri.parse(call.argument<String>("uri") ?: "")
                     val intent = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
@@ -177,6 +184,16 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     intent.clipData = android.content.ClipData.newRawUri("RDC", uri)
                     activity.startActivity(Intent.createChooser(intent, "分享 RDC")); result.success(null)
                 }
+                // startActivity must run on the platform thread; unlike the agent-backed calls
+                // these do no blocking work, so no pool hop (shareCapture has the same shape)
+                "sharePath" -> try {
+                    shareCaptureFile(call.argument<String>("path") ?: "")
+                    result.success(null)
+                } catch (e: Exception) { result.error("SHARE", e.message, null) }
+                "openFolder" -> try {
+                    openCaptureFolder(call.argument<String>("path") ?: "")
+                    result.success(null)
+                } catch (e: Exception) { result.error("OPEN_FOLDER", e.message, null) }
                 "requestOverlayPermission" -> {
                     requestOverlayPermission()
                     result.success(null)
@@ -238,6 +255,53 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             result.success(mapOf("id" to id))
         } catch (e: Exception) { result.error("EXPORT", e.message, null) }
     }
+
+    // ---------------------------------------------------------------- captures: share / reveal
+
+    /** Only files the module itself reported (RenderDoc capture outputs) may leave the device.
+     *  The module reports /sdcard paths; canonicalize so both the check and the FileProvider
+     *  root lookup see the real /storage/emulated/N location. */
+    private fun captureFile(path: String): File {
+        val f = File(path)
+        require(f.isFile) { "产物不存在或已删除" }
+        val real = f.canonicalFile
+        require(real.absolutePath.matches(
+            Regex("/storage/emulated/\\d+/Android/(media|data)/[A-Za-z0-9_.]+/files/RenderDoc/[^/]+"))) {
+            "路径不在产物目录内"
+        }
+        return real
+    }
+
+    /** Shares a capture straight from storage: it lives in another app's media directory, so
+     *  there is no MediaStore URI of ours to reuse like the export flow has. */
+    private fun shareCaptureFile(path: String) {
+        val file = captureFile(path)
+        val uri = androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = android.content.ClipData.newRawUri("RDC", uri)
+        activity.startActivity(Intent.createChooser(intent, "分享 RDC"))
+    }
+
+    /** Reveals the folder holding a capture: DocumentsUI honours a directory document URI on
+     *  modern Android; ROMs without that fall back to the tree picker seeded at the folder. */
+    private fun openCaptureFolder(path: String) {
+        val dir = captureFile(path).parentFile ?: throw IllegalStateException("无上级目录")
+        val storage = dir.absolutePath.removePrefix("/storage/emulated/")
+        val document = storage.substringAfter('/', "")
+        require(document.isNotEmpty()) { "无法定位目录" }
+        val uri = android.provider.DocumentsContract.buildDocumentUri(
+            "com.android.externalstorage.documents", "primary:$document")
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (e: Exception) {
+            activity.startActivity(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .putExtra("android.provider.extra.INITIAL_URI", uri))
+        }
+    }
+
     fun saveResult(code: Int, data: Intent?): Boolean {
         val result = saveResult ?: return false
         if (code == Activity.RESULT_OK && data?.data != null) {
