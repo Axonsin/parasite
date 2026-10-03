@@ -436,6 +436,35 @@ class SettingsPage extends StatelessWidget {
           _Section(
             title: '截帧触发',
             children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('捕获帧数'),
+                subtitle: const Text('每次截帧的帧数，默认 1 帧'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '减少捕获帧数',
+                      onPressed: appState.busy || appState.captureFrames <= 1
+                          ? null
+                          : () => appState.setCaptureFrames(
+                              appState.captureFrames - 1,
+                            ),
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    Text('${appState.captureFrames} 帧'),
+                    IconButton(
+                      tooltip: '增加捕获帧数',
+                      onPressed: appState.busy || appState.captureFrames >= 10
+                          ? null
+                          : () => appState.setCaptureFrames(
+                              appState.captureFrames + 1,
+                            ),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+              ),
               _Choice(
                 label: '触发方式',
                 value: s.triggerMode,
@@ -507,15 +536,6 @@ class SettingsPage extends StatelessWidget {
                   () => Parasite.setKey('settings_gate', v),
                 ),
               ),
-              _TextField(
-                label: '启动 Activity（留空=自动解析）',
-                value: s.launchActivity,
-                hint: 'com.example/.MainActivity',
-                onSubmitted: (v) => appState.run(
-                  'launch_activity = $v',
-                  () => Parasite.setKey('launch_activity', v),
-                ),
-              ),
             ],
           ),
           _Section(
@@ -579,7 +599,7 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// A row that cycles through a small set of options (keeps the UI simple, no dialogs).
+/// Show all choices before changing a setting, with the current value marked.
 class _Choice extends StatelessWidget {
   final String label;
   final String value;
@@ -594,57 +614,29 @@ class _Choice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keys = options.keys.toList();
-    final idx = keys.indexOf(value);
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      subtitle: Text(options[value] ?? '当前：$value'),
-      trailing: IconButton(
-        tooltip: '切换',
-        icon: const Icon(Icons.swap_horiz),
-        onPressed: appState.busy
-            ? null
-            : () {
-                final next = keys[(idx + 1) % keys.length];
-                onChanged(next);
-              },
-      ),
-    );
-  }
-}
-
-class _TextField extends StatelessWidget {
-  final String label;
-  final String value;
-  final String hint;
-  final ValueChanged<String> onSubmitted;
-  const _TextField({
-    required this.label,
-    required this.value,
-    required this.hint,
-    required this.onSubmitted,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ctl = TextEditingController(text: value);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: TextField(
-        controller: ctl,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          isDense: true,
-          border: const OutlineInputBorder(),
-          suffixIcon: IconButton(
-            icon: const Icon(Icons.check),
-            onPressed: () => onSubmitted(ctl.text.trim()),
+    return PopupMenuButton<String>(
+      tooltip: '选择 $label',
+      enabled: !appState.busy,
+      initialValue: options.containsKey(value) ? value : null,
+      position: PopupMenuPosition.under,
+      onSelected: (selected) {
+        if (!appState.busy && selected != value) onChanged(selected);
+      },
+      itemBuilder: (_) => [
+        for (final option in options.entries)
+          CheckedPopupMenuItem<String>(
+            value: option.key,
+            checked: option.key == value,
+            child: Text(option.value),
           ),
-        ),
-        onSubmitted: onSubmitted,
+      ],
+      child: ListTile(
+        enabled: !appState.busy,
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        subtitle: Text(options[value] ?? '当前：$value'),
+        trailing: const Icon(Icons.expand_more),
       ),
     );
   }

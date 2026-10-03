@@ -347,6 +347,48 @@ void main() {
       controller.dispose();
     },
   );
+  testWidgets('environment sections expand and reopen with selectable data', (
+    tester,
+  ) async {
+    final controller = AboutController();
+    await controller.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AboutPage(controller: controller, active: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final title in ['手机环境', '图形与运行状态']) {
+      final tile = find.widgetWithText(ExpansionTile, title);
+      for (var repeat = 0; repeat < 2; repeat++) {
+        await tester.scrollUntilVisible(
+          find.text(title),
+          400,
+          maxScrolls: 50,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), null);
+        expect(
+          find.descendant(of: tile, matching: find.byType(SelectableText)),
+          findsWidgets,
+        );
+        await controller.refresh();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), null);
+        await tester.tap(find.text(title));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), null);
+        expect(
+          find.descendant(of: tile, matching: find.byType(SelectableText)),
+          findsNothing,
+        );
+      }
+    }
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
   testWidgets('fifth destination loads environment only when selected', (
     tester,
   ) async {

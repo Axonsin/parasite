@@ -33,7 +33,7 @@ _operation=$1
 [ "$1" != agent ] || _operation=agent-$2
 [ "$1" != control ] || _operation=$2
 case "$_operation" in
-  compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
+  launch|launch-migrate|launch-set|compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
     mkdir -p "$DATADIR"
     _lock=$DATADIR/operation.lock
     # Serialize duplicate starts without preventing stop during a long capture command.
@@ -245,9 +245,9 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"fast_control":true,"about":true,"compatibility":true},
+"capabilities":{"fast_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
-"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$LAUNCH_ACTIVITY")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
@@ -551,21 +551,17 @@ cmd_delete() {
 
 cmd_launch() {
   _pkg=$(first_target)
-  if [ -n "$LAUNCH_ACTIVITY" ]; then
-    case "$LAUNCH_ACTIVITY" in
-      */*) _act=$LAUNCH_ACTIVITY ;;
-      *) _act=$_pkg/$LAUNCH_ACTIVITY ;;
-    esac
-    am start -n "$_act" >/dev/null 2>&1 || return 1
+  _override=$(launch_override "$_pkg")
+  _extras=""
+  [ "$(launch_extras_enabled "$_pkg")" != 1 ] || _extras=$(launch_extras "$_pkg")
+  _act=${_override:-$(launch_default "$_pkg")}
+  if [ -n "$_act" ]; then
+    launch_with_extras "$_act" "$_extras" || return 1
+  elif [ -n "$_extras" ]; then
+    echo '无法解析启动 Activity，请选择明确的入口后再使用额外启动参数'
+    return 1
   else
-    # resolve the launcher activity ourselves: monkey works too but goes through the monkey
-    # instrumenter, which on this ROM leaves the ZUI launcher offering a "restart the app?" prompt
-    _act=$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$_pkg" 2>/dev/null |
-           tr -d '\r' | tail -1)
-    case "$_act" in
-      */*) am start -n "$_act" >/dev/null 2>&1 ;;
-      *) monkey -p "$_pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 ;;
-    esac
+    monkey -p "$_pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || return 1
   fi
   sleep 3
   _pid=$(_first_target_pid)
@@ -586,6 +582,7 @@ cmd_log() {
 cmd_set() {
   _k=$1
   _v=$2
+  if [ "$_k" = launch_activity ]; then cmd_launch_set "$ACTIVE_TARGET" "$_v"; return $?; fi
   case "$_v" in *"'"*|*'`'*|*'$'*|*';'*|*'"'*|*'\\'*|*'\n'*) echo 'invalid config value'; return 1 ;; esac
   case "$_k" in
     targets|active_target|so_file) armed_any && { echo '请先解除武装'; return 1; } ;;
@@ -606,9 +603,6 @@ cmd_set() {
       case "$_v" in ''|*[!0-9]*) echo 'wait must be an integer'; return 1 ;; esac
       [ "$_v" -ge 1 ] && [ "$_v" -le 600 ] || return 1
       TRIGGER_WAIT=$_v ;;
-    launch_activity)
-      case "$_v" in *[!a-zA-Z0-9_./]*) echo 'invalid activity component'; return 1 ;; esac
-      LAUNCH_ACTIVITY=$_v ;;
     trigger_mode)
       case "$_v" in
         socket|prop|auto) TRIGGER_MODE=$_v ;;
@@ -654,8 +648,17 @@ cmd_action() {
 . "$MODDIR/bin/rdoc-compat.sh"
 . "$MODDIR/bin/rdoc-files.sh"
 . "$MODDIR/bin/rdoc-about.sh"
+. "$MODDIR/bin/rdoc-launch.sh"
+
+# Read-only status/info calls never migrate. Locked commands bind legacy state before switching.
+if [ "$_lock" = "$DATADIR/operation.lock" ]; then
+  launch_migrate || { echo '启动入口配置迁移失败'; exit 1; }
+fi
 
 case "$1" in
+  launch-info) shift; cmd_launch_info "$@" ;;
+  launch-set) shift; cmd_launch_set "$@" ;;
+  launch-migrate) : ;;
   compat-set) shift; cmd_compat_set "$@" ;;
   status) shift; cmd_status "$@" ;;
   about) shift; cmd_about "$@" ;;

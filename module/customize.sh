@@ -46,5 +46,8 @@ agent=1
 EOF
 fi
 
+# Bind the old global launch override before the user can switch targets.
+sh "$MODPATH/bin/rdoc.sh" launch-migrate || abort '启动入口配置迁移失败'
+
 # Boot only starts the configured agent; layer deployment remains an explicit action.
 ui_print "- 安装完成。打开模块 WebUI（或点 action）选择目标应用并武装。"

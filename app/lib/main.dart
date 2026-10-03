@@ -7,6 +7,7 @@ import 'parasite.dart';
 import 'pages.dart';
 import 'about_info.dart';
 import 'about_page.dart';
+import 'launch_activity.dart';
 
 void main() {
   runApp(const ConsoleApp());
@@ -47,6 +48,14 @@ class AppState extends ChangeNotifier {
   String statusError = '';
   String output = '';
   bool busy = false;
+  int captureFrames = 1;
+
+  void setCaptureFrames(int value) {
+    if (busy || value < 1 || value > 10 || value == captureFrames) return;
+    captureFrames = value;
+    notifyListeners();
+  }
+
   bool? pendingArmed;
   int _statusRevision = 0;
   bool agentReady = false;
@@ -411,11 +420,65 @@ class _StatusHeader extends StatelessWidget {
   }
 }
 
-class _Actions extends StatelessWidget {
+class _Actions extends StatefulWidget {
   final ParasiteState? state;
   const _Actions({required this.state});
 
+  @override
+  State<_Actions> createState() => _ActionsState();
+}
+
+class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  final _activityKey = GlobalKey<LaunchActivityEditorState>();
+  ParasiteState? get state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    appState.loadApps().catchError((Object _) {});
+  }
+
+  Future<ExecResult> _saveActivity(
+    String package,
+    String value,
+    String? extraArguments,
+    bool? extraArgumentsEnabled,
+  ) async {
+    ExecResult result = const ExecResult(
+      code: 1,
+      stdout: '',
+      stderr: '模块正在执行其他操作',
+    );
+    await appState.run('保存启动 Activity', () async {
+      result = await Parasite.setLaunchActivity(
+        package,
+        value,
+        extraArguments,
+        extraArgumentsEnabled,
+      );
+      return result;
+    });
+    return result;
+  }
+
+  Future<void> _launch() async {
+    if (!await (_activityKey.currentState?.confirmPending() ??
+        Future.value(true))) {
+      return;
+    }
+    if (!mounted || appState.busy) return;
+    await appState.run('启动目标', Parasite.launch);
+  }
+
   Future<void> _pickTarget(BuildContext context) async {
+    if (appState.busy || state?.armed != false) return;
+    if (!await (_activityKey.currentState?.confirmPending() ??
+        Future.value(true))) {
+      return;
+    }
+    if (!context.mounted) return;
     try {
       await appState.loadApps();
     } catch (e) {
@@ -431,7 +494,7 @@ class _Actions extends StatelessWidget {
       builder: (_) =>
           TargetPicker(apps: appState.apps, current: state?.first?.package),
     );
-    if (picked != null) {
+    if (picked != null && !appState.busy && appState.state?.armed == false) {
       await appState.run('设置目标 ${picked.package}', () async {
         if ((state?.api ?? 0) < 3) {
           return Parasite.setKey('targets', picked.package);
@@ -445,6 +508,7 @@ class _Actions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final busy = appState.busy;
     final armed = state?.armed;
     final colors = Theme.of(context).colorScheme;
@@ -476,33 +540,35 @@ class _Actions extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
-            if ((state?.api ?? 0) >= 3)
-              for (final target in state!.targetList)
-                ListTile(
-                  dense: true,
-                  title: Text(target.package),
-                  leading: Icon(
-                    target.package == state!.first?.package
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                  ),
-                  onTap: busy || state!.armed
-                      ? null
-                      : () => appState.run(
-                          '选择目标',
-                          () => Parasite.selectTarget(target.package),
-                        ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.remove_circle_outline),
-                    onPressed:
-                        busy || state!.armed || state!.targetList.length == 1
-                        ? null
-                        : () => appState.run(
-                            '移除目标',
-                            () => Parasite.removeTarget(target.package),
-                          ),
-                  ),
-                ),
+            if (state?.first != null) ...[
+              Builder(
+                builder: (context) {
+                  final package = state!.first!.package;
+                  final app = appState.apps
+                      .where((a) => a.package == package)
+                      .firstOrNull;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: app?.icon == null
+                        ? const Icon(Icons.android, size: 36)
+                        : Image.memory(app!.icon!, width: 36, height: 36),
+                    title: Text(app?.label ?? package),
+                    subtitle: app == null ? null : Text(package),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              LaunchActivityEditor(
+                key: _activityKey,
+                package: state!.first!.package,
+                supported: state!.launchProfiles,
+                busy: busy,
+                refreshToken: state,
+                onSave: _saveActivity,
+              ),
+              const SizedBox(height: 12),
+            ] else
+              const ListTile(title: Text('尚未选择目标')),
             Row(
               children: [
                 Expanded(child: stateButton(true, Icons.shield_moon, '武装')),
@@ -515,9 +581,7 @@ class _Actions extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () => appState.run('启动目标', Parasite.launch),
+                    onPressed: busy || state?.first == null ? null : _launch,
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('启动应用'),
                   ),
@@ -525,7 +589,9 @@ class _Actions extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: busy ? null : () => _pickTarget(context),
+                    onPressed: busy || armed != false
+                        ? null
+                        : () => _pickTarget(context),
                     icon: const Icon(Icons.apps),
                     label: const Text('选择目标'),
                   ),
@@ -533,7 +599,12 @@ class _Actions extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            const _CaptureRow(),
+            _CaptureButton(),
+            if (armed == true)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('请先解除武装再切换目标'),
+              ),
           ],
         ),
       ),
@@ -652,50 +723,33 @@ class OverlayCard extends StatelessWidget {
   }
 }
 
-class _CaptureRow extends StatefulWidget {
-  const _CaptureRow();
-
-  @override
-  State<_CaptureRow> createState() => _CaptureRowState();
-}
-
-class _CaptureRowState extends State<_CaptureRow> {
-  int _frames = 1;
+class _CaptureButton extends StatelessWidget {
+  const _CaptureButton();
 
   @override
   Widget build(BuildContext context) {
     final busy = appState.busy;
-    return Row(
-      children: [
-        IconButton(
-          onPressed: _frames > 1 ? () => setState(() => _frames--) : null,
-          icon: const Icon(Icons.remove_circle_outline),
-        ),
-        Text('$_frames 帧'),
-        IconButton(
-          onPressed: _frames < 10 ? () => setState(() => _frames++) : null,
-          icon: const Icon(Icons.add_circle_outline),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: FilledButton.tonalIcon(
-            onPressed: busy
-                ? null
-                : () => appState.run(
-                    '截帧 $_frames 帧',
-                    () => Parasite.trigger(frames: _frames),
-                  ),
-            icon: busy
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.camera_alt),
-            label: Text(busy ? '进行中…' : '截帧'),
-          ),
-        ),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.tonalIcon(
+        onPressed: busy
+            ? null
+            : () {
+                final frames = appState.captureFrames;
+                appState.run(
+                  '截帧 $frames 帧',
+                  () => Parasite.trigger(frames: frames),
+                );
+              },
+        icon: busy
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.camera_alt),
+        label: Text(busy ? '进行中…' : '截帧'),
+      ),
     );
   }
 }

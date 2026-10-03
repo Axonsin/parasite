@@ -83,6 +83,35 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                         }
                     }
                 }
+                "listActivities" -> pool.execute {
+                    try {
+                        val pkg = call.argument<String>("package") ?: ""
+                        require(pkg.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package" }
+                        val pm = activity.packageManager
+                        @Suppress("DEPRECATION")
+                        val info = pm.getPackageInfo(pkg, PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS)
+                        val appState = pm.getApplicationEnabledSetting(pkg)
+                        val appEnabled = when (appState) {
+                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> info.applicationInfo?.enabled == true
+                            else -> false
+                        }
+                        val entries = (info.activities ?: emptyArray()).map { entry ->
+                            val component = android.content.ComponentName(pkg, entry.name)
+                            val enabled = when (pm.getComponentEnabledSetting(component)) {
+                                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> entry.enabled
+                                else -> false
+                            }
+                            mapOf("component" to component.flattenToString(), "name" to entry.name,
+                                "enabled" to (appEnabled && enabled), "exported" to entry.exported,
+                                "alias" to (entry.targetActivity != null))
+                        }.distinctBy { it["component"] }
+                        activity.runOnUiThread { result.success(entries) }
+                    } catch (e: Exception) {
+                        activity.runOnUiThread { result.error("ACTIVITY_LIST", e.message, null) }
+                    }
+                }
                 "listApps" -> pool.execute {
                     try {
                         val apps = listApps()

@@ -90,6 +90,14 @@ class Bridge {
     );
   }
 
+  static Future<List<ActivityEntry>> listActivities(String package) async =>
+      ((await _ch.invokeMethod('listActivities', {'package': package})) as List)
+          .map(
+            (entry) =>
+                ActivityEntry.fromMap((entry as Map).cast<String, dynamic>()),
+          )
+          .toList();
+
   static Future<List<AppEntry>> listApps() async {
     final r = await _ch.invokeMethod('listApps');
     return (r as List)
@@ -242,6 +250,54 @@ class CaptureFile {
   );
 }
 
+class ActivityEntry {
+  final String component;
+  final String name;
+  final bool enabled;
+  final bool exported;
+  final bool alias;
+  ActivityEntry.fromMap(Map<String, dynamic> value)
+    : component = value['component'] as String,
+      name = value['name'] as String,
+      enabled = value['enabled'] == true,
+      exported = value['exported'] == true,
+      alias = value['alias'] == true;
+
+  bool matches(String value) {
+    String normalize(String text) {
+      final parts = text.split('/');
+      if (parts.length != 2) return text;
+      final name = parts[1].startsWith('.')
+          ? '${parts[0]}${parts[1]}'
+          : parts[1];
+      return '${parts[0]}/$name';
+    }
+
+    return normalize(component) == normalize(value);
+  }
+}
+
+class LaunchInfo {
+  final String package;
+  final String defaultActivity;
+  final String overrideActivity;
+  final String warning;
+  final String extraArguments;
+  final bool extraArgumentsSupported;
+  final bool extraArgumentsEnabled;
+  final bool extraArgumentsToggleSupported;
+  LaunchInfo.fromJson(Map<String, dynamic> value)
+    : package = value['package'] as String,
+      defaultActivity = value['default_activity'] as String? ?? '',
+      overrideActivity = value['override_activity'] as String? ?? '',
+      warning = value['warning'] as String? ?? '',
+      extraArguments = value['extra_arguments'] as String? ?? '',
+      extraArgumentsSupported = value['extra_arguments_supported'] == true,
+      extraArgumentsEnabled = value['extra_arguments_enabled'] == 1,
+      extraArgumentsToggleSupported =
+          value['extra_arguments_toggle_supported'] == true;
+}
+
 /// Parsed `rdoc.sh status` snapshot.
 class ParasiteState {
   final int api;
@@ -321,6 +377,9 @@ class ParasiteState {
       },
     });
   }
+
+  bool get launchProfiles =>
+      (snapshot['capabilities'] as Map?)?['launch_profiles'] == true;
 
   TargetState? get first =>
       targetList.where((t) => t.package == activeTarget).firstOrNull ??
@@ -413,6 +472,35 @@ class Parasite {
     'control',
     armed ? 'arm' : 'disarm',
   ], timeoutMs: 90000);
+  static Future<LaunchInfo> launchInfo(String package) async {
+    final result = await Bridge.moduleArgs(['launch-info', package]);
+    if (!result.ok) throw Exception(result.text);
+    return LaunchInfo.fromJson(
+      (jsonDecode(result.stdout) as Map).cast<String, dynamic>(),
+    );
+  }
+
+  static Future<ExecResult> setLaunchActivity(
+    String package,
+    String activity, [
+    String? extraArguments,
+    bool? extraArgumentsEnabled,
+  ]) {
+    if (extraArguments != null &&
+        (extraArguments.contains('\n') || extraArguments.contains('\r'))) {
+      return Future.value(
+        const ExecResult(code: 1, stdout: '', stderr: '额外启动参数请写在同一行'),
+      );
+    }
+    return Bridge.moduleArgs([
+      'launch-set',
+      package,
+      activity,
+      ?extraArguments,
+      if (extraArgumentsEnabled != null) extraArgumentsEnabled ? '1' : '0',
+    ]);
+  }
+
   static Future<ExecResult> launch() => _run('launch', timeoutMs: 30000);
   static Future<ExecResult> overlay(String state) => _run('overlay $state');
   static Future<ExecResult> setKey(String key, String value) =>

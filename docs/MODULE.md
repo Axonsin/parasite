@@ -43,7 +43,7 @@ API 3 增加 `capabilities.compatibility` 与 `status.compatibility`，旧客户
 
 WebUI 添加 / 移除 / 选择目标，显示当前目标、层状态和产物；提供 agent 启停、开机开关、武装 / 解除 / 启动 / 截帧。action 菜单：音量＋切换，音量－确认，30 秒无操作退出；可启动代理、停止代理、武装、解除。
 
-多目标是“列表＋当前目标”；默认武装、启动、截帧与界面删除针对当前目标。解除默认清理全部配置目标。武装期间禁止更换列表 / 当前目标 / 层文件。旧配置缺少 active_target 时选第一项，读取时不重写原配置。
+底层保留“登记列表＋当前目标”以访问历史 RDC；App 控制页仅显示当前应用，通过“选择目标”切换。默认武装、启动、截帧与界面删除针对当前目标。解除默认清理全部配置目标。武装期间禁止更换列表 / 当前目标 / 层文件。旧配置缺少 active_target 时选第一项，读取时不重写原配置。
 
 | 配置 | 默认 | 含义 |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ WebUI 添加 / 移除 / 选择目标，显示当前目标、层状态和产物�
 | `trigger_mode` | `auto` | auto / prop / socket |
 | `trigger_wait` | `90` | 写入等待上限，1–600 秒 |
 | `overlay` | `unset` | 1 / 0 / unset，层内文字开关 |
-| `launch_activity` | 空 | 完整 component、相对 Activity；空时自动解析 |
+| `launch_activity` | 空 | 旧配置迁移来源；status 中返回当前应用的覆盖值，`set` 写当前应用独立配置 |
 | `agent` | `1` | 开机启动代理；当前运行状态另由 agent start/stop 控制 |
 
 `prop` 使用层的 `debug.rdoc.capturenow`；`socket` 连接抽象 Unix socket `@renderdoc_<port>`（协议 9）。流协议 chunk 64 字节对齐，握手与触发必须分开写入；详见 `src/rdoc_trigger.c`。auto 优先支持属性触发的层，失败再走 socket。游戏必须持续出帧。
@@ -75,6 +75,10 @@ launch
 trigger 1 auto
 disarm
 set launch_activity ''
+launch-info com.example.game
+launch-set com.example.game 'com.example.game/.MainActivity'
+launch-set com.example.game ''
+launch-migrate
 target-add com.example.game
 select-target com.example.game
 target-remove com.example.game
@@ -90,6 +94,12 @@ capture export-cancel UUID
 import-layer /sdcard/Download/libVkLayer_new.so
 diagnostics
 ```
+
+`capabilities.launch_profiles=true` 表示支持按应用保存启动入口。`launch-info [PACKAGE]` 只读返回 `package`、`default_activity`、`override_activity`、`effective_activity`、`warning`；解析失败时默认入口为空。查询和实际启动共用系统 LAUNCHER 解析，无法解析时启动保留 monkey 回退。`launch-set PACKAGE ACTIVITY [EXTRA_ARGUMENTS] [0|1]` 接受完整组件、完整类名或相对类名，完整组件的包名必须匹配目标；空字符串恢复自动。额外参数输入使用单行 `am start` 语法（例如 `--es mode "test value" --ez debug true`），支持引号、空值和反斜杠转义；按参数数组传递，不执行命令替换或通配符展开，禁止覆盖目标组件、包名和用户。省略第三个参数保留已保存参数，传空字符串清空。无法解析默认入口且存在参数时提示选择明确 Activity，避免 monkey 回退丢失参数。配置保存在 `/data/adb/parasite/launch/PACKAGE`，第一行组件、第二行额外参数、第三行启用状态（0/1），纯文本、不作为 shell 执行，使用操作锁和原子替换。
+
+安装或首次有锁操作会执行一次迁移，将旧全局入口绑定到切换前的当前目标；原值保存在 `.legacy-activity`，原目标在 `.legacy-target`。不匹配的旧入口不生效，通过 `warning` 提示重新确认，保存该应用的新配置后清除提示。`.migrated` 防止清空配置后旧值复活。只读查询不触发磁盘迁移。旧 `set launch_activity` 命令仍可用，但只作用于当前应用；修改 config.sh 的旧全局字段不再覆盖已迁移的配置。
+
+App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实默认组件，下方“使用额外启动参数”开关默认关闭，开启后才展示参数框；开关、参数与 Activity 共用保存并按应用恢复，关闭保留参数但启动不传递；未记录启用状态的旧配置也默认关闭；“恢复自动入口”只重置 Activity，保留额外参数；存在草稿时，切换或启动前需保存、放弃或取消。未声明该能力的模块显示升级提示并禁用编辑。输入框右侧的选择图标通过 Android PackageManager 扫描该应用声明的全部 Activity（含别名和内部入口）；灰黑渐变遮罩上的窗口支持搜索、标记默认入口和禁用已停用项。选择仅填写草稿，不会启动应用或自动保存。
 
 产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
 

@@ -81,6 +81,9 @@ class _PreviewMessenger extends BinaryMessenger {
 }
 
 class _PreviewBackend {
+  final launchProfiles = <String, String>{};
+  final launchArguments = <String, String>{};
+  final launchArgumentsEnabled = <String, bool>{};
   bool armed = true;
   bool running = true;
   bool overlay = false;
@@ -125,9 +128,16 @@ class _PreviewBackend {
 
   Map<String, dynamic> snapshot() => {
     'api': 3,
-    'capabilities': {'fast_control': true, 'about': true},
+    'capabilities': {
+      'fast_control': true,
+      'about': true,
+      'launch_profiles': true,
+    },
     'module': {'version': 'v0.5.0', 'dir': '/data/adb/modules/parasite'},
-    'config': Map<String, dynamic>.from(config),
+    'config': {
+      ...config,
+      'launch_activity': launchProfiles[config['active_target']] ?? '',
+    },
     'armed': armed,
     'port': 38920,
     'layer': {
@@ -219,6 +229,22 @@ class _PreviewBackend {
         return reply('/sdcard/Download/libVkLayer_GLES_RenderDoc.so');
       case 'agentState':
         return {'granted': true};
+      case 'listActivities':
+        final package = args['package'] as String;
+        return [
+          for (final name in [
+            'com.unity3d.player.UnityPlayerActivity',
+            'com.sdk.LoginActivity',
+            'com.sdk.WebActivity',
+          ])
+            {
+              'component': '$package/$name',
+              'name': name,
+              'enabled': true,
+              'exported': name.contains('Unity'),
+              'alias': false,
+            },
+        ];
       case 'listApps':
         return [
           {'package': 'com.hypergryph.endfield', 'label': '终末地'},
@@ -342,6 +368,24 @@ class _PreviewBackend {
       case 'arm':
       case 'disarm':
         armed = args.first == 'arm';
+      case 'launch-info':
+        return reply({
+          'package': args[1],
+          'default_activity':
+              '${args[1]}/com.unity3d.player.UnityPlayerActivity',
+          'override_activity': launchProfiles[args[1]] ?? '',
+          'extra_arguments': launchArguments[args[1]] ?? '',
+          'extra_arguments_supported': true,
+          'extra_arguments_toggle_supported': true,
+          'extra_arguments_enabled': launchArgumentsEnabled[args[1]] == true
+              ? 1
+              : 0,
+          'warning': '',
+        });
+      case 'launch-set':
+        launchProfiles[args[1]] = args[2];
+        if (args.length > 3) launchArguments[args[1]] = args[3];
+        if (args.length > 4) launchArgumentsEnabled[args[1]] = args[4] == '1';
       case 'launch':
         running = true;
       case 'overlay':
