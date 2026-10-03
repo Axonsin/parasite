@@ -672,7 +672,10 @@ class _NumberField extends StatelessWidget {
           border: const OutlineInputBorder(),
           suffixIcon: IconButton(
             icon: const Icon(Icons.check),
-            onPressed: () => onSubmitted(ctl.text.trim()),
+            onPressed: () {
+              FocusScope.of(context).unfocus();
+              onSubmitted(ctl.text.trim());
+            },
           ),
         ),
         onSubmitted: onSubmitted,

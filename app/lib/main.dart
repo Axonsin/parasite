@@ -8,6 +8,7 @@ import 'pages.dart';
 import 'about_info.dart';
 import 'about_page.dart';
 import 'launch_activity.dart';
+import 'input_focus.dart';
 
 void main() {
   runApp(const ConsoleApp());
@@ -21,6 +22,7 @@ class ConsoleApp extends StatelessWidget {
     return MaterialApp(
       title: 'Parasite',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) => InputFocusPolicy(child: child!),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
         useMaterial3: true,
