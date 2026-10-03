@@ -505,15 +505,21 @@ class SettingsPage extends StatelessWidget {
                   {},
               disabled: appState.busy,
               armed: s.armed,
-              onChanged: (key, value) => appState.run(
-                '保存兼容设置',
-                () => Bridge.moduleArgs([
-                  'compat-set',
-                  s.activeTarget,
-                  key,
-                  value,
-                ]),
-              ),
+              pending: appState.compatPending(s.activeTarget),
+              onChanged: (key, value) {
+                // The module refuses writes while armed, so reaching here means
+                // the edit stays pending until the next arm applies the file.
+                appState.markCompatEdited(s.activeTarget);
+                appState.run(
+                  '保存兼容设置',
+                  () => Bridge.moduleArgs([
+                    'compat-set',
+                    s.activeTarget,
+                    key,
+                    value,
+                  ]),
+                );
+              },
             ),
           _Section(
             title: '部署范围',

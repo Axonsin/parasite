@@ -67,7 +67,7 @@ void main() {
     expect(find.textContaining('尚未确认'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('hook_policy')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('传统方式（不使用短入口修复）').last);
+    await tester.tap(find.text('不使用短入口修复').last);
     await tester.pumpAndSettle();
     expect(changes, ['hook_policy=legacy']);
     await show(true);
@@ -75,5 +75,35 @@ void main() {
       find.byKey(const ValueKey('hook_policy')),
     );
     expect(dropdown.onChanged, isNull);
+  });
+  testWidgets('pending edits show a warning row until the next arm', (
+    tester,
+  ) async {
+    Future<void> pump(bool pending) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CompatibilitySettings(
+              state: const {
+                'package': 'com.example.game',
+                'hook_policy': 'auto',
+              },
+              disabled: false,
+              armed: false,
+              pending: pending,
+              onChanged: (_, _) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pump(false);
+    await tester.tap(find.text('高级兼容设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('兼容设置已修改，重新武装并启动后生效。'), findsNothing);
+    await pump(true);
+    await tester.pumpAndSettle();
+    expect(find.text('兼容设置已修改，重新武装并启动后生效。'), findsOneWidget);
   });
 }

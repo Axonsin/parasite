@@ -4,6 +4,10 @@ class CompatibilitySettings extends StatelessWidget {
   final Map<String, dynamic> state;
   final bool disabled;
   final bool armed;
+
+  /// True once the user edited this target's policy while disarmed; the module
+  /// only applies the file at the next arm, so show a pending warning until then.
+  final bool pending;
   final void Function(String key, String value) onChanged;
 
   const CompatibilitySettings({
@@ -12,6 +16,7 @@ class CompatibilitySettings extends StatelessWidget {
     required this.disabled,
     required this.armed,
     required this.onChanged,
+    this.pending = false,
   });
 
   @override
@@ -48,31 +53,38 @@ class CompatibilitySettings extends StatelessWidget {
         title: const Text('高级兼容设置'),
         subtitle: Text('${state['package'] ?? ''}'),
         children: [
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              '仅对当前目标保存。解除武装后修改，重新武装并启动生效。'
-              '传统方式和原始文件名用于兼容性对照，可能导致无法捕获或游戏退出。',
-            ),
-          ),
           choice('hook_policy', 'Vulkan hook 策略', const {
             'auto': '自动（推荐）',
-            'legacy': '传统方式（不使用短入口修复）',
+            'legacy': '不使用短入口修复',
           }),
+          // 文件名选项仅影响默认捕获层，自定义 SO 保留原名。
           choice('deployment_name', '投送文件名', const {
             'parasite': 'Parasite 名称（推荐）',
             'original': '原始名称',
           }),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text('文件名选项仅影响默认捕获层，自定义 SO 保留原名。'),
-          ),
+          if (pending)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '兼容设置已修改，重新武装并启动后生效。',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
           ListTile(
             title: const Text('本次运行状态'),
             subtitle: Text(
               '已投送：${(state['deployed_file'] ?? '').isEmpty ? '无' : state['deployed_file']}\n'
               '进程：${(state['pid'] ?? '').isEmpty ? '未运行' : state['pid']}\n'
-              '实际策略：${const {'auto': '自动', 'legacy': '传统方式'}[state['runtime_policy']] ?? '尚无记录'}\n'
+              '实际策略：${const {'auto': '自动', 'legacy': '不使用短入口修复'}[state['runtime_policy']] ?? '尚无记录'}\n'
               '${hooks[state['runtime_hook']] ?? hooks['unknown']}\n'
               'Unity 捕获层：${state['engine_capture'] == 'observed' ? '已观察到引擎注入及层初始化' : '尚未确认'}',
             ),

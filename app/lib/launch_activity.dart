@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'main.dart' show OverlayToggleLine;
 import 'parasite.dart';
 import 'activity_picker.dart';
 
@@ -251,7 +252,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
             ),
             border: const OutlineInputBorder(),
             helperText: widget.supported
-                ? '留空使用默认入口 · 按应用保存'
+                ? null
                 : '更新模块以按应用保存启动 Activity',
             helperMaxLines: 2,
           ),
@@ -291,6 +292,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
             ),
           ),
         ],
+        const OverlayToggleLine(),
         if (_error.isNotEmpty)
           Text(
             _error,

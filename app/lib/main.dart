@@ -67,6 +67,14 @@ class AppState extends ChangeNotifier {
   List<AppEntry> apps = const [];
   Map<String, dynamic> notifications = const {};
 
+  /// Targets whose compat policy was edited since the last arm: the module only
+  /// applies the file at arm time, so edits stay pending until then.
+  final Set<String> _compatEdited = <String>{};
+  bool compatPending(String package) => _compatEdited.contains(package);
+  void markCompatEdited(String package) {
+    if (_compatEdited.add(package)) notifyListeners();
+  }
+
   Future<void>? _refreshTask;
   Future<void> refresh() =>
       _refreshTask ??= _refreshOnce().whenComplete(() => _refreshTask = null);
@@ -85,6 +93,8 @@ class AppState extends ChangeNotifier {
       }
       agentReady = s != null;
       state = s;
+      // An arm deploys the compat file, so anything edited before it is applied.
+      if (s?.armed == true) _compatEdited.clear();
       statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
       if (revision != _statusRevision) return;
@@ -204,6 +214,9 @@ class AppState extends ChangeNotifier {
         output = '$label\n${r.text}';
         await _refreshAfterMutation();
       }
+      // Arming deploys the compat file, so everything edited before it is applied.
+      // The fast-control path skips the full refresh, so clear here as well.
+      if (desired) _compatEdited.clear();
     } catch (e) {
       output = '$label\n执行异常：$e';
       await _refreshAfterMutation();
@@ -366,8 +379,6 @@ class ControlPage extends StatelessWidget {
           _StatusHeader(state: s, pendingArmed: appState.pendingArmed),
           const SizedBox(height: 12),
           _Actions(state: s),
-          const SizedBox(height: 12),
-          const OverlayCard(),
           const SizedBox(height: 12),
           if (s != null) _DetailCard(state: s),
           const SizedBox(height: 12),
@@ -693,101 +704,23 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
 
 /// The floating panel is the reason this is an app and not just the module's WebUI: it needs
 /// SYSTEM_ALERT_WINDOW plus a foreground service, and it is deliberately off by default.
-class OverlayCard extends StatelessWidget {
-  const OverlayCard({super.key});
+/// The overlay switch inside the launch card: one row, no separate card or hints.
+class OverlayToggleLine extends StatelessWidget {
+  const OverlayToggleLine({super.key});
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: appState,
-    builder: (context, _) => _buildCard(context),
+    builder: (context, _) => SwitchListTile(
+      key: const ValueKey('overlay-toggle'),
+      contentPadding: EdgeInsets.zero,
+      title: const Text('悬浮窗'),
+      value: appState.overlayRunning,
+      onChanged: appState.busy || appState.overlayBusy
+          ? null
+          : (_) => appState.toggleOverlay(),
+    ),
   );
-
-  Widget _buildCard(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final running = appState.overlayRunning;
-    final granted = appState.overlayPermission || running;
-    final changing = appState.overlayBusy;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.picture_in_picture_alt, size: 18),
-                const SizedBox(width: 6),
-                Text('悬浮窗', style: Theme.of(context).textTheme.titleSmall),
-                const Spacer(),
-                Text(
-                  running ? '运行中' : (!granted ? '未授权' : '已停止'),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: running ? c.primary : c.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: appState.busy || changing
-                    ? null
-                    : appState.toggleOverlay,
-                icon: Icon(running ? Icons.stop : Icons.play_arrow),
-                label: Text(
-                  changing
-                      ? '处理中…'
-                      : running
-                      ? '停止悬浮窗'
-                      : '启动悬浮窗',
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            if (appState.notifications['enabled'] == false ||
-                appState.notifications['overlayChannelEnabled'] == false)
-              TextButton.icon(
-                onPressed: Bridge.notificationSettings,
-                icon: const Icon(Icons.notifications_off_outlined),
-                label: Text(
-                  appState.notifications['enabled'] == false
-                      ? '通知未开启 · 去设置（悬浮窗仍可运行）'
-                      : '悬浮窗通知已关闭 · 去设置',
-                ),
-              ),
-            if (!granted)
-              SizedBox(
-                width: double.infinity,
-                child: TextButton.icon(
-                  onPressed: appState.busy || changing
-                      ? null
-                      : () async {
-                          await Bridge.requestOverlayPermission();
-                          await appState.refreshOverlayState();
-                        },
-                  icon: const Icon(Icons.layers, size: 18),
-                  label: const Text('去系统授权页'),
-                ),
-              ),
-            Text(
-              '小球可拖动，点开是操作面板（武装/解除/启动/截帧/收起/隐藏）。'
-              '截帧完成后几秒自动收起，通知栏里也能一键关闭。'
-              '${granted ? "" : "系统当前报告未授权。"}',
-              style: TextStyle(fontSize: 12.5, color: c.onSurfaceVariant),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '注意：系统悬浮窗和游戏里那行层内 overlay 不是一回事 —— 前者是另一个应用画的窗口，'
-              '对游戏/反作弊更显眼，建议只在需要截帧那段时间打开。',
-              style: TextStyle(fontSize: 12, color: c.error),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _CaptureButton extends StatelessWidget {

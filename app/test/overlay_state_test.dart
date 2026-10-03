@@ -75,46 +75,45 @@ void main() {
     appState.notifications = const {};
   });
 
-  Future<void> show(WidgetTester tester) =>
-      tester.pumpWidget(const MaterialApp(home: Scaffold(body: OverlayCard())));
-
-  testWidgets(
-    'constant card rebuilds when permissions change and hides granted actions',
-    (tester) async {
-      await appState.refreshOverlayState();
-      await show(tester);
-      expect(find.text('去系统授权页'), findsOneWidget);
-      expect(find.textContaining('通知未开启'), findsOneWidget);
-      permission = notified = true;
-      await appState.refreshOverlayState();
-      await tester.pump();
-      expect(find.text('去系统授权页'), findsNothing);
-      expect(find.textContaining('通知未开启'), findsNothing);
-      expect(find.text('已停止'), findsOneWidget);
-    },
+  Future<void> show(WidgetTester tester) => tester.pumpWidget(
+    const MaterialApp(home: Scaffold(body: OverlayToggleLine())),
   );
 
+  Switch toggle(WidgetTester tester) =>
+      tester.widget<Switch>(find.byType(Switch));
+
+  testWidgets('toggle reflects the running state from refreshes', (
+    tester,
+  ) async {
+    await appState.refreshOverlayState();
+    await show(tester);
+    expect(toggle(tester).value, false);
+    running = true;
+    await appState.refreshOverlayState();
+    await tester.pump();
+    expect(toggle(tester).value, true);
+  });
+
   testWidgets(
-    'start and stop update labels and successful stop has no failure hint',
+    'start and stop update the switch and successful stop reports output',
     (tester) async {
       permission = notified = true;
       await appState.refreshOverlayState();
       await show(tester);
-      await tester.tap(find.text('启动悬浮窗'));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
-      expect(find.text('停止悬浮窗'), findsOneWidget);
-      expect(find.text('运行中'), findsOneWidget);
+      expect(toggle(tester).value, true);
       expect(starts, 1);
-      await tester.tap(find.text('停止悬浮窗'));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
-      expect(find.text('启动悬浮窗'), findsOneWidget);
+      expect(toggle(tester).value, false);
       expect(stops, 1);
       expect(appState.output, '悬浮窗已停止');
     },
   );
 
   testWidgets(
-    'delayed native window creation keeps operation pending and ignores duplicate taps',
+    'delayed native window creation keeps the switch off and ignores duplicate taps',
     (tester) async {
       final complete = Completer<void>();
       start = () async {
@@ -122,30 +121,27 @@ void main() {
         running = true;
       };
       await show(tester);
-      await tester.tap(find.text('启动悬浮窗'));
+      await tester.tap(find.byType(Switch));
       await tester.pump();
-      expect(find.text('处理中…'), findsOneWidget);
-      await appState.toggleOverlay();
+      expect(toggle(tester).onChanged, null);
+      await tester.tap(find.byType(Switch));
       expect(starts, 1);
       complete.complete();
       await tester.pumpAndSettle();
-      expect(find.text('停止悬浮窗'), findsOneWidget);
-      // A real attached window is authoritative even on ROMs reporting false permission.
-      expect(find.text('去系统授权页'), findsNothing);
+      expect(toggle(tester).value, true);
     },
   );
 
   testWidgets(
-    'failed addView retains start action and reports the actual error',
+    'failed addView retains the off switch and reports the actual error',
     (tester) async {
       start = () async {
         error = 'addView: permission denied';
       };
       await show(tester);
-      await tester.tap(find.text('启动悬浮窗'));
+      await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
-      expect(find.text('启动悬浮窗'), findsOneWidget);
-      expect(find.text('去系统授权页'), findsOneWidget);
+      expect(toggle(tester).value, false);
       expect(appState.output, contains('permission denied'));
       expect(appState.overlayBusy, false);
     },
@@ -172,10 +168,12 @@ void main() {
   );
 
   testWidgets(
-    'external service close event updates the card without a full refresh',
+    'external service close event updates the switch without a full refresh',
     (tester) async {
       appState.overlayRunning = true;
       await show(tester);
+      await tester.pump();
+      expect(toggle(tester).value, true);
       final subscription = Bridge.overlayStates.listen(
         appState.updateOverlayRunning,
       );
@@ -186,8 +184,7 @@ void main() {
         (_) {},
       );
       await tester.pumpAndSettle();
-      expect(find.text('启动悬浮窗'), findsOneWidget);
-      expect(find.text('停止悬浮窗'), findsNothing);
+      expect(toggle(tester).value, false);
       await tester.runAsync(subscription.cancel);
     },
   );

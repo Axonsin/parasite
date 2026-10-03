@@ -213,11 +213,7 @@ class _AboutPageState extends State<AboutPage> {
               ),
             ),
             for (final group in groups.entries) ...[
-              _InfoCard(
-                title: group.key,
-                rows: group.value,
-                collapsible: group.key == '手机环境' || group.key == '图形与运行状态',
-              ),
+              _InfoCard(title: group.key, rows: group.value),
               if (group.key == 'SO 构建环境')
                 Card(
                   child: ExpansionTile(
@@ -323,36 +319,19 @@ class _AboutPageState extends State<AboutPage> {
 }
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({
-    required this.title,
-    required this.rows,
-    this.collapsible = false,
-  });
+  const _InfoCard({required this.title, required this.rows});
   final String title;
   final Map<String, String> rows;
-  final bool collapsible;
   @override
   Widget build(BuildContext context) => Card(
-    child: collapsible
-        ? ExpansionTile(
-            // SelectableText owns a scrollable: an ancestor PageStorageKey would
-            // make it read the tile's saved bool as a scroll offset (double).
-            key: ValueKey<String>('about/$title'),
-            title: Text(title),
-            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            children: [_InfoRows(rows: rows)],
-          )
-        : Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                _InfoRows(rows: rows),
-              ],
-            ),
-          ),
+    child: ExpansionTile(
+      // SelectableText owns a scrollable: an ancestor PageStorageKey would
+      // make it read the tile's saved bool as a scroll offset (double).
+      key: ValueKey<String>('about/$title'),
+      title: Text(title),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      children: [_InfoRows(rows: rows)],
+    ),
   );
 }
 
