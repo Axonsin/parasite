@@ -11,6 +11,12 @@ import org.json.JSONObject
  * snapshot and the summary line.
  */
 object OverlayBridge {
+    // Service lifecycle and Flutter channel callbacks both run on Android main thread.
+    val runningListeners = mutableSetOf<(Boolean) -> Unit>()
+    fun publishRunning(running: Boolean) {
+        runningListeners.toList().forEach { listener -> runCatching { listener(running) } }
+    }
+
 
     @Volatile
     var lastStatusJson: String = ""

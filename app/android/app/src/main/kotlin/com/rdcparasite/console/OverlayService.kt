@@ -89,10 +89,11 @@ class OverlayService : Service() {
         super.onCreate()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         startForeground(NOTIF_ID, buildNotification())
-        addBubble()
+        if (!addBubble()) return
         startLogStream()
         handler.postDelayed(poller, POLL_MS)
         running = true
+        OverlayBridge.publishRunning(true)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,6 +109,7 @@ class OverlayService : Service() {
         handler.removeCallbacksAndMessages(null)
         removePanel()
         removeBubble()
+        OverlayBridge.publishRunning(false)
         logThread?.interrupt()
         pool.shutdownNow()
         super.onDestroy()
@@ -177,7 +179,7 @@ class OverlayService : Service() {
             setStroke(dp(1), Color.parseColor("#33FFFFFF"))
         }
 
-    private fun addBubble() {
+    private fun addBubble(): Boolean {
         val tv = TextView(this).apply {
             text = "RD"
             setTextColor(Color.WHITE)
@@ -224,9 +226,11 @@ class OverlayService : Service() {
         bubble = tv
         try {
             wm.addView(tv, p)
+            return true
         } catch (e: Exception) {
             OverlayBridge.lastError = "addView failed: $e"
             stopSelf()
+            return false
         }
     }
 

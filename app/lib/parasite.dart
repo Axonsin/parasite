@@ -122,6 +122,11 @@ class Bridge {
   static Future<void> requestOverlayPermission() =>
       _ch.invokeMethod('requestOverlayPermission');
 
+  static Stream<bool> get overlayStates =>
+      const EventChannel('com.rdcparasite.console/overlay')
+          .receiveBroadcastStream()
+          .map((value) => value == true);
+
   static Future<bool> overlayRunning() async =>
       (await _ch.invokeMethod('overlayRunning') as bool?) ?? false;
 

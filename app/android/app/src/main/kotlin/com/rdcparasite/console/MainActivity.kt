@@ -10,6 +10,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         module = ModuleChannel(flutterEngine, this).also { it.register() }
     }
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        module?.clearOverlayListener()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         module?.notifications?.completed(requestCode)

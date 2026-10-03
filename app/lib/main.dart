@@ -61,6 +61,9 @@ class AppState extends ChangeNotifier {
   bool agentReady = false;
   bool overlayPermission = false;
   bool overlayRunning = false;
+  bool overlayBusy = false;
+  int _environmentRevision = 0;
+  int _overlayEventRevision = 0;
   List<AppEntry> apps = const [];
   Map<String, dynamic> notifications = const {};
 
@@ -69,16 +72,7 @@ class AppState extends ChangeNotifier {
       _refreshTask ??= _refreshOnce().whenComplete(() => _refreshTask = null);
   Future<void> _refreshOnce() async {
     final revision = _statusRevision;
-    // each of these is independent: one failing probe must not stop the status from loading
-    try {
-      overlayPermission = await Bridge.hasOverlayPermission();
-    } catch (_) {}
-    try {
-      overlayRunning = await Bridge.overlayRunning();
-    } catch (_) {}
-    try {
-      notifications = await Bridge.notificationState();
-    } catch (_) {}
+    await refreshOverlayState();
     try {
       final s = await Parasite.status();
       if (revision != _statusRevision) return;
@@ -97,6 +91,79 @@ class AppState extends ChangeNotifier {
       statusError = '刷新失败：$e';
     }
     notifyListeners();
+  }
+
+  void updateOverlayRunning(bool running) {
+    _overlayEventRevision++;
+    overlayRunning = running;
+    notifyListeners();
+  }
+
+  Future<void> refreshOverlayState() async {
+    final revision = ++_environmentRevision;
+    final eventRevision = _overlayEventRevision;
+    bool? permission;
+    bool? running;
+    Map<String, dynamic>? notificationState;
+    try {
+      permission = await Bridge.hasOverlayPermission();
+    } catch (_) {}
+    try {
+      running = await Bridge.overlayRunning();
+    } catch (_) {}
+    try {
+      notificationState = await Bridge.notificationState();
+    } catch (_) {}
+    if (revision != _environmentRevision) return;
+    if (permission != null) overlayPermission = permission;
+    if (running != null && eventRevision == _overlayEventRevision) {
+      overlayRunning = running;
+    }
+    if (notificationState != null) notifications = notificationState;
+    notifyListeners();
+  }
+
+  Future<void> toggleOverlay() async {
+    if (busy || overlayBusy) return;
+    final desired = !overlayRunning;
+    overlayBusy = true;
+    output = desired ? '正在启动悬浮窗…' : '正在停止悬浮窗…';
+    notifyListeners();
+    try {
+      if (desired) {
+        await Bridge.requestNotifications();
+        await Bridge.startOverlay();
+      } else {
+        await Bridge.stopOverlay();
+      }
+      // Starting/stopping a Service is asynchronous; wait for the actual window state.
+      var matched = false;
+      for (var attempt = 0; attempt < 30; attempt++) {
+        final revision = _overlayEventRevision;
+        final running = await Bridge.overlayRunning();
+        if (revision == _overlayEventRevision) updateOverlayRunning(running);
+        if (overlayRunning == desired) {
+          matched = true;
+          break;
+        }
+        if (desired && (await Bridge.overlayError()).isNotEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (matched) {
+        output = desired ? '悬浮窗已启动：小球可拖动，点开是操作面板' : '悬浮窗已停止';
+      } else {
+        final error = desired ? await Bridge.overlayError() : '';
+        output = desired
+            ? '悬浮窗未启动${error.isEmpty ? '，请检查悬浮窗授权' : '：$error'}'
+            : '悬浮窗尚未停止，请重试';
+      }
+    } catch (e) {
+      output = '悬浮窗操作失败：$e';
+    } finally {
+      await refreshOverlayState();
+      overlayBusy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> _refreshAfterMutation() async {
@@ -187,22 +254,34 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _tab = 0;
+  StreamSubscription<bool>? _overlaySubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _overlaySubscription = Bridge.overlayStates.listen(
+      appState.updateOverlayRunning,
+      onError: (
+        Object _,
+      ) {}, // Older bridges still refresh on resume and after actions.
+    );
     appState.refresh();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) appState.refresh();
+    if (state == AppLifecycleState.resumed) {
+      // Permission results must not reuse a full status request begun before opening Settings.
+      appState.refreshOverlayState();
+      appState.refresh();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _overlaySubscription?.cancel();
     super.dispose();
   }
 
@@ -617,42 +696,17 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
 class OverlayCard extends StatelessWidget {
   const OverlayCard({super.key});
 
-  Future<void> _toggle(BuildContext context) async {
-    final s = appState;
-    try {
-      if (s.overlayRunning) {
-        await Bridge.stopOverlay();
-        s.output = '悬浮窗已停止';
-      } else {
-        await Bridge.requestNotifications();
-        await Bridge.startOverlay();
-        s.output = '悬浮窗已启动：小球在左上角，可拖动，点开是操作面板';
-      }
-    } catch (e) {
-      s.output = '悬浮窗操作失败：$e';
-    }
-    await s.refresh();
-    // A coalesced refresh may have begun before Android created / destroyed the service.
-    s.overlayRunning = await Bridge.overlayRunning();
-    s.setOutput(s.output);
-    // the window is the authority: if it did not come up, say why and offer the system page
-    if (!s.overlayRunning) {
-      final err = await Bridge.overlayError();
-      s.output =
-          (s.output +
-                  (err.isEmpty
-                      ? '\n如果小球没有出现，多半是缺「显示在其他应用上层」权限，点下面的授权按钮。'
-                      : '\n悬浮窗启动失败：$err'))
-              .trim();
-      s.setOutput(s.output);
-    }
-  }
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: appState,
+    builder: (context, _) => _buildCard(context),
+  );
+
+  Widget _buildCard(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final running = appState.overlayRunning;
-    final granted = appState.overlayPermission;
+    final granted = appState.overlayPermission || running;
+    final changing = appState.overlayBusy;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -678,32 +732,45 @@ class OverlayCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.tonalIcon(
-                onPressed: appState.busy ? null : () => _toggle(context),
+                onPressed: appState.busy || changing
+                    ? null
+                    : appState.toggleOverlay,
                 icon: Icon(running ? Icons.stop : Icons.play_arrow),
-                label: Text(running ? '停止悬浮窗' : '启动悬浮窗'),
+                label: Text(
+                  changing
+                      ? '处理中…'
+                      : running
+                      ? '停止悬浮窗'
+                      : '启动悬浮窗',
+                ),
               ),
             ),
             const SizedBox(height: 4),
-            if (appState.notifications['enabled'] != true ||
+            if (appState.notifications['enabled'] == false ||
                 appState.notifications['overlayChannelEnabled'] == false)
               TextButton.icon(
                 onPressed: Bridge.notificationSettings,
                 icon: const Icon(Icons.notifications_off_outlined),
-                label: const Text('通知未开启 · 去设置（悬浮窗仍可运行）'),
+                label: Text(
+                  appState.notifications['enabled'] == false
+                      ? '通知未开启 · 去设置（悬浮窗仍可运行）'
+                      : '悬浮窗通知已关闭 · 去设置',
+                ),
               ),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                onPressed: appState.busy
-                    ? null
-                    : () async {
-                        await Bridge.requestOverlayPermission();
-                        await appState.refresh();
-                      },
-                icon: const Icon(Icons.layers, size: 18),
-                label: const Text('去系统授权页'),
+            if (!granted)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  onPressed: appState.busy || changing
+                      ? null
+                      : () async {
+                          await Bridge.requestOverlayPermission();
+                          await appState.refreshOverlayState();
+                        },
+                  icon: const Icon(Icons.layers, size: 18),
+                  label: const Text('去系统授权页'),
+                ),
               ),
-            ),
             Text(
               '小球可拖动，点开是操作面板（武装/解除/启动/截帧/收起/隐藏）。'
               '截帧完成后几秒自动收起，通知栏里也能一键关闭。'

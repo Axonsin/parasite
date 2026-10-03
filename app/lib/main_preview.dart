@@ -40,10 +40,13 @@ class _PreviewMessenger extends BinaryMessenger {
   static const codec = StandardMethodCodec();
   static const moduleChannel = 'com.rdcparasite.console/module';
   static const logChannel = 'com.rdcparasite.console/log';
+  static const overlayChannel = 'com.rdcparasite.console/overlay';
 
   @override
   Future<ByteData?>? send(String channel, ByteData? message) {
-    if (channel != moduleChannel && channel != logChannel) {
+    if (channel != moduleChannel &&
+        channel != logChannel &&
+        channel != overlayChannel) {
       return delegate.send(channel, message);
     }
     return _respond(channel, message);
@@ -52,7 +55,9 @@ class _PreviewMessenger extends BinaryMessenger {
   Future<ByteData?> _respond(String channel, ByteData? message) async {
     try {
       final call = codec.decodeMethodCall(message!);
-      if (channel == logChannel) return codec.encodeSuccessEnvelope(null);
+      if (channel == logChannel || channel == overlayChannel) {
+        return codec.encodeSuccessEnvelope(null);
+      }
       return codec.encodeSuccessEnvelope(await backend.invoke(call));
     } catch (error) {
       return codec.encodeErrorEnvelope(

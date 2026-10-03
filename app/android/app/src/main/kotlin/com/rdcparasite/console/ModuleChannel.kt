@@ -39,6 +39,13 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         const val SCRIPT = "$MODULE_DIR/bin/rdoc.sh"
     }
 
+    private var overlayListener: ((Boolean) -> Unit)? = null
+
+    fun clearOverlayListener() {
+        overlayListener?.let { OverlayBridge.runningListeners.remove(it) }
+        overlayListener = null
+    }
+
     private val pool = Executors.newCachedThreadPool()
     val notifications = NotificationPermission(activity)
     private var saveResult: MethodChannel.Result? = null
@@ -200,6 +207,17 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 else -> result.notImplemented()
             }
         }
+
+        EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/overlay")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(args: Any?, sink: EventChannel.EventSink) {
+                    clearOverlayListener()
+                    overlayListener = { running -> sink.success(running) }
+                    OverlayBridge.runningListeners.add(overlayListener!!)
+                    sink.success(OverlayService.running)
+                }
+                override fun onCancel(args: Any?) { clearOverlayListener() }
+            })
 
         EventChannel(engine.dartExecutor.binaryMessenger, LOG_CHANNEL).setStreamHandler(
             object : EventChannel.StreamHandler {
