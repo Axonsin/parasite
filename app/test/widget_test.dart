@@ -58,12 +58,15 @@ void main() {
         .setMockMethodCallHandler(channel, null),
   );
   test(
-    'active target isolates identically named captures and keeps origin',
+    'identically named captures keep distinct identity and origin',
     () {
       final s = ParasiteState.fromJson(fixture());
       expect(s.first!.package, 'com.example.b');
-      expect(s.activeCaptures.single.origin, 'data');
       expect(s.captures[0].identity, isNot(s.captures[1].identity));
+      expect(
+        s.captures.where((c) => c.package == 'com.example.b').single.origin,
+        'data',
+      );
     },
   );
   test('API 2 defaults to first configured target and remains usable', () {
@@ -90,7 +93,11 @@ void main() {
         '',
       ]);
       await Parasite.deleteFile(
-        ParasiteState.fromJson(fixture()).activeCaptures.single,
+        ParasiteState
+            .fromJson(fixture())
+            .captures
+            .where((c) => c.package == 'com.example.b')
+            .single,
       );
       expect((calls.last.arguments as Map)['args'], [
         'capture',
@@ -102,7 +109,11 @@ void main() {
     },
   );
   test('export state and cancellation keep task identity', () async {
-    final file = ParasiteState.fromJson(fixture()).activeCaptures.single;
+    final file = ParasiteState
+        .fromJson(fixture())
+        .captures
+        .where((c) => c.package == 'com.example.b')
+        .single;
     expect(await Bridge.startExport(file), 'test');
     expect((calls.last.arguments as Map)['name'], 'same name.rdc');
     expect((await Bridge.exports()).single['state'], 'cancelled');

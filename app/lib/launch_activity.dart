@@ -287,7 +287,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
               border: const OutlineInputBorder(),
               helperText: _info != null && !_info!.extraArgumentsSupported
                   ? '更新模块以使用额外启动参数'
-                  : '可选 · am start 参数 · 与 Activity 一起按应用保存',
+                  : null,
               helperMaxLines: 2,
             ),
           ),

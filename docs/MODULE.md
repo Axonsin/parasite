@@ -43,7 +43,13 @@ Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据
 
 ## 控制与配置
 
-WebUI 添加 / 移除 / 选择目标，显示当前目标、层状态和产物；提供 agent 启停、开机开关、武装 / 解除 / 启动 / 截帧。action 菜单：音量＋切换，音量－确认，30 秒无操作退出；可启动代理、停止代理、武装、解除。
+WebUI 首页仅显示模块版本、当前目标、武装状态、目标进程及 root 代理状态，主入口为“打开 Parasite 应用”。“备用与维护”二级页面提供目标选择、武装、即时解除（会结束目标进程）、启动、固定 1 帧截取，以及代理启停和开机配置。诊断详情展开后才读取完整状态及最近 120 行日志。目标登记记录保留；WebUI 不再管理 RDC、移除目标或编辑高级启动配置。日常操作统一使用 Flutter 应用。
+
+首页及基础刷新使用只读 `rdoc.sh overview`（API 3，`capabilities.overview=true`），直接经过管理器执行，不依赖 root 代理。返回 `module.version`、`active_target`、`armed`、单个 `target`（`package/installed/deployed/pid`）、`agent`（`enabled/running/pid`）和 `app.installed`。`armed` 沿用模块整体武装语义；当前目标部署情况单列在 `target.deployed`。此接口不计算 SO 哈希、不枚举 RDC、不解析捕获日志或图形报告；`status` 与 `control` 原接口保持兼容。WebUI 与脚本须配套升级。
+
+WebUI 首次进入、手动刷新及操作完成时查询概览，不进行周期轮询。失败保留并标记上次状态，禁用依赖有效状态的操作，但代理维护入口仍可使用；超时不重发写操作。应用未安装时展示配套 APK 安装说明。打开应用仅启动 `com.rdcparasite.console/.MainActivity`，不会自动武装或启动代理。
+
+action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作退出；可启动代理、停止代理、武装、解除。
 
 底层保留“登记列表＋当前目标”以访问历史 RDC；App 控制页仅显示当前应用，通过“选择目标”切换。默认武装、启动、截帧与界面删除针对当前目标。解除默认清理全部配置目标。武装期间禁止更换列表 / 当前目标 / 层文件。旧配置缺少 active_target 时选第一项，读取时不重写原配置。
 
@@ -103,11 +109,13 @@ diagnostics
 
 App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实默认组件，下方“使用额外启动参数”开关默认关闭，开启后才展示参数框；开关、参数与 Activity 共用保存并按应用恢复，关闭保留参数但启动不传递；未记录启用状态的旧配置也默认关闭；“恢复自动入口”只重置 Activity，保留额外参数；存在草稿时，切换或启动前需保存、放弃或取消。未声明该能力的模块显示升级提示并禁用编辑。输入框右侧的选择图标通过 Android PackageManager 扫描该应用声明的全部 Activity（含别名和内部入口）；灰黑渐变遮罩上的窗口支持搜索、标记默认入口和禁用已停用项。选择仅填写草稿，不会启动应用或自动保存。
 
-产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
+产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target、collect；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
+
+产物归集：模块默认（`collect=1`）把抓帧完成的 RDC 从目标应用自己的 RenderDoc 目录移动到控制端自己的 `/sdcard/Android/media/com.rdcparasite.console/files/RenderDoc`，让所有游戏的产物集中在一处。移动是 `/data/media/0` 内的同分区重命名，瞬时完成，大小不变；冲突时保留较新副本。quick 模式（status 与 agent 每 15 秒）只移动超过一分钟的文件，因此不会与 trigger 的"新产物出现"判定竞争；full 模式（trigger 成功后、`rdoc.sh collect`）额外等待文件大小稳定。归集后的产物 package 从文件名前缀（RenderDoc 命名 `<包名>_<日期>_<时间>_frame<N>.rdc`）解析回目标包名，origin 仍报 `media`，协议字段不变。`capture delete / thumbnail / export-start` 的路径解析按"归集目录 → 目标 media → 目标 data"顺序命中，导出重试继续可用；delete-all 同步清理归集目录中该包名的产物。包名校验只做字符合法性，不要求在目标列表内——控制端时间线会列出后续从配置移除的目标的产物，其删除 / 缩略图 / 导出必须仍然可用。游戏目录始终保持兜底枚举，移动失败的产物不会丢失；`set collect 0` 可整体停用归集。归集目录属于控制端应用，App 卸载时被系统一并删除；层日志 `RenderDoc_app_*.log` 仍留在各游戏目录。
 
 status 新增 `capabilities.fast_control=true`。`control arm|disarm` 与原命令执行相同操作、共用互斥锁，并在同一响应返回 `{"code":退出码,"output":"命令输出","state":{"armed":布尔值,"targets":[实际目标状态],"props":实际属性}}`；即使操作失败，也以响应中的实际状态更新界面。`control state` 只读轻量状态。控制响应不计算 SO 哈希、枚举产物或扫描 logcat，App / WebUI 合并这些实时字段并保留原完整快照；未声明能力的旧模块使用原命令。
 
-WebUI 与 App 的武装 / 解除按钮高亮当前实际状态，操作期间禁用重复点击并显示处理中提示。WebUI 在调用管理器 exec 前先完成一帧绘制，避免原生桥接阻塞页面时看不到等待提示；旧刷新响应不能回退新状态。
+App 的武装 / 解除按钮高亮当前实际状态；WebUI 在首页使用带文字的状态点，并在备用控制中禁用已经匹配当前状态的按钮。操作期间禁用重复点击并显示处理中提示。WebUI 在调用管理器 exec 前先完成绘制，避免原生桥接阻塞页面时看不到等待提示；完成后读取轻量概览，旧刷新响应不能回退新状态。
 
 缩略图输出和导出暂存仅允许 App captures 目录内已存在的普通文件，规范化路径校验拒绝越界 / 符号链接，保持 App 文件属主和标签。
 

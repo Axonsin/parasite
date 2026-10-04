@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parasite_console/main.dart';
 import 'package:parasite_console/pages.dart';
 import 'package:parasite_console/parasite.dart';
 
@@ -11,6 +12,17 @@ const fixture = CaptureFile(
   package: 'com.example.game',
   origin: 'media',
   path: '/storage/emulated/0/Android/media/com.example.game/files/RenderDoc/game_frame1.rdc',
+);
+
+// a capture the module already moved into the console's own RenderDoc folder
+const collectedFixture = CaptureFile(
+  name: 'com.example.game_2026.10.04_01.07_frame100.rdc',
+  size: 40923524,
+  mtime: 1792165920,
+  package: 'com.example.game',
+  origin: 'media',
+  path:
+      '/storage/emulated/0/Android/media/com.rdcparasite.console/files/RenderDoc/com.example.game_2026.10.04_01.07_frame100.rdc',
 );
 
 void main() {
@@ -101,6 +113,24 @@ void main() {
     );
   });
 
+  testWidgets('collected capture shares straight from the parasite folder', (tester) async {    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(width: 400, child: CaptureTile(capture: collectedFixture, modern: true)),
+        ),
+      ),
+    );
+    expect(find.text(collectedFixture.sizeText), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('capture-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分享'));
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((c) => c['method'] == 'sharePath').single['args']['path'],
+      collectedFixture.path,
+    );
+  });
+
   testWidgets('sheet export reuses the export channel arguments', (tester) async {
     await pumpTile(tester);
     await tester.tap(find.byKey(const ValueKey('capture-more')));
@@ -115,6 +145,40 @@ void main() {
     expect(args['origin'], fixture.origin);
   });
 
+  test('timeline interleaves captures and export records newest first', () {
+    final caps = [
+      const CaptureFile(
+        name: 'old.rdc',
+        size: 1,
+        mtime: 100,
+        package: 'com.example.game',
+        origin: 'media',
+        path: '/x/old.rdc',
+      ),
+      const CaptureFile(
+        name: 'new.rdc',
+        size: 1,
+        mtime: 300,
+        package: 'com.other.game',
+        origin: 'media',
+        path: '/x/new.rdc',
+      ),
+    ];
+    final jobs = [
+      {'id': 'j1', 'name': 'old.rdc', 'state': 'done', 'updated': 200},
+      {'id': 'j2', 'name': 'new.rdc', 'state': 'error', 'updated': 300},
+    ];
+    final keys = buildCaptureTimeline(caps, jobs).map((w) => w.key).toList();
+    // newest first; the 300 tie puts the export record before its capture,
+    // and the two games are not separated
+    expect(keys, [
+      const ValueKey('export-record/j2'),
+      const ValueKey('com.other.game/media/new.rdc'),
+      const ValueKey('export-record/j1'),
+      const ValueKey('com.example.game/media/old.rdc'),
+    ]);
+  });
+
   testWidgets('notice cards align full width and terminal jobs can be deleted', (
     tester,
   ) async {
@@ -122,13 +186,23 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    // the timeline only merges export records on API 3
+    appState.state = ParasiteState.fromJson({
+      'api': 3,
+      'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
+      'captures': [],
+    });
+    addTearDown(() => appState.state = null);
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: ExportCard())),
+      const MaterialApp(home: Scaffold(body: CapturesPage())),
     );
     await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const ValueKey('export-record/job-done')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-record/job-error')), findsOneWidget);
     final cards = tester.widgetList<Card>(find.byType(Card)).toList();
-    expect(cards.length, 2);
-    // stretch: both cards span the body width, not their own text width
+    // stats card + two export records
+    expect(cards.length, 3);
+    // stretch: every card spans the body width, not its own text width
     final widths = cards.map((c) => tester.getSize(find.byWidget(c)).width);
     expect(widths.every((w) => (w - widths.first).abs() < 0.5), isTrue);
     expect(widths.first, greaterThan(340));

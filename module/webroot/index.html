@@ -2,405 +2,292 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>Parasite</title>
-<link rel="stylesheet" type="text/css" href="/internal/insets.css" />
+<link rel="stylesheet" href="/internal/insets.css" />
 <style>
-  :root {
-    --bg: #f6f6f8; --card: #fff; --fg: #16161a; --muted: #6b6b76; --line: #e4e4ea;
-    --accent: #4a6cf7; --ok: #1f9d55; --warn: #c2751a; --err: #c0392b; --code: #f0f0f4;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #101014; --card: #1a1a20; --fg: #ececf1; --muted: #9a9aa6; --line: #2b2b34;
-      --accent: #7d95ff; --ok: #43c07a; --warn: #e0a44a; --err: #e06a5c; --code: #24242c;
-    }
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 15px/1.5 -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
-    padding: calc(var(--window-inset-top, 0px) + 12px) 12px calc(var(--window-inset-bottom, 0px) + 24px);
-  }
-  h1 { font-size: 19px; margin: 0; display: flex; align-items: center; gap: 8px; }
-  h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 12px 0; }
-  .row { display: flex; align-items: center; gap: 10px; }
-  .between { justify-content: space-between; }
-  .grow { flex: 1; min-width: 0; }
-  .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .pill.on { color: #fff; background: var(--ok); border-color: var(--ok); }
-  .pill.warn { color: #fff; background: var(--warn); border-color: var(--warn); }
-  button {
-    font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line);
-    border-radius: 11px; padding: 10px 14px; min-height: 42px; cursor: pointer;
-  }
-  button:active { transform: scale(.98); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  button.danger { color: var(--err); }
-  button:disabled { opacity: .5; }
-  button.state-button.primary:disabled { opacity: 1; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-  .muted { color: var(--muted); }
-  .small { font-size: 12.5px; }
-  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
-  .kv div:nth-child(odd) { color: var(--muted); }
-  .pkg { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
-  .pkg:last-child { border-bottom: 0; }
-  .pkg img { width: 34px; height: 34px; border-radius: 9px; background: var(--code); }
-  .pkg .lbl { font-size: 14px; }
-  .pkg .id { font-size: 11.5px; color: var(--muted); word-break: break-all; }
-  .pkg.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 10px; }
-  #pkglist { max-height: 52vh; overflow: auto; margin-top: 10px; }
-  input[type=search], input[type=number] {
-    font: inherit; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--bg); color: var(--fg); width: 100%;
-  }
-  #out { white-space: pre-wrap; word-break: break-word; background: var(--code); border-radius: 10px; padding: 10px; max-height: 34vh; overflow: auto; display: none; }
-  #logbox { white-space: pre-wrap; word-break: break-word; background: var(--code); border-radius: 10px; padding: 10px; max-height: 40vh; overflow: auto; font-size: 11.5px; }
-  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: sp .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
-  @keyframes sp { to { transform: rotate(360deg); } }
-  .cap { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .cap:last-child { border-bottom: 0; }
+:root { color-scheme:light dark; --bg:#f6f6f8; --card:#fff; --fg:#202127; --muted:#696c78; --line:#e3e4eb; --accent:#4c5eac; --ok:#208344; --red:#c23939; --soft:#eef0fa; --error:#fff0ee; }
+@media(prefers-color-scheme:dark) { :root { --bg:#111217; --card:#1c1e26; --fg:#eff0f5; --muted:#b0b3c1; --line:#343744; --accent:#b4c0ff; --ok:#70d99a; --red:#ff9292; --soft:#292f46; --error:#392427; } }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,sans-serif; padding:calc(var(--window-inset-top,0px) + 20px) 16px calc(var(--window-inset-bottom,0px) + 24px); }
+main { max-width:680px; margin:auto; }
+h1 { font-size:23px; margin:0; } h2 { font-size:16px; margin:0 0 14px; } p { margin:8px 0; }
+.row { display:flex; align-items:center; gap:12px; } .grow { flex:1; min-width:0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px; margin:18px 0; }
+.muted,small { color:var(--muted); } small { font-size:12px; } .wrap { overflow-wrap:anywhere; }
+button,input { font:inherit; } button { cursor:pointer; min-height:44px; padding:10px 16px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--fg); }
+button:disabled { opacity:.45; cursor:default; } button:focus-visible,input:focus-visible,summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.primary { background:var(--accent); color:var(--card); border-color:var(--accent); font-weight:600; } .wide { width:100%; }
+.link { border:0; background:transparent; color:var(--accent); } .danger { color:var(--red); }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.icon { width:44px; height:44px; flex-shrink:0; border-radius:12px; background:var(--soft); display:grid; place-items:center; color:var(--muted); }
+.icon img { width:44px; height:44px; border-radius:12px; }
+.states { margin-top:20px; border-top:1px solid var(--line); }
+.state { display:flex; justify-content:space-between; gap:16px; padding:12px 0; border-bottom:1px solid var(--line); }
+.state:last-child { border-bottom:0; padding-bottom:0; } .value { text-align:right; overflow-wrap:anywhere; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--muted); margin-right:7px; } .dot.ok { background:var(--ok); } .dot.off { background:var(--red); }
+.error { background:var(--error); border:1px solid var(--red); } #errorText { white-space:pre-wrap; overflow-wrap:anywhere; }
+#freshness { display:block; margin-top:8px; } #maintenanceEntry { display:block; margin:16px auto; }
+input[type=search] { width:100%; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--fg); }
+#pkglist { max-height:45vh; overflow:auto; margin-top:10px; } .package { text-align:left; width:100%; margin:4px 0; } .package small { display:block; overflow-wrap:anywhere; }
+label { display:flex; gap:10px; align-items:center; margin-top:16px; } label input { width:20px; height:20px; }
+summary { cursor:pointer; font-weight:600; min-height:44px; padding:8px 0; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:auto; background:var(--soft); padding:12px; border-radius:10px; font:12px/1.6 ui-monospace,monospace; }
+#output { white-space:pre-wrap; overflow-wrap:anywhere; max-height:35vh; overflow:auto; }
 </style>
 </head>
 <body>
-  <div class="row between">
-    <h1>Parasite</h1>
-    <span id="ver" class="pill">…</span>
-  </div>
-  <div class="row small muted" style="margin-top:6px">
-    <span id="armstate">读取中…</span>
-  </div>
+<main>
+  <header class="row"><div class="grow"><h1>Parasite</h1><small id="ver">模块状态</small></div><button id="refresh" aria-label="刷新状态">刷新</button></header>
+  <small id="freshness" aria-live="polite">正在读取状态…</small>
+  <div id="error" class="card error" role="alert" hidden><div id="errorText"></div><button id="retry" class="link">重试</button></div>
 
-  <div class="card">
-    <h2>寄生目标</h2>
-    <div class="row" id="targetrow">
-      <img id="ticon" width="40" height="40" style="border-radius:10px;display:none" alt="" />
-      <div class="grow">
-        <div id="tlabel" class="lbl">—</div>
-        <div id="tpkg" class="id muted mono">—</div>
-      </div>
-      <button id="btnpick">选择</button>
-    </div>
-    <div id="picker" style="display:none">
-      <input id="search" type="search" placeholder="搜索应用名或包名" />
-      <div id="pkglist"></div>
-    </div>
-    <div id="targets" class="small" style="margin-top:8px"></div>
-  </div>
-
-  <div class="card">
-    <h2>root 代理</h2>
-    <div class="row"><span id="agentstate" class="grow">读取中…</span>
-      <button id="agentstart">启动</button><button id="agentstop">停止</button></div>
-    <label><input id="agentboot" type="checkbox" /> 开机启动代理</label>
-  </div>
-
-  <div class="card">
-    <h2>操作</h2>
-    <div class="grid2">
-      <button id="btnarm" class="state-button" aria-pressed="false" disabled>武装</button>
-      <button id="btndisarm" class="state-button" aria-pressed="false" disabled>解除</button>
-    </div>
-    <div class="grid2" style="margin-top:8px">
-      <button id="btnlaunch">启动应用</button>
-      <button id="btrig" class="primary">截帧</button>
-    </div>
-    <div class="row small muted" style="margin-top:8px">
-      <span>截帧帧数</span>
-      <input id="frames" type="number" min="1" max="10" value="1" style="width:74px" />
-      <span class="grow">先武装、启动应用，等进到游戏画面再点截帧</span>
-    </div>
-    <div id="out" class="mono"></div>
-  </div>
-
-  <div class="card">
-    <h2>状态</h2>
-    <div class="kv" id="state"></div>
-  </div>
-
-  <div class="card">
-    <div class="row between">
-      <h2 style="margin:0">截帧产物</h2>
-      <div class="row" style="gap:6px">
-        <button id="btncaps" class="small">刷新</button>
-        <button id="btndelall" class="small danger">全部删除</button>
+  <section id="home" aria-label="模块状态首页">
+    <div class="card">
+      <div class="row"><div class="icon"><span id="iconFallback" aria-hidden="true">▣</span><img id="targetIcon" alt="" hidden /></div><div class="grow"><strong id="targetName" class="wrap">读取中…</strong><div id="targetPackage" class="muted wrap">—</div></div></div>
+      <div class="states">
+        <div class="state"><span class="muted">武装状态</span><span id="armed" class="value">未知</span></div>
+        <div class="state"><span class="muted">目标进程</span><span id="process" class="value">未知</span></div>
+        <div class="state"><span class="muted">root 代理</span><span id="agent" class="value">未知</span></div>
       </div>
     </div>
-    <div id="caps" class="small muted" style="margin-top:8px">—</div>
-  </div>
+    <button id="openApp" class="primary wide">打开 Parasite 应用</button>
+    <p id="installHelp" class="muted" hidden>尚未安装 Parasite 应用。请安装配套的 parasite.apk，安装完成后刷新本页。</p>
+    <p id="agentHint" class="muted" hidden>root 代理已停止，可到“备用与维护”启动。</p>
+    <button id="maintenanceEntry" class="link">备用与维护 ›</button>
+  </section>
 
-  <div class="card">
-    <div class="row between">
-      <h2 style="margin:0">层日志（logcat）</h2>
-      <button id="btnlog" class="small">刷新</button>
+  <section id="maintenance" aria-label="备用与维护" hidden>
+    <button id="back" class="link">‹ 返回状态首页</button>
+    <div class="card">
+      <h2>备用控制</h2><p class="muted">日常操作请使用 Parasite 应用。</p>
+      <div class="row"><div class="grow wrap" id="backupTarget">尚未读取目标</div><button id="chooseTarget">选择目标</button></div>
+      <small id="switchHint" hidden>请先解除武装再切换目标</small>
+      <div id="picker" hidden><div class="row"><h2 class="grow">选择目标</h2><button id="closePicker" class="link">取消</button></div><input id="search" type="search" placeholder="搜索应用名或包名" aria-label="搜索应用名或包名" /><div id="pkglist"></div><button id="retryPackages" hidden>重新读取应用列表</button></div>
+      <div class="grid" style="margin-top:16px"><button id="arm">武装</button><button id="disarm" class="danger">解除武装</button><button id="launch">启动应用</button><button id="capture">截取 1 帧</button></div>
+      <small>解除武装会立即结束目标进程并清理部署的层文件。</small>
     </div>
-    <div id="logbox" class="mono muted" style="margin-top:8px">点「刷新」读取。</div>
-  </div>
-
+    <div class="card"><h2>代理维护</h2><p id="agentDetail" class="muted">状态未知，仍可尝试启动代理。</p><div class="grid"><button id="agentStart">启动代理</button><button id="agentStop">停止代理</button></div><label><input id="agentBoot" type="checkbox" />开机启动代理</label></div>
+    <details id="diagnostics" class="card"><summary>诊断详情</summary><button id="refreshDiagnostics">刷新诊断</button><h2>详细状态</h2><pre id="detailState">展开后读取</pre><h2>最近 120 行日志</h2><pre id="detailLog">展开后读取</pre></details>
+  </section>
+  <div id="outputCard" class="card" hidden><div id="output" role="status" aria-live="polite"></div></div>
+</main>
 <script>
 "use strict";
 const KSU = window.ksu || window.apatch;
-const MOD = "/data/adb/modules/parasite";
-const SH = MOD + "/bin/rdoc.sh";
-let STATE = null;
-let CONTROL_PENDING = null;
-let stateRevision = 0;
-let refreshPromise = null;
+const SH = '/data/adb/modules/parasite/bin/rdoc.sh';
+const APP_COMPONENT = 'com.rdcparasite.console/.MainActivity';
+const $ = id => document.getElementById(id);
+const quote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let STATE = null, BUSY = false, LOADING = false, ERROR = '', updatedAt = '';
+let revision = 0, refreshGeneration = 0, diagnosticGeneration = 0, pickerGeneration = 0, callId = 0;
+let packages = [], metadata = new Map(), iconPackage = '';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const mb = (n) => (n / 1048576).toFixed(0) + " MB";
-const when = (t) => t ? new Date(t * 1000).toLocaleString() : "?";
-const quote = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-const active = () => STATE?.config?.active_target || STATE?.targets?.[0]?.package || "";
-
-function out(text, busy) {
-  const el = $("out");
-  el.style.display = "block";
-  el.innerHTML = (busy ? '<span class="spin"></span>' : "") + esc(text || "");
-}
-
-let callId = 0;
-function exec(cmd) {
-  if (!KSU || !KSU.exec) throw new Error("当前环境没有 KernelSU WebUI 接口（ksu.exec）");
+function exec(command, timeoutMs = 30000) {
+  if (!KSU?.exec) return Promise.reject(new Error('请从 KernelSU / SukiSU / APatch 管理器打开此页面。'));
   return new Promise((resolve, reject) => {
     const callback = '__parasiteExec' + (++callId);
-    window[callback] = (errno, stdout, stderr) => {
-      delete window[callback];
-      resolve({ code: Number(errno), stdout: stdout || '', stderr: stderr || '' });
+    const timer = setTimeout(() => {
+      // A native request may still finish. Consume its late reply without retrying it.
+      window[callback] = () => { delete window[callback]; };
+      reject(new Error('请求超时；操作可能已执行，请刷新状态确认，不会自动重试。'));
+    }, timeoutMs);
+    window[callback] = (code, stdout, stderr) => {
+      clearTimeout(timer); delete window[callback];
+      resolve({code:Number(code), stdout:stdout || '', stderr:stderr || ''});
     };
-    try { KSU.exec(cmd, JSON.stringify({}), callback); }
-    catch (e) { delete window[callback]; reject(e); }
+    try { KSU.exec(command, JSON.stringify({}), callback); }
+    catch (error) { clearTimeout(timer); delete window[callback]; reject(error); }
   });
 }
-
-async function run(args, label) {
-  out((label || args) + " …", true);
-  try {
-    const r = await exec("sh " + SH + " " + (Array.isArray(args) ? args.map(quote).join(" ") : args));
-    let control = null;
-    if (Array.isArray(args) && args[0] === 'control') {
-      try { control = JSON.parse(r.stdout); } catch (_) { /* errors may be plain text */ }
-    }
-    const txt = ((control?.output ?? r.stdout) + (r.stderr ? "\n" + r.stderr : "")).trim();
-    out((label ? label + "\n" : "") + (txt || ("(退出码 " + r.code + "，无输出)")));
-    return { code: r.code, text: txt, controlState: control?.state };
-  } catch (e) {
-    out("执行失败：" + e.message);
-    return { code: -1, text: "" };
-  }
+const moduleCall = (args, timeout) => exec('sh ' + quote(SH) + ' ' + args.map(quote).join(' '), timeout);
+function checked(result) {
+  if (result.code !== 0) throw new Error((result.stderr || result.stdout || '执行失败（退出码 ' + result.code + '）').trim());
+  return result.stdout;
 }
-
-function refresh() {
-  if (refreshPromise) return refreshPromise;
-  const revision = stateRevision;
-  refreshPromise = (async () => {
-    try {
-      const r = await exec("sh " + SH + " status");
-      if (revision !== stateRevision || CONTROL_PENDING !== null) return;
-      const snapshot = JSON.parse(r.stdout);
-      STATE = snapshot;
-      render();
-    } catch (e) {
-      if (revision !== stateRevision || CONTROL_PENDING !== null) return;
-      out("读取状态失败：" + e.message);
-    }
-  })().finally(() => { refreshPromise = null; });
-  return refreshPromise;
-}
-
-async function changeArmed(desired) {
-  if (CONTROL_PENDING !== null) return;
-  CONTROL_PENDING = desired;
-  stateRevision++;
-  render();
-  try {
-    // Some managers block the renderer inside their exec bridge; paint pending first.
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const args = STATE?.capabilities?.fast_control ? ['control', desired ? 'arm' : 'disarm'] : [desired ? 'arm' : 'disarm'];
-    const r = await run(args, desired ? '武装：写入层 + 设置属性' : '解除：删除层 + 还原属性');
-    const control = r.controlState;
-    if (control && typeof control.armed === 'boolean' && Array.isArray(control.targets)) {
-      STATE = { ...STATE, armed: control.armed, targets: control.targets,
-        props: { ...STATE.props, ...control.props } };
-      stateRevision++;
-    } else {
-      // An old refresh must not be reused as the result of a new mutation.
-      if (refreshPromise) await refreshPromise;
-      CONTROL_PENDING = null;
-      await refresh();
-    }
-  } finally {
-    CONTROL_PENDING = null;
-    render();
-  }
-}
-
+function output(text) { $('outputCard').hidden = !text; $('output').textContent = text; }
+function badge(text, color = '') { return '<span class="dot ' + color + '"></span>' + esc(text); }
+function ready() { return !!STATE && !ERROR && !LOADING; }
 function render() {
-  const s = STATE;
-  if (!s) return;
-  $("ver").textContent = (s.module && s.module.version) || "—";
-  const pending = CONTROL_PENDING !== null;
-  $("armstate").innerHTML = pending
-    ? '<span class="spin"></span>' + (CONTROL_PENDING ? '正在武装…' : '正在解除…')
-    : (s.armed ? "层已寄生到目标应用（重启应用后生效）" : "未武装 — 未向任何应用写入层文件");
-  for (const [id, desired] of [['btnarm', true], ['btndisarm', false]]) {
-    const selected = s.armed === desired;
-    $(id).classList.toggle('primary', selected);
-    $(id).setAttribute('aria-pressed', String(selected));
-    $(id).disabled = pending || selected;
+  const s = STATE, t = s?.target, pkg = t?.package || '';
+  const fresh = ready(), locked = BUSY || !fresh;
+  $('ver').textContent = s?.module?.version || '模块状态';
+  $('freshness').textContent = LOADING ? '正在刷新状态…' : ERROR ? (s ? '上次状态 · 当前读取失败，信息可能已过期' : '状态未知') : updatedAt ? '更新于 ' + updatedAt : '尚未读取状态';
+  $('error').hidden = !ERROR; $('errorText').textContent = ERROR;
+  $('refresh').disabled = $('retry').disabled = BUSY || LOADING;
+  $('targetName').textContent = pkg ? metadata.get(pkg) || pkg : s ? '尚未选择目标' : '状态未知';
+  $('targetPackage').textContent = metadata.has(pkg) ? pkg : '';
+  $('backupTarget').textContent = pkg ? (metadata.get(pkg) ? metadata.get(pkg) + '\n' : '') + pkg : '尚未读取目标';
+  $('armed').innerHTML = badge(s ? s.armed ? '已武装' : '未武装' : '未知', fresh ? s.armed ? 'ok' : 'off' : '');
+  $('process').innerHTML = badge(t ? !t.installed ? '未安装' : t.pid ? '运行中 · ' + t.pid : '未运行' : '未知', fresh && t?.pid ? 'ok' : '');
+  $('agent').innerHTML = badge(s ? s.agent.running ? '运行中' : '已停止' : '未知', fresh ? s.agent.running ? 'ok' : 'off' : '');
+  if (pkg !== iconPackage) {
+    iconPackage = pkg; $('targetIcon').hidden = true; $('iconFallback').hidden = false;
+    if (pkg) {
+      const img = $('targetIcon');
+      img.onload = () => { if (iconPackage === pkg) { img.hidden = false; $('iconFallback').hidden = true; } };
+      img.onerror = () => { img.hidden = true; $('iconFallback').hidden = false; };
+      img.src = 'ksu://icon/' + pkg;
+    }
   }
-  $("btnlaunch").disabled = pending;
-  $("btrig").disabled = pending;
-  for (const id of ['btncaps', 'btndelall', 'agentstart', 'agentstop', 'agentboot']) $(id).disabled = pending;
-
-  const t = (s.targets || []).find(t => t.package === active()) || {};
-  $("btnpick").disabled = pending || !!s.armed;
-  $("targets").innerHTML = (s.targets || []).map((t, i) =>
-    '<div class="row"><button class="grow" data-select="' + i + '" ' + (pending || s.armed ? 'disabled' : '') + '>' +
-    esc(t.package) + (t.package === active() ? ' · 当前' : '') + '</button><button data-remove="' + i + '" ' +
-    (pending || s.armed || s.targets.length < 2 ? 'disabled' : '') + '>移除</button></div>').join('');
-  $("targets").querySelectorAll('[data-select]').forEach(b => b.onclick = async () => {
-    await run(['select-target', s.targets[Number(b.dataset.select)].package], '选择目标'); await refresh();
-  });
-  $("targets").querySelectorAll('[data-remove]').forEach(b => b.onclick = async () => {
-    await run(['target-remove', s.targets[Number(b.dataset.remove)].package], '移除目标'); await refresh();
-  });
-  $("agentboot").checked = Number(s.config?.agent ?? 1) === 1;
-  $("agentstate").textContent = s.agent?.running ? 'running (pid ' + (s.agent.pid || '?') + ')' : 'not running';
-  $("tpkg").textContent = t.package || "—";
-  $("tlabel").textContent = t.installed ? (t.pid ? "运行中 (pid " + t.pid + ")" : "已安装") : "未安装";
-  if (t.package) {
-    const img = $("ticon");
-    img.style.display = "";
-    img.src = "ksu://icon/" + t.package;
-    img.onerror = () => { img.style.display = "none"; };
-  }
-
-  const l = s.layer || {};
-  $("state").innerHTML = [
-    ["层文件", esc((l.path || "").replace(MOD + "/", "")) + "  " + (l.size ? mb(l.size) : "-")],
-    ["层 SHA256", '<span class="mono">' + esc((l.sha256 || "").slice(0, 16)) + "…</span>"],
-    ["触发模式", esc((s.config && s.config.trigger_mode) || "?") + (l.prop_trigger ? "（层支持属性触发）" : "（层无属性触发，走 socket）")],
-    ["层内 overlay 文字", esc((s.props && s.props.rdoc_overlay) || "默认显示")],
-    ["ro.force.debuggable", esc(s.props ? s.props.force_debuggable : "?")],
-    ["gpu_debug_layers", esc(s.props ? s.props.enable_gpu_debug_layers : "?")],
-    ["gpu_debug_app", esc(s.props && s.props.gpu_debug_app || "-")],
-    ["debug.gles.layers", esc(s.props && s.props.gles_layers || "-")],
-    ["目标 lib 目录", '<span class="mono">' + esc(t.libdir || "-") + "</span>"],
-    ["层是否在 lib 目录", t.deployed ? "是" + (t.deployed_sha ? "（" + esc(t.deployed_sha.slice(0, 12)) + "…）" : '') : "否"],
-    ["target control 端口", esc(String(s.port || "-"))],
-  ].map(([k, v]) => "<div>" + k + "</div><div>" + v + "</div>").join("");
-
-  const caps = (s.captures || []).filter(c => !c.package || c.package === active());
-  $("caps").innerHTML = caps.length
-    ? caps.map((c, i) =>
-        '<div class="cap"><div class="grow"><div class="mono">' + esc(c.name) + "</div>" +
-        '<div class="muted">' + mb(c.size) + " · " + esc(when(c.mtime)) + "</div></div>" +
-        '<button class="small danger" data-del="' + i + '" ' + (pending ? 'disabled' : '') + '>删除</button></div>').join("")
-    : "（还没有截帧产物）";
-  $("caps").querySelectorAll("[data-del]").forEach((b) => {
-    b.onclick = async () => {
-      const c = caps[Number(b.dataset.del)];
-      if (!confirm("删除 " + c.name + "？")) return;
-      await run(s.api >= 3 ? ['capture', 'delete', c.package, c.origin, c.name] : ['delete', c.name], "删除截帧");
-      refresh();
-    };
-  });
+  $('openApp').hidden = s?.app?.installed === false;
+  $('openApp').disabled = BUSY;
+  $('installHelp').hidden = s?.app?.installed !== false;
+  $('agentHint').hidden = !fresh || s.agent.running;
+  $('chooseTarget').disabled = locked || s?.armed === true;
+  $('switchHint').hidden = !s?.armed;
+  $('arm').disabled = locked || !t?.installed || s?.armed === true;
+  $('disarm').disabled = locked || s?.armed !== true;
+  $('launch').disabled = $('capture').disabled = locked || !t?.installed;
+  $('agentStart').disabled = BUSY || (fresh && s.agent.running);
+  $('agentStop').disabled = BUSY || (fresh && !s.agent.running);
+  $('agentDetail').textContent = s ? (s.agent.running ? '运行中' + (s.agent.pid ? ' · PID ' + s.agent.pid : '') : '代理已停止') + (!fresh ? '（上次状态）' : '') : '状态未知，仍可尝试启动代理。';
+  $('agentBoot').checked = Number(s?.agent.enabled) === 1;
+  $('agentBoot').disabled = locked;
+  $('refreshDiagnostics').disabled = BUSY;
+  $('pkglist').querySelectorAll('button').forEach(button => button.disabled = locked || !!s?.armed);
 }
-
+async function getMetadata(names) {
+  try {
+    if (!KSU?.getPackagesInfo || !names.length) return;
+    let info = await KSU.getPackagesInfo(names);
+    if (typeof info === 'string') info = JSON.parse(info);
+    if (Array.isArray(info)) info.forEach(p => { if (p.packageName && p.appLabel) metadata.set(p.packageName, p.appLabel); });
+  } catch (_) { /* Package names remain usable without optional manager metadata. */ }
+}
+async function refresh() {
+  if (BUSY) return;
+  const request = ++refreshGeneration, version = revision;
+  LOADING = true; render();
+  try {
+    const snapshot = JSON.parse(checked(await moduleCall(['overview'])));
+    if (request !== refreshGeneration || version !== revision) return;
+    if (snapshot.capabilities?.overview !== true || typeof snapshot.armed !== 'boolean' ||
+        typeof snapshot.agent?.running !== 'boolean' || typeof snapshot.app?.installed !== 'boolean' || !snapshot.target) {
+      throw new Error('模块概览接口不兼容，请更新配套模块。');
+    }
+    STATE = snapshot; ERROR = ''; updatedAt = new Date().toLocaleTimeString();
+    getMetadata(snapshot.target.package ? [snapshot.target.package] : []).then(render);
+  } catch (error) {
+    if (request === refreshGeneration && version === revision) ERROR = '读取状态失败：' + error.message;
+  } finally {
+    if (request === refreshGeneration && version === revision) { LOADING = false; render(); }
+  }
+}
+function closePicker() { pickerGeneration++; $('picker').hidden = true; }
+function showPage(maintenance, push = true) {
+  $('home').hidden = maintenance; $('maintenance').hidden = !maintenance;
+  closePicker();
+  if (push) history.pushState({maintenance}, '', maintenance ? '#maintenance' : location.pathname + location.search);
+  window.scrollTo(0, 0);
+}
+async function mutate(args, label, sequence) {
+  if (BUSY) return;
+  BUSY = true; revision++; refreshGeneration++; LOADING = false;
+  diagnosticGeneration++; $('diagnostics').open = false;
+  output(label + '…'); render();
+  try {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let result;
+    for (const command of sequence || [args]) {
+      result = await moduleCall(command, command[0] === 'trigger' ? 210000 : 100000);
+      checked(result);
+    }
+    let message = result.stdout.trim();
+    if (args[0] === 'control') {
+      const control = JSON.parse(result.stdout);
+      if (control.code !== 0) throw new Error(control.output || '操作失败');
+      message = control.output || '操作完成';
+    }
+    output(label + '\n' + (message || '操作完成'));
+  } catch (error) { output(label + '失败：' + error.message); }
+  finally { BUSY = false; await refresh(); }
+}
+async function changeArmed(desired) {
+  if (!ready() || BUSY || STATE.armed === desired || (desired && !STATE.target.installed)) return;
+  return mutate(['control', desired ? 'arm' : 'disarm'], desired ? '武装' : '解除武装');
+}
+async function openApp() {
+  if (BUSY || STATE?.app?.installed === false) return;
+  BUSY = true; render(); output('正在打开 Parasite 应用…');
+  try {
+    const result = await exec('am start -n ' + quote(APP_COMPONENT));
+    const text = checked(result);
+    if (/Error:|Exception|Error type/i.test(text + result.stderr)) throw new Error((text + '\n' + result.stderr).trim());
+    output('已打开 Parasite 应用');
+  } catch (error) { output('打开应用失败：' + error.message); }
+  finally { BUSY = false; render(); }
+}
+function drawPackages() {
+  const filter = $('search').value.trim().toLowerCase();
+  const matches = packages.filter(pkg => (pkg + ' ' + (metadata.get(pkg) || '')).toLowerCase().includes(filter));
+  $('pkglist').innerHTML = matches.length ? matches.map(pkg => '<button class="package" data-pkg="' + esc(pkg) + '">' + esc(metadata.get(pkg) || pkg) + '<small>' + esc(pkg) + (pkg === STATE?.active_target ? ' · 当前' : '') + '</small></button>').join('') : '<p class="muted">没有匹配的应用</p>';
+  $('pkglist').querySelectorAll('button').forEach(button => {
+    button.onclick = () => selectTarget(button.dataset.pkg);
+  });
+  render();
+}
+async function selectTarget(pkg) {
+  if (!ready() || BUSY || STATE.armed || !packages.includes(pkg)) return;
+  closePicker();
+  if (pkg === STATE.active_target) return;
+  return mutate(['select-target', pkg], '切换目标', [['target-add', pkg], ['select-target', pkg]]);
+}
 async function pickPackages() {
-  $("picker").style.display = "block";
-  const list = $("pkglist");
-  list.innerHTML = '<div class="small muted">读取应用列表…</div>';
-  let names = [];
+  if (!ready() || BUSY || STATE.armed) return;
+  const request = ++pickerGeneration;
+  $('picker').hidden = false; $('search').value = ''; $('retryPackages').hidden = true;
+  $('pkglist').textContent = '正在读取应用列表…';
   try {
-    if (KSU && KSU.listPackages) {
-      const result = await KSU.listPackages("user");
-      names = typeof result === 'string' ? JSON.parse(result) : result;
-      if (!Array.isArray(names)) names = [];
-    }
-  } catch (e) { /* fall back to the shell */ }
-  if (!names || !names.length) {
-    const r = await exec("sh " + SH + " packages");
-    names = (r.stdout || "").split("\n").map((x) => x.trim()).filter(Boolean);
+    let names;
+    try {
+      if (KSU?.listPackages) names = await KSU.listPackages('user');
+      if (typeof names === 'string') names = JSON.parse(names);
+    } catch (_) { names = null; }
+    if (!Array.isArray(names) || !names.length) names = checked(await moduleCall(['packages'])).split('\n');
+    names = [...new Set(names.filter(p => typeof p === 'string' && /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(p.trim())).map(p => p.trim()))];
+    await getMetadata(names);
+    if (request !== pickerGeneration) return;
+    packages = names; drawPackages();
+  } catch (error) {
+    if (request !== pickerGeneration) return;
+    $('pkglist').textContent = '读取应用列表失败：' + error.message; $('retryPackages').hidden = false;
   }
-  let info = {};
-  try {
-    if (KSU && KSU.getPackagesInfo) {
-      (await KSU.getPackagesInfo(names)).forEach((p) => { info[p.packageName] = p; });
-    }
-  } catch (e) { /* labels are optional */ }
-
-  const draw = (filter) => {
-    const f = (filter || "").toLowerCase();
-    const cur = active();
-    const rows = names
-      .filter((n) => !f || n.toLowerCase().includes(f) || ((info[n] || {}).appLabel || "").toLowerCase().includes(f))
-      .slice(0, 200)
-      .map((n) => {
-        const p = info[n] || {};
-        return '<div class="pkg' + (n === cur ? " sel" : "") + '" data-pkg="' + esc(n) + '">' +
-          '<img loading="lazy" src="ksu://icon/' + esc(n) + '" onerror="this.style.visibility=\'hidden\'" alt="" />' +
-          '<div class="grow"><div class="lbl">' + esc(p.appLabel || n) + "</div>" +
-          '<div class="id">' + esc(n) + "</div></div>" +
-          (n === cur ? '<span class="pill on">当前</span>' : "") + "</div>";
-      });
-    list.innerHTML = rows.length ? rows.join("") : '<div class="small muted">没有匹配的应用</div>';
-    list.querySelectorAll("[data-pkg]").forEach((el) => {
-      el.onclick = async () => {
-        if (STATE.api >= 3) {
-          const added = await run(['target-add', el.dataset.pkg], '添加目标');
-          if (added.code !== 0) return;
-          await run(['select-target', el.dataset.pkg], '选择目标');
-        } else await run(['set', 'targets', el.dataset.pkg], '设置目标');
-        $("picker").style.display = "none";
-        refresh();
-      };
-    });
-  };
-  draw("");
-  $("search").oninput = () => draw($("search").value);
 }
-
-$("btnpick").onclick = pickPackages;
-$("btnarm").onclick = () => changeArmed(true);
-$("btndisarm").onclick = () => changeArmed(false);
-$("btnlaunch").onclick = async () => { await run("launch", "启动目标应用"); refresh(); };
-$("btrig").onclick = async () => {
-  const n = Math.max(1, Math.min(10, parseInt($("frames").value || "1", 10)));
-  $("btrig").disabled = true;
-  const r = await run("trigger " + n, "截帧：" + n + " 帧（等待写入完成）");
-  $("btrig").disabled = false;
-  out(r.text + "\n\n" + (r.code === 0 ? "截帧完成。" : "截帧失败或被中断。"));
-  refresh();
-};
-$("btncaps").onclick = refresh;
-$("btndelall").onclick = async () => {
-  if (!confirm("删除目标应用的全部截帧产物？")) return;
-  await run(STATE.api >= 3 ? ['capture', 'delete-all', active()] : ['delete', 'all'], "删除当前目标全部截帧");
-  refresh();
-};
-$("btnlog").onclick = async () => {
-  $("logbox").textContent = "读取中…";
-  const r = await exec("sh " + SH + " log 120");
-  $("logbox").textContent = (r.stdout || r.stderr || "(空)").trim() || "(空)";
-};
-$("agentstart").onclick = async () => { await run(['agent', 'start']); await refresh(); };
-$("agentstop").onclick = async () => { await run(['agent', 'stop']); await refresh(); };
-$("agentboot").onchange = async () => { await run(['set', 'agent', $("agentboot").checked ? '1' : '0']); await refresh(); };
-
-(async () => {
-  if (!KSU) {
-    out("没有检测到 KernelSU WebUI 接口：请从 SukiSU Ultra 管理器内打开本模块的 WebUI。");
-  }
-  await refresh();
-})();
+async function loadDiagnostics() {
+  if (BUSY || !$('diagnostics').open) return;
+  const request = ++diagnosticGeneration, version = revision;
+  $('detailState').textContent = $('detailLog').textContent = '读取中…';
+  await Promise.all([['status', 'detailState'], ['log', 'detailLog']].map(async ([command, id]) => {
+    let text;
+    try {
+      const raw = checked(await moduleCall(command === 'log' ? ['log', '120'] : ['status']));
+      text = command === 'status' ? JSON.stringify(JSON.parse(raw), (key, value) => key === 'captures' ? undefined : value, 2) : raw.trim() || '（空）';
+    } catch (error) { text = '读取失败：' + error.message; }
+    if (request === diagnosticGeneration && version === revision && $('diagnostics').open) $(id).textContent = text;
+  }));
+}
+$('refresh').onclick = $('retry').onclick = refresh;
+$('maintenanceEntry').onclick = () => showPage(true);
+$('back').onclick = () => history.back();
+window.onpopstate = event => showPage(event.state?.maintenance === true, false);
+$('openApp').onclick = openApp;
+$('arm').onclick = () => changeArmed(true);
+$('disarm').onclick = () => changeArmed(false);
+$('launch').onclick = () => { if (ready() && STATE.target.installed) return mutate(['launch'], '启动目标应用'); };
+$('capture').onclick = () => { if (ready() && STATE.target.installed) return mutate(['trigger', '1'], '截取 1 帧'); };
+$('agentStart').onclick = () => mutate(['agent', 'start'], '启动代理');
+$('agentStop').onclick = () => mutate(['agent', 'stop'], '停止代理');
+$('agentBoot').onchange = () => { if (ready()) return mutate(['set', 'agent', $('agentBoot').checked ? '1' : '0'], '更新开机配置'); };
+$('chooseTarget').onclick = $('retryPackages').onclick = pickPackages;
+$('closePicker').onclick = closePicker;
+$('search').oninput = drawPackages;
+$('diagnostics').ontoggle = () => { if ($('diagnostics').open) loadDiagnostics(); else diagnosticGeneration++; };
+$('refreshDiagnostics').onclick = loadDiagnostics;
+history.replaceState({maintenance:false}, '', location.pathname + location.search);
+render(); refresh();
 </script>
 </body>
 </html>

@@ -1,88 +1,155 @@
-// Exercise the real WebUI script with delayed root callbacks, without browser dependencies.
+// Run the real WebUI script against delayed manager callbacks, without browser dependencies.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../module/webroot/index.html'), 'utf8')
-  .match(/<script>([\s\S]*)<\/script>/)[1];
-
-function snapshot(armed = false) {
-  return { api: 3, capabilities: { fast_control: true }, armed,
-    config: { active_target: 'com.example.game' }, module: { version: 'v0.5.0' },
-    targets: [{ package: 'com.example.game', installed: true, deployed: armed }],
-    props: {}, captures: [], agent: { running: true, pid: '123' } };
-}
-const tick = () => new Promise(resolve => setImmediate(resolve));
-
-async function app() {
-  const nodes = new Map();
-  function element(id) {
-    if (!nodes.has(id)) {
-      const classes = new Set();
-      nodes.set(id, { style: {}, innerHTML: '', textContent: '', disabled: false,
-        classList: { toggle(name, on) { on ? classes.add(name) : classes.delete(name); },
-          contains(name) { return classes.has(name); } },
-        attributes: {}, setAttribute(name, value) { this.attributes[name] = value; },
-        querySelectorAll() { return []; } });
-    }
+const path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '../module/webroot/index.html'), 'utf8');
+const source = html.match(/<script>([\s\S]*)<\/script>/)[1];
+const tick = async () => { for (let i=0;i<4;i++) await new Promise(setImmediate); };
+const snapshot = (armed=false) => ({api:3, capabilities:{overview:true,fast_control:true},
+  module:{version:'v0.5.0'}, active_target:'com.example.game', armed,
+  target:{package:'com.example.game', installed:true, deployed:armed, pid:''},
+  agent:{running:true, enabled:1, pid:'123'}, app:{installed:true}});
+async function app(initial=snapshot()) {
+  const nodes=new Map(), requests=[], timers=new Map(), historyEntries=[];
+  let timerId=0;
+  const element=id => {
+    if (!nodes.has(id)) nodes.set(id, {hidden: new RegExp('id="'+id+'"[^>]*\\bhidden').test(html),
+      disabled:false, checked:false, open:false, value:'', textContent:'', innerHTML:'',
+      querySelectorAll:()=>[]});
     return nodes.get(id);
-  }
-  const requests = [];
-  const context = vm.createContext({ console, document: { getElementById: element }, window: {},
-    confirm: () => true, requestAnimationFrame: callback => setImmediate(callback) });
-  context.window.ksu = { exec(command, _options, callback) { requests.push({ command, callback }); } };
-  function respond(request, body, code = 0) {
-    context.window[request.callback](code, JSON.stringify(body), '');
-  }
-  vm.runInContext(source, context);
-  assert.equal(requests.length, 1);
-  respond(requests.shift(), snapshot());
-  await tick();
-  return { element, requests, respond, run: code => vm.runInContext(code, context) };
+  };
+  const window={scrollTo(){}};
+  window.ksu={exec(command,options,callback){requests.push({command,callback});}};
+  const context=vm.createContext({console,document:{getElementById:element},window,
+    location:{pathname:'/index.html',search:''},
+    history:{pushState(state){historyEntries.push(state);},replaceState(state){historyEntries.push(state);},
+      back(){historyEntries.pop();window.onpopstate({state:historyEntries.at(-1)});}},
+    setTimeout(fn){timers.set(++timerId,fn);return timerId;}, clearTimeout(id){timers.delete(id);},
+    requestAnimationFrame:fn=>setImmediate(fn)});
+  const respond=(request,body,code=0,stderr='')=>window[request.callback](code,typeof body==='string'?body:JSON.stringify(body),stderr);
+  vm.runInContext(source,context);
+  assert.equal(requests.length,1); assert(requests[0].command.endsWith("'overview'"));
+  respond(requests.shift(),initial,initial===null?1:0); await tick();
+  return {element,requests,timers,historyEntries,respond,window,run:code=>vm.runInContext(code,context)};
+}
+async function finish(a, operation, response, state=snapshot()) {
+  await tick(); assert.equal(a.requests.length,1);
+  a.respond(a.requests.shift(),response); await tick();
+  assert.equal(a.requests.length,1); assert(a.requests[0].command.endsWith("'overview'"));
+  a.respond(a.requests.shift(),state); await operation;
 }
 
-test('operation immediately shows pending; reply changes selection without another status request', async () => {
-  const a = await app();
-  assert(a.element('btndisarm').classList.contains('primary'));
-  assert(!a.element('btnarm').classList.contains('primary'));
-  const operation = a.run('changeArmed(true)');
-  assert(a.element('armstate').innerHTML.includes('正在武装'));
-  assert(a.element('btnarm').disabled && a.element('btndisarm').disabled);
-  a.run('changeArmed(false)');
-  assert.equal(a.requests.length, 0, 'paint the pending state before invoking the native bridge');
-  await tick(); await tick();
-  assert.equal(a.requests.length, 1);
-  assert(a.requests[0].command.includes("'control' 'arm'"));
-  a.respond(a.requests.shift(), { code: 0, output: 'armed', state: snapshot(true) });
-  await operation;
-  assert(a.element('btnarm').classList.contains('primary'));
-  assert(!a.element('btndisarm').classList.contains('primary'));
-  assert.equal(a.requests.length, 0);
+test('home has only overview and app entry, maintenance is initially hidden', async()=>{
+  const a=await app();
+  assert(!a.element('home').hidden); assert(a.element('maintenance').hidden);
+  assert.equal(a.requests.length,0);
+  const home=html.split('<section id="home"')[1].split('</section>')[0];
+  for(const id of ['arm','disarm','capture','chooseTarget','diagnostics','agentStart']) assert(!home.includes('id="'+id+'"'));
+  for(const id of ['frames','caps','btndelall','targets']) assert(!html.includes('id="'+id+'"'));
+  assert(a.element('armed').innerHTML.includes('未武装'));
 });
 
-test('late full snapshot cannot reverse the confirmed operation state', async () => {
-  const a = await app();
-  const oldRefresh = a.run('refresh()');
-  const oldRequest = a.requests.shift();
-  const operation = a.run('changeArmed(true)');
-  await tick(); await tick();
-  a.respond(a.requests.shift(), { code: 0, output: 'armed', state: snapshot(true) });
-  await operation;
-  a.respond(oldRequest, snapshot(false));
-  await oldRefresh;
-  assert(a.element('btnarm').classList.contains('primary'));
-  assert(a.element('armstate').innerHTML.includes('层已寄生'));
+test('navigation and popstate return to home; new sessions start at home', async()=>{
+  const a=await app(); a.element('maintenanceEntry').onclick();
+  assert(a.element('home').hidden); assert(!a.element('maintenance').hidden);
+  a.element('back').onclick(); assert(!a.element('home').hidden);
+  assert.equal(a.historyEntries.length,1);
+  a.element('maintenanceEntry').onclick(); a.window.onpopstate({state:{maintenance:false}});
+  assert(!a.element('home').hidden);
+  const b=await app(); assert(!b.element('home').hidden);
 });
 
-test('failed arm keeps the real disarmed selection and error output', async () => {
-  const a = await app();
-  const operation = a.run('changeArmed(true)');
-  await tick(); await tick();
-  a.respond(a.requests.shift(), { code: 1, output: 'layer missing', state: snapshot(false) }, 1);
-  await operation;
-  assert(a.element('btndisarm').classList.contains('primary'));
-  assert(!a.element('btnarm').classList.contains('primary'));
-  assert(a.element('out').innerHTML.includes('layer missing'));
-  assert.equal(a.requests.length, 0);
+test('arming paints pending, rejects duplicates, then reads confirmed overview', async()=>{
+  const a=await app(); const op=a.run('changeArmed(true)');
+  assert(a.element('output').textContent.includes('武装')); assert(a.element('arm').disabled);
+  a.run('changeArmed(false)'); assert.equal(a.requests.length,0);
+  await tick(); assert.equal(a.requests.length,1); assert(a.requests[0].command.includes("'control' 'arm'"));
+  a.respond(a.requests.shift(),{code:0,output:'armed'}); await tick();
+  a.respond(a.requests.shift(),snapshot(true)); await op;
+  assert(a.element('armed').innerHTML.includes('已武装')); assert(!a.element('disarm').disabled);
+});
+
+test('disarm is immediate after paint, with no countdown; capture is fixed at one frame', async()=>{
+  const a=await app(snapshot(true)); const op=a.run('changeArmed(false)'); await tick();
+  assert(a.requests[0].command.endsWith("'control' 'disarm'"));
+  a.respond(a.requests.shift(),{code:0,output:'disarmed'}); await tick(); a.respond(a.requests.shift(),snapshot()); await op;
+  const capture=a.element('capture').onclick(); await tick();
+  assert(a.requests[0].command.endsWith("'trigger' '1'"));
+  a.respond(a.requests.shift(),'saved'); await tick(); a.respond(a.requests.shift(),snapshot()); await capture;
+});
+
+test('late overview cannot reverse state after a mutation', async()=>{
+  const a=await app(); const old=a.run('refresh()'); const request=a.requests.shift();
+  const op=a.run("mutate(['control','arm'],'武装')");
+  await finish(a,op,{code:0,output:'armed'},snapshot(true));
+  a.respond(request,snapshot(false)); await old;
+  assert(a.element('armed').innerHTML.includes('已武装'));
+});
+
+test('failed commands show errors and actual state; status failure retains marked stale data', async()=>{
+  const a=await app(); const op=a.run('changeArmed(true)'); await tick();
+  a.respond(a.requests.shift(),'missing layer',1); await tick(); a.respond(a.requests.shift(),snapshot()); await op;
+  assert(a.element('output').textContent.includes('missing layer'));
+  const refresh=a.run('refresh()'); a.respond(a.requests.shift(),'bad JSON'); await refresh;
+  assert(a.element('freshness').textContent.includes('上次状态'));
+  assert(a.element('arm').disabled); assert(!a.element('agentStart').disabled);
+});
+
+test('agent recovery works when initial overview failed', async()=>{
+  const a=await app(null); assert(!a.element('agentStart').disabled);
+  assert(a.element('armed').innerHTML.includes('未知')); assert(a.element('chooseTarget').disabled);
+  await finish(a,a.element('agentStart').onclick(),'started');
+  assert(a.element('error').hidden);
+});
+
+test('agent stop and boot setting use existing commands', async()=>{
+  const a=await app(); const stopped=snapshot(); stopped.agent.running=false;
+  const stop=a.element('agentStop').onclick(); await tick();
+  assert(a.requests[0].command.endsWith("'agent' 'stop'"));
+  a.respond(a.requests.shift(),'stopped'); await tick(); a.respond(a.requests.shift(),stopped); await stop;
+  a.element('agentBoot').checked=false;
+  const boot=a.element('agentBoot').onchange(); await tick(); assert(a.requests[0].command.endsWith("'set' 'agent' '0'"));
+  a.respond(a.requests.shift(),'saved'); await tick(); stopped.agent.enabled=0; a.respond(a.requests.shift(),stopped); await boot;
+  assert(!a.element('agentBoot').checked);
+});
+
+test('app launch is explicit and does not mutate module or agent', async()=>{
+  const a=await app(); const op=a.element('openApp').onclick();
+  assert.equal(a.requests[0].command,"am start -n 'com.rdcparasite.console/.MainActivity'");
+  a.respond(a.requests.shift(),'Starting: Intent'); await op; assert.equal(a.requests.length,0);
+  const failure=a.element('openApp').onclick(); a.respond(a.requests.shift(),'Error type 3\nActivity does not exist.'); await failure;
+  assert(a.element('output').textContent.includes('打开应用失败'));
+  const s=snapshot(); s.app.installed=false; const b=await app(s);
+  assert(b.element('openApp').hidden); assert(!b.element('installHelp').hidden);
+});
+
+test('picker searches names and registers before switching; armed selection is blocked', async()=>{
+  const a=await app(); a.window.ksu.listPackages=async()=>['com.example.game','com.example.other'];
+  a.window.ksu.getPackagesInfo=async()=>[{packageName:'com.example.other',appLabel:'其他应用'}];
+  await a.run('pickPackages()'); a.element('search').value='其他'; a.element('search').oninput();
+  assert(a.element('pkglist').innerHTML.includes('com.example.other')); assert(!a.element('pkglist').innerHTML.includes('com.example.game'));
+  const select=a.run("selectTarget('com.example.other')"); await tick();
+  assert(a.requests[0].command.includes("'target-add' 'com.example.other'")); a.respond(a.requests.shift(),'added'); await tick();
+  assert(a.requests[0].command.includes("'select-target' 'com.example.other'")); a.respond(a.requests.shift(),'selected'); await tick();
+  const s=snapshot(); s.active_target=s.target.package='com.example.other'; a.respond(a.requests.shift(),s); await select;
+  const b=await app(snapshot(true)); await b.run('pickPackages()'); assert.equal(b.requests.length,0); assert(b.element('chooseTarget').disabled);
+});
+
+test('diagnostics are lazy and failed reads are independent', async()=>{
+  const a=await app(); assert.equal(a.requests.length,0);
+  a.element('diagnostics').open=true; const op=a.run('loadDiagnostics()');
+  assert.equal(a.requests.length,2); assert(a.requests[0].command.endsWith("'status'")); assert(a.requests[1].command.endsWith("'log' '120'"));
+  a.respond(a.requests.shift(),{api:3,captures:[{name:'hidden.rdc'}]}); a.respond(a.requests.shift(),'log failed',1); await op;
+  assert(!a.element('detailState').textContent.includes('hidden.rdc')); assert(a.element('detailLog').textContent.includes('log failed'));
+});
+
+test('timeout never reissues a mutation and late callback is ignored', async()=>{
+  const a=await app(); const op=a.run('changeArmed(true)'); await tick(); const original=a.requests.shift();
+  assert.equal(a.timers.size,1); a.timers.values().next().value(); await tick();
+  assert(a.element('output').textContent.includes('不会自动重试'));
+  assert.equal(a.requests.length,1); assert(a.requests[0].command.endsWith("'overview'"));
+  a.respond(a.requests.shift(),snapshot(true)); await op;
+  a.respond(original,{code:0,output:'late'}); assert.equal(a.requests.length,0);
 });

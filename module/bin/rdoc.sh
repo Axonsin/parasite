@@ -9,6 +9,7 @@
 #   rdoc.sh disarm [pkg ...]    remove the layer and restore props/settings
 #   rdoc.sh trigger [frames]    ask the in-process layer for a capture (on-device, no PC)
 #   rdoc.sh captures [n]        list capture files in the app's RenderDoc folder
+#   rdoc.sh collect [full|quick]  move finished captures into the console's RenderDoc folder
 #   rdoc.sh log [n]             tail the layer's logcat lines
 #   rdoc.sh set <key> <value>   update config (targets|settings_gate|force_debuggable|so_file)
 #
@@ -33,7 +34,7 @@ _operation=$1
 [ "$1" != agent ] || _operation=agent-$2
 [ "$1" != control ] || _operation=$2
 case "$_operation" in
-  launch|launch-migrate|launch-set|compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|agent-start|agent-stop)
+  launch|launch-migrate|launch-set|compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|collect|agent-start|agent-stop)
     mkdir -p "$DATADIR"
     _lock=$DATADIR/operation.lock
     # Serialize duplicate starts without preventing stop during a long capture command.
@@ -67,6 +68,8 @@ TRIGGER_MODE=auto
 OVERLAY=unset
 AGENT=1
 ACTIVE_TARGET=""
+COLLECT=1
+COLLECT_WAIT=30
 [ -f "$CONF" ] && . "$CONF"
 [ -n "$targets" ] && TARGETS=$targets
 [ -n "$settings_gate" ] && SETTINGS_GATE=$settings_gate
@@ -78,6 +81,7 @@ ACTIVE_TARGET=""
 [ -n "$overlay" ] && OVERLAY=$overlay
 [ -n "$agent" ] && AGENT=$agent
 [ -n "$active_target" ] && ACTIVE_TARGET=$active_target
+[ -n "$collect" ] && COLLECT=$collect
 case " $TARGETS " in
   *" $ACTIVE_TARGET "*) ;;
   *) ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}') ;;
@@ -227,6 +231,33 @@ card_text() {
 }
 
 # ---- commands ---------------------------------------------------------------------------------
+# Metadata only: usable from the manager even when the app or agent is unavailable.
+cmd_overview() {
+  _ov_armed=false; _ov_installed=false; _ov_deployed=false; _ov_pid=""
+  for _ov_pkg in $TARGETS; do
+    _ov_lib=$(app_libdir "$_ov_pkg" 2>/dev/null)
+    _ov_has_layer=false
+    if deployed_layer "$_ov_lib" >/dev/null; then
+      _ov_has_layer=true; _ov_armed=true
+    fi
+    if [ "$_ov_pkg" = "$ACTIVE_TARGET" ]; then
+      [ -z "$_ov_lib" ] || _ov_installed=true
+      _ov_deployed=$_ov_has_layer
+      _ov_pid=$(pidof "$_ov_pkg" 2>/dev/null | tr -d '\r')
+    fi
+  done
+  _ov_app=false
+  [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
+  cat <<EOF
+{"api":$API_VERSION,"capabilities":{"overview":true,"fast_control":true},
+"module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
+"active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
+"target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
+"agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
+"app":{"installed":$_ov_app}}
+EOF
+}
+
 cmd_status() {
   _so=$(so_path)
   _sosha=$(file_sha "$_so")
@@ -250,6 +281,11 @@ cmd_status() {
     _targets_json="$_targets_json{\"package\":\"$(json_escape "$pkg")\",\"installed\":$_installed,\"libdir\":\"$(json_escape "$_libdir")\",\"deployed\":$_deployed,\"deployed_sha\":\"$_dsha\",\"pid\":\"$_pid\"}"
   done
 
+  # move finished captures into the console's own folder before listing; quick mode only
+  # touches files older than a minute, so it never races the trigger's new-capture check.
+  # Output goes to a log: the status response itself must stay pure JSON.
+  collect_pending quick >>"$DATADIR/collect.log" 2>&1 || true
+
   _caps=""
   for pkg in $TARGETS; do
     for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
@@ -262,12 +298,22 @@ cmd_status() {
       done
     done
   done
+  # captures already collected into the console's own RenderDoc folder; the package is
+  # recovered from the capture name (RenderDoc prefixes it) so the app keeps grouping by game
+  if [ -d "$COLLECT_DIR" ]; then
+    for f in "$COLLECT_DIR"/*.rdc; do
+      [ -f "$f" ] || continue
+      [ -n "$_caps" ] && _caps="$_caps,"
+      _cpkg=$(parse_capture_pkg "$(basename "$f")")
+      _caps="$_caps{\"name\":\"$(json_escape "$(basename "$f")")\",\"package\":\"$_cpkg\",\"origin\":\"media\",\"path\":\"$(json_escape "$f")\",\"size\":$(stat -c %s "$f" 2>/dev/null || echo 0),\"mtime\":$(stat -c %Y "$f" 2>/dev/null || echo 0)}"
+    done
+  fi
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"fast_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
+"capabilities":{"overview":true,"fast_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
-"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
@@ -468,23 +514,31 @@ cmd_trigger() {
     return 1
   fi
 
+  _rc=0
   case "$_mode" in
-    socket) trigger_socket "$_frames" ;;
-    prop) trigger_prop "$_frames" "$TRIGGER_WAIT" ;;
+    socket) trigger_socket "$_frames" || _rc=$? ;;
+    prop) trigger_prop "$_frames" "$TRIGGER_WAIT" || _rc=$? ;;
     auto)
       if layer_supports_prop; then
         # keep the property attempt short so a layer without the patch (or a prop that never lands)
         # does not make the caller wait twice
         _pw=$([ "$TRIGGER_WAIT" -gt 30 ] && echo 30 || echo "$TRIGGER_WAIT")
-        trigger_prop "$_frames" "$_pw" && return 0
+        if trigger_prop "$_frames" "$_pw"; then
+          collect_pending full 10
+          return 0
+        fi
         echo "property trigger produced no capture - falling back to the socket client"
       else
         echo "layer has no debug.rdoc.capturenow support - using the socket client"
       fi
-      trigger_socket "$_frames"
+      trigger_socket "$_frames" || _rc=$?
       ;;
     *) echo "unknown trigger_mode: $_mode (use socket|prop|auto)"; return 1 ;;
   esac
+  # a short budget: the capture usually finished writing right before this; if it is still
+  # growing, collection is left to the agent's periodic sweep instead of delaying the caller
+  [ "$_rc" = 0 ] && collect_pending full 10
+  return "$_rc"
 }
 
 # no socket, no helper binary: set a nonce the layer notices in its per-frame Tick(). The layer
@@ -568,6 +622,10 @@ cmd_captures() {
       _count=1
     done
   done
+  if [ -d "$COLLECT_DIR" ]; then
+    ls -lt "$COLLECT_DIR"/*.rdc 2>/dev/null | head -"$_n" | while read -r line; do echo "$line"; done
+    _count=1
+  fi
   [ "$_count" = 0 ] && echo "(no capture folders yet)"
   return 0
 }
@@ -576,6 +634,21 @@ cmd_captures() {
 cmd_delete() {
   _what=$1
   [ -n "$_what" ] || { echo "usage: rdoc.sh delete <name|all>"; return 1; }
+  # collected captures live in the console's own RenderDoc folder; the same command covers them
+  if [ "$_what" = "all" ]; then
+    for pkg in $TARGETS; do
+      for f in "$COLLECT_DIR"/*.rdc; do
+        [ -f "$f" ] || continue
+        [ "$(parse_capture_pkg "$(basename "$f")")" = "$pkg" ] || continue
+        rm -f "$f" && echo "  deleted $(basename "$f") from $COLLECT_DIR"
+      done
+    done
+  else
+    case "$_what" in
+      */*|*..*) echo "  refusing path: $_what" ;;
+      *) [ -f "$COLLECT_DIR/$_what" ] && rm -f "$COLLECT_DIR/$_what" && echo "  deleted $_what" ;;
+    esac
+  fi
   for pkg in $TARGETS; do
     for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
       [ -d "$d" ] || continue
@@ -666,6 +739,12 @@ cmd_set() {
         *) echo "agent must be 0|1"; return 1 ;;
       esac
       ;;
+    collect)
+      case "$_v" in
+        0|1) COLLECT=$_v ;;
+        *) echo "collect must be 0|1"; return 1 ;;
+      esac
+      ;;
     overlay)
       case "$_v" in
         0|1|unset) OVERLAY=$_v ;;
@@ -707,6 +786,7 @@ if [ "$_lock" = "$DATADIR/operation.lock" ]; then
 fi
 
 case "$1" in
+  overview) cmd_overview ;;
   launch-info) shift; cmd_launch_info "$@" ;;
   launch-set) shift; cmd_launch_set "$@" ;;
   launch-migrate) : ;;
@@ -719,6 +799,7 @@ case "$1" in
   trigger) shift; cmd_trigger "$@" ;;
   captures) shift; cmd_captures "$@" ;;
   delete) shift; cmd_delete "$@" ;;
+  collect) shift; cmd_collect "$@" ;;
   launch) shift; cmd_launch "$@" ;;
   packages) shift; cmd_packages "$@" ;;
   overlay) shift; cmd_overlay "$@" ;;
@@ -733,8 +814,9 @@ case "$1" in
   capture) shift; cmd_capture "$@" ;;
   diagnostics) shift; cmd_diagnostics "$@" ;;
   *)
-    echo "usage: rdoc.sh {status|arm|disarm|trigger|captures|delete|launch|packages|overlay|agent|log|set|action} [args]"
+    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|delete|collect|launch|packages|overlay|agent|log|set|action} [args]"
     echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
+    echo "  collect [full|quick] [budget_s]       move finished captures into the console's RenderDoc folder"
     exit 1
     ;;
 esac

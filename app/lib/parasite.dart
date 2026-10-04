@@ -77,7 +77,7 @@ class Bridge {
   static Future<void> shareCapture(String uri) =>
       _ch.invokeMethod('shareCapture', {'uri': uri});
 
-  /// Shares a capture file straight from the game's RenderDoc directory.
+  /// Shares a capture file straight from storage (the game's or the collected folder).
   static Future<void> sharePath(String path) =>
       _ch.invokeMethod('sharePath', {'path': path});
 
@@ -408,9 +408,6 @@ class ParasiteState {
   TargetState? get first =>
       targetList.where((t) => t.package == activeTarget).firstOrNull ??
       targetList.firstOrNull;
-  List<CaptureFile> get activeCaptures => captures
-      .where((c) => c.package.isEmpty || c.package == first?.package)
-      .toList();
 
   factory ParasiteState.fromJson(Map<String, dynamic> j) {
     final cfg = (j['config'] as Map?)?.cast<String, dynamic>() ?? {};

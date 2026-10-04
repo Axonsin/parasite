@@ -60,6 +60,11 @@ mkdir -p "$DATADIR"
 echo $$ > "$PIDFILE"
 log "started (pid $$), watching $APPDIR"
 
+# housekeeping tick: collect captures the layer wrote without a trigger request (PC-side
+# capture, older builds). quick mode only touches files older than a minute, so it can never
+# race the trigger's "a new capture appeared" check, and requests always run in between.
+_tick=0
+
 while :; do
   if [ -f "$REQ" ]; then
     tok=""
@@ -108,5 +113,12 @@ while :; do
   fi
 
   [ "$ONCE" = 1 ] && break
+
+  _tick=$((_tick + 1))
+  if [ "$_tick" -ge 50 ]; then
+    _tick=0
+    sh "$SCRIPT" collect quick >>"$DATADIR/collect.log" 2>&1
+  fi
+
   sleep 0.3
 done

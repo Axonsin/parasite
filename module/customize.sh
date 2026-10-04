@@ -43,6 +43,10 @@ launch_activity=
 # agent: run the root-side agent the console app talks to (1 = yes). Needed because on this ROM an
 # app cannot exec su at all (susfs try_umount hides the KSU mount from app namespaces).
 agent=1
+# collect: move finished captures out of each game's RenderDoc folder into the console app's own
+# media folder (1 = yes), so every game's output shows in one place. Game folders stay scanned
+# either way, so a capture that failed to move is never lost.
+collect=1
 EOF
 fi
 

@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.TypedValue
 import android.util.Log
 import android.view.Gravity
@@ -53,6 +54,7 @@ class OverlayService : Service() {
         const val ACTION_STOP = "com.rdcparasite.console.STOP_OVERLAY"
         const val AUTO_HIDE_MS = 8000L
         const val POLL_MS = 2500L
+        const val DISARM_WARNING_MS = 3000L
 
         @Volatile
         var running = false
@@ -69,12 +71,14 @@ class OverlayService : Service() {
 
     private var bubble: View? = null
     private var panel: View? = null
+    private var disarmNotice: View? = null
 
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var panelParams: WindowManager.LayoutParams? = null
 
     private lateinit var statusView: TextView
     private lateinit var captureView: TextView
+    private var commandMessage = "—"
     private lateinit var logView: TextView
     private var busy = false
     private val statusPending = AtomicBoolean(false)
@@ -107,6 +111,7 @@ class OverlayService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacksAndMessages(null)
+        removeDisarmNotice()
         removePanel()
         removeBubble()
         OverlayBridge.publishRunning(false)
@@ -292,7 +297,7 @@ class OverlayService : Service() {
         captureView = TextView(this).apply {
             setTextColor(Color.parseColor("#B9C2D0"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            text = "—"
+            text = commandMessage
         }
         logView = TextView(this).apply {
             setTextColor(Color.parseColor("#9FB0C4"))
@@ -391,13 +396,84 @@ class OverlayService : Service() {
     private fun runCmd(label: String, args: String) {
         if (busy) return
         busy = true
-        captureView.text = "$label …"
+        if (args == "disarm") {
+            warnBeforeDisarm(label, args)
+            return
+        }
+        executeCmd(label, args)
+    }
+
+    private fun warnBeforeDisarm(label: String, args: String) {
+        val notice = TextView(this).apply {
+            text = "3 秒后将结束该应用进程"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(14), dp(24), dp(14))
+            maxWidth = minOf(dp(360), resources.displayMetrics.widthPixels - dp(32))
+            background = roundRect(Color.rgb(42, 44, 49), 32)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+        }
+        val params = baseParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = resources.displayMetrics.heightPixels / 5
+            // Keep a non-touchable overlay within Android's obscuring-opacity limit.
+            alpha = 0.8f
+        }
+        try {
+            wm.addView(notice, params)
+            disarmNotice = notice
+            setCommandMessage("3 秒后结束应用并解除武装…")
+            // Start the delay once the notice is attached and laid out, not on the worker thread.
+            notice.post {
+                if (disarmNotice !== notice) return@post
+                Log.i("ParasiteOverlay", "disarm warning shown; delay=${DISARM_WARNING_MS}ms")
+                val deadline = SystemClock.uptimeMillis() + DISARM_WARNING_MS
+                val countdown = object : Runnable {
+                    override fun run() {
+                        if (disarmNotice !== notice) return
+                        val remaining = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(0)
+                        val seconds = (remaining + 999) / 1000
+                        Log.i("ParasiteOverlay", "disarm countdown=$seconds")
+                        if (seconds == 0L) {
+                            removeDisarmNotice()
+                            executeCmd(label, args)
+                        } else {
+                            setCommandMessage("${seconds} 秒后结束应用并解除武装…")
+                            handler.postAtTime(this, deadline - (seconds - 1) * 1000)
+                        }
+                    }
+                }
+                countdown.run()
+            }
+        } catch (e: Exception) {
+            removeDisarmNotice()
+            busy = false
+            setCommandMessage("未执行解除：无法显示退出提示，请重试")
+            Log.w("ParasiteOverlay", "Cannot show disarm warning", e)
+        }
+    }
+
+    private fun removeDisarmNotice() {
+        disarmNotice?.let { runCatching { wm.removeView(it) } }
+        disarmNotice = null
+    }
+
+    private fun executeCmd(label: String, args: String) {
+        setCommandMessage(if (args == "disarm") "0 秒 · 正在结束应用并解除武装…" else "$label …")
+        Log.i("ParasiteOverlay", "execute=$args")
         pool.execute {
             val timeout = if (args.startsWith("trigger")) 180000L else 90000L
             val text = AgentClient.exec(this, args, timeout).text
             handler.post {
                 busy = false
-                captureView.text = if (text.isEmpty()) "$label：无输出" else text.lines().last()
+                setCommandMessage(if (text.isEmpty()) "$label：无输出" else text.lines().last())
                 logLines.addFirst("$label: ${text.lines().last()}")
                 refreshStatus()
             }
@@ -408,6 +484,11 @@ class OverlayService : Service() {
                 }, AUTO_HIDE_MS)
             }
         }
+    }
+
+    private fun setCommandMessage(message: String) {
+        commandMessage = message
+        if (::captureView.isInitialized) captureView.text = message
     }
 
     private fun refreshStatus() {

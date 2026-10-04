@@ -260,7 +260,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
     /** Only files the module itself reported (RenderDoc capture outputs) may leave the device.
      *  The module reports /sdcard paths; canonicalize so both the check and the FileProvider
-     *  root lookup see the real /storage/emulated/N location. */
+     *  root lookup see the real /storage/emulated/N location. The package segment covers the
+     *  target games' own folders and the collection folder the module moves finished captures
+     *  into (Android/media/com.rdcparasite.console/files/RenderDoc), which matches as-is. */
     private fun captureFile(path: String): File {
         val f = File(path)
         require(f.isFile) { "产物不存在或已删除" }
@@ -272,8 +274,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         return real
     }
 
-    /** Shares a capture straight from storage: it lives in another app's media directory, so
-     *  there is no MediaStore URI of ours to reuse like the export flow has. */
+    /** Shares a capture straight from storage: raw .rdc files have no MediaStore URI of ours
+     *  to reuse like the export flow has, whether they still sit in the game's folder or in
+     *  our own collection folder. */
     private fun shareCaptureFile(path: String) {
         val file = captureFile(path)
         val uri = androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)

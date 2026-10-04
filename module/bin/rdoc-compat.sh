@@ -24,6 +24,31 @@ cmd_compat_set() {
   echo "$_cp: $_ck=$_cv"
 }
 
+# Stream session records: Android's external printf cannot accept a log-sized argument.
+compat_runtime_status() {
+  _cr_pid=$(printf '%06d' "$2")
+  awk -v pid="RDOC $_cr_pid:" '
+    BEGIN { policy="unknown"; hook="unknown" }
+    index($0, pid) {
+      if (match($0, /PARASITE_COMPAT policy=[a-z]+ vulkan=[a-z]+/)) {
+        split(substr($0, RSTART, RLENGTH), fields, " ")
+        policy=fields[2]; sub(/^policy=/, "", policy)
+        hook=fields[3]; sub(/^vulkan=/, "", hook)
+      }
+      if ($0 ~ /VKINJECT:.*engine=\047Unity\047/) unity=1
+      if (index($0, "Initialised capture layer in Vulkan instance")) vk=1
+      if (index($0, "Initialising Android GLES layer")) gl=1
+      if (index($0, "Adding OpenGLES frame capturer")) capturer=1
+    }
+    END {
+      capture="unknown"; api="unknown"
+      if (unity && vk) { capture="observed"; api="vulkan" }
+      else if (gl && capturer) { capture="observed"; api="gles" }
+      printf "%s %s %s %s\n", policy, hook, capture, api
+    }
+  ' "$1"
+}
+
 compat_status() {
   _cs_pkg=$(first_target)
   _cs_lib=$(app_libdir "$_cs_pkg")
@@ -33,21 +58,12 @@ compat_status() {
   # Read only the newest session, and only records belonging to the live PID.
   _cs_log=$(ls -t /sdcard/Android/media/"$_cs_pkg"/files/RenderDoc/RenderDoc_app_*.log 2>/dev/null | head -1)
   if [ -n "$_cs_pid" ] && [ -f "$_cs_log" ]; then
-    _cs_records=$(grep -a "RDOC $(printf '%06d' "$_cs_pid"):" "$_cs_log")
-    _cs_result=$(printf '%s\n' "$_cs_records" | sed -n 's/.*PARASITE_COMPAT policy=\([a-z]*\) vulkan=\([a-z]*\).*/\1 \2/p' | tail -1)
+    # Only four bounded tokens return to the shell, regardless of session size.
+    _cs_result=$(compat_runtime_status "$_cs_log" "$_cs_pid")
     if [ -n "$_cs_result" ]; then
-      _cs_policy=${_cs_result% *}; _cs_hook=${_cs_result#* }
-    fi
-    # hwui/Chromium initialization alone is not proof of engine injection.
-    if printf '%s\n' "$_cs_records" | grep -q "VKINJECT:.*engine='Unity'" &&
-       printf '%s\n' "$_cs_records" | grep -q 'Initialised capture layer in Vulkan instance'; then
-      _cs_capture=observed; _cs_api=vulkan
-    elif printf '%s\n' "$_cs_records" | grep -q 'Initialising Android GLES layer' &&
-         printf '%s\n' "$_cs_records" | grep -q 'Adding OpenGLES frame capturer'; then
-      # GLES games never produce VKINJECT engine records: layering loads the library
-      # through the EGL loader, so layer init plus a registered GL capturer is the
-      # GLES-side proof that engine frames are being intercepted.
-      _cs_capture=observed; _cs_api=gles
+      read -r _cs_policy _cs_hook _cs_capture _cs_api <<EOF
+$_cs_result
+EOF
     fi
   fi
   printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","graphics_api":"%s","pid":"%s"}' \

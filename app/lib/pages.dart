@@ -10,13 +10,47 @@ import 'main.dart';
 
 // ---------------------------------------------------------------- captures
 
-class CapturesPage extends StatelessWidget {
+class CapturesPage extends StatefulWidget {
   const CapturesPage({super.key});
+  @override
+  State<CapturesPage> createState() => _CapturesPageState();
+}
+
+class _CapturesPageState extends State<CapturesPage> {
+  Timer? _timer;
+  List<Map<String, dynamic>> _jobs = [];
+  Map<String, dynamic> _notifications = {};
+  @override
+  void initState() {
+    super.initState();
+    _poll();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
+  }
+
+  Future<void> _poll() async {
+    try {
+      final jobs = await Bridge.exports();
+      final notifications = await Bridge.notificationState();
+      if (mounted) {
+        setState(() {
+          _jobs = jobs;
+          _notifications = notifications;
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = appState.state;
-    final caps = state?.activeCaptures ?? const <CaptureFile>[];
+    final caps = state?.captures ?? const <CaptureFile>[];
+    final modern = (state?.api ?? 0) >= 3;
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     return RefreshIndicator(
       onRefresh: appState.refresh,
@@ -43,7 +77,7 @@ class CapturesPage extends StatelessWidget {
                               builder: (c) => AlertDialog(
                                 title: const Text('删除全部产物？'),
                                 content: const Text(
-                                  '目标应用目录下的所有 .rdc 会被删除，不可恢复。',
+                                  '目标应用目录与归集目录下的所有 .rdc 会被删除，不可恢复。',
                                 ),
                                 actions: [
                                   TextButton(
@@ -58,14 +92,27 @@ class CapturesPage extends StatelessWidget {
                               ),
                             );
                             if (ok == true) {
-                              await appState.run(
-                                '删除当前目标全部产物',
-                                () => (state?.api ?? 0) >= 3
-                                    ? Parasite.deleteTarget(
-                                        state!.first!.package,
-                                      )
-                                    : Parasite.deleteAll(),
-                              );
+                              await appState.run('删除全部产物', () async {
+                                if (modern) {
+                                  // the page lists every game, so the button
+                                  // clears configured targets plus every game
+                                  // still holding captures, not just the active one
+                                  final pkgs = <String>{
+                                    for (final t in state!.targetList) t.package,
+                                    for (final c in state.captures)
+                                      if (c.package.isNotEmpty) c.package,
+                                  };
+                                  for (final p in pkgs) {
+                                    await Parasite.deleteTarget(p);
+                                  }
+                                  return const ExecResult(
+                                    code: 0,
+                                    stdout: '已删除全部目标的产物',
+                                    stderr: '',
+                                  );
+                                }
+                                return Parasite.deleteAll();
+                              });
                             }
                           },
                     icon: const Icon(Icons.delete_sweep),
@@ -75,28 +122,65 @@ class CapturesPage extends StatelessWidget {
               ),
             ),
           ),
-          if (caps.isEmpty)
+          if (caps.isEmpty && _jobs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('还没有截帧产物')),
             ),
-          if ((state?.api ?? 0) < 3)
+          if (!modern)
             const Padding(
               padding: EdgeInsets.all(12),
               child: Text('缩略图、导出和多目标管理需要模块 API 3'),
             ),
-          if ((state?.api ?? 0) >= 3) const ExportCard(),
-          for (final c in caps)
-            CaptureTile(
-              key: ValueKey(c.identity),
-              capture: c,
-              modern: (state?.api ?? 0) >= 3,
+          if (modern &&
+              _notifications.isNotEmpty &&
+              (_notifications['enabled'] != true ||
+                  _notifications['exportChannelEnabled'] != true))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: TextButton.icon(
+                onPressed: Bridge.notificationSettings,
+                icon: const Icon(Icons.notifications_off_outlined),
+                label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+              ),
             ),
+          ...buildCaptureTimeline(
+            caps,
+            modern ? _jobs : const <Map<String, dynamic>>[],
+            modern: modern,
+          ),
           const SizedBox(height: 60),
         ],
       ),
     );
   }
+}
+
+/// The artifacts page is one timeline: capture tiles and export records
+/// interleaved by their timestamps, newest first, every target together. A tie
+/// puts the export record first because exporting a capture always happens
+/// after the capture itself. Export records only join on API 3 (the store the
+/// modern export flow writes); older modules keep the plain capture list.
+List<Widget> buildCaptureTimeline(
+  Iterable<CaptureFile> captures,
+  Iterable<Map<String, dynamic>> jobs, {
+  bool modern = true,
+}) {
+  final entries = <(int, int, Widget)>[
+    for (final c in captures)
+      (
+        c.mtime,
+        1,
+        CaptureTile(key: ValueKey(c.identity), capture: c, modern: modern),
+      ),
+    for (final j in jobs)
+      (
+        (j['updated'] as num? ?? 0).toInt(),
+        0,
+        _ExportJobCard(key: ValueKey('export-record/${j['id']}'), job: j),
+      ),
+  ]..sort((a, b) => b.$1 != a.$1 ? b.$1.compareTo(a.$1) : a.$2.compareTo(b.$2));
+  return [for (final e in entries) e.$3];
 }
 
 class CaptureTile extends StatefulWidget {
@@ -273,155 +357,110 @@ class _CaptureTileState extends State<CaptureTile> {
   }
 }
 
-class ExportCard extends StatefulWidget {
-  const ExportCard({super.key});
-  @override
-  State<ExportCard> createState() => _ExportCardState();
-}
+/// One export record on the timeline (the page owns the polling).
+class _ExportJobCard extends StatelessWidget {
+  const _ExportJobCard({super.key, required this.job});
 
-class _ExportCardState extends State<ExportCard> {
-  Timer? _timer;
-  List<Map<String, dynamic>> _jobs = [];
-  Map<String, dynamic> _notifications = {};
-  @override
-  void initState() {
-    super.initState();
-    _poll();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
-  }
-
-  Future<void> _poll() async {
-    try {
-      final jobs = await Bridge.exports();
-      final notifications = await Bridge.notificationState();
-      if (mounted) {
-        setState(() {
-          _jobs = jobs;
-          _notifications = notifications;
-        });
-      }
-    } catch (_) {}
-  }
+  final Map<String, dynamic> job;
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    // stretch keeps every notice card as wide as the capture tiles instead of
-    // shrink-wrapping each to its own text width and centering it.
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (_notifications.isNotEmpty &&
-          (_notifications['enabled'] != true ||
-              _notifications['exportChannelEnabled'] != true))
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: TextButton.icon(
-            onPressed: Bridge.notificationSettings,
-            icon: const Icon(Icons.notifications_off_outlined),
-            label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
-          ),
-        ),
-      for (final j in _jobs.take(5))
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${j['name']}'),
-                Text(
-                  '${{'queued': '准备导出', 'copying': '读取产物', 'publishing': '写入 Download', 'done': '已完成', 'cancelled': '已取消', 'error': '失败'}[j['state']] ?? j['state']} · ${j['path'] ?? j['error'] ?? ''}',
-                ),
-                if ([
-                  'queued',
-                  'copying',
-                  'publishing',
-                ].contains(j['state'])) ...[
-                  LinearProgressIndicator(
-                    value: (j['total'] as num? ?? 0) > 0
-                        ? ((j['bytes'] as num? ?? 0) / (j['total'] as num))
-                              .clamp(0, 1)
-                              .toDouble()
-                        : null,
+  Widget build(BuildContext context) {
+    final j = job;
+    return Card(
+      // stretch keeps the notice card as wide as the capture tiles instead of
+      // shrink-wrapping to its own text width and centering it.
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${j['name']}'),
+            Text(
+              '${{'queued': '准备导出', 'copying': '读取产物', 'publishing': '写入 Download', 'done': '已完成', 'cancelled': '已取消', 'error': '失败'}[j['state']] ?? j['state']} · ${j['path'] ?? j['error'] ?? ''}',
+            ),
+            if ([
+              'queued',
+              'copying',
+              'publishing',
+            ].contains(j['state'])) ...[
+              LinearProgressIndicator(
+                value: (j['total'] as num? ?? 0) > 0
+                    ? ((j['bytes'] as num? ?? 0) / (j['total'] as num))
+                          .clamp(0, 1)
+                          .toDouble()
+                    : null,
+              ),
+              Row(
+                children: [
+                  Expanded(child: _JobStamp(j)),
+                  TextButton(
+                    onPressed: () => Bridge.cancelExport(j['id'] as String),
+                    child: const Text('取消导出'),
                   ),
+                ],
+              ),
+            ],
+            if (j['state'] == 'done' ||
+                j['state'] == 'error' ||
+                j['state'] == 'cancelled')
+              Row(
+                children: [
+                  Expanded(child: _JobStamp(j)),
+                  const SizedBox(width: 8),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Expanded(child: _JobStamp(j)),
-                      TextButton(
-                        onPressed: () => Bridge.cancelExport(j['id'] as String),
-                        child: const Text('取消导出'),
+                      if (j['state'] == 'done')
+                        TextButton.icon(
+                          onPressed: () =>
+                              Bridge.shareCapture(j['uri'] as String),
+                          icon: const Icon(Icons.share),
+                          label: const Text('分享 RDC'),
+                        )
+                      else
+                        TextButton.icon(
+                          onPressed: () => appState.run('重试导出', () async {
+                            await Bridge.startExport(
+                              CaptureFile.fromMap(j),
+                            );
+                            return const ExecResult(
+                              code: 0,
+                              stdout: '导出任务已启动',
+                              stderr: '',
+                            );
+                          }, refreshAfter: false),
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('重试导出'),
+                        ),
+                      // clears the record only - the exported file stays in Download
+                      IconButton(
+                        key: ValueKey('delete-export/${j['id']}'),
+                        tooltip: '删除记录 ${j['name']}',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: appState.busy
+                            ? null
+                            : () => appState.run(
+                                '删除导出记录 ${j['name']}', () async {
+                                await Bridge.deleteExport(
+                                  j['id'] as String,
+                                );
+                                return const ExecResult(
+                                  code: 0,
+                                  stdout: '已删除记录（导出文件保留）',
+                                  stderr: '',
+                                );
+                              }),
                       ),
                     ],
                   ),
                 ],
-                if (j['state'] == 'done' ||
-                    j['state'] == 'error' ||
-                    j['state'] == 'cancelled')
-                  Row(
-                    children: [
-                      Expanded(child: _JobStamp(j)),
-                      const SizedBox(width: 8),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          if (j['state'] == 'done')
-                            TextButton.icon(
-                              onPressed: () =>
-                                  Bridge.shareCapture(j['uri'] as String),
-                              icon: const Icon(Icons.share),
-                              label: const Text('分享 RDC'),
-                            )
-                          else
-                            TextButton.icon(
-                              onPressed: () =>
-                                  appState.run('重试导出', () async {
-                                    await Bridge.startExport(
-                                      CaptureFile.fromMap(j),
-                                    );
-                                    return const ExecResult(
-                                      code: 0,
-                                      stdout: '导出任务已启动',
-                                      stderr: '',
-                                    );
-                                  }, refreshAfter: false),
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('重试导出'),
-                            ),
-                          // clears the record only - the exported file stays in Download
-                          IconButton(
-                            key: ValueKey('delete-export/${j['id']}'),
-                            tooltip: '删除记录 ${j['name']}',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: appState.busy
-                                ? null
-                                : () => appState.run(
-                                    '删除导出记录 ${j['name']}', () async {
-                                    await Bridge.deleteExport(
-                                      j['id'] as String,
-                                    );
-                                    return const ExecResult(
-                                      code: 0,
-                                      stdout: '已删除记录（导出文件保留）',
-                                      stderr: '',
-                                    );
-                                  }),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
-    ],
-  );
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------- live log
@@ -968,7 +1007,7 @@ class FootprintCard extends StatelessWidget {
             const Text(
               '· 武装：向目标应用的 lib/arm64 写入层 .so；设 ro.force.debuggable=1 与 gpu_debug_* settings\n'
               '· 解除：删掉层、还原属性与 settings，但武装期间的痕迹无法追溯抹除\n'
-              '· 截帧：产物写在目标应用自己的 Android/media/<包名>/files/RenderDoc，约 0.6 GB/帧\n'
+              '· 截帧：产物归集到 Parasite 自己的 Android/media/<包名>/files/RenderDoc，约 0.6 GB/帧\n'
               '· 悬浮窗：系统悬浮窗与层内 overlay 不是一回事，前者对游戏/反作弊是另一类可见窗口\n'
               '· 导出到 Download/RDCParasite 并支持系统分享；原始 RDC 保留\n'
               '· 本应用不需要存储权限：通过系统下载目录发布文件',

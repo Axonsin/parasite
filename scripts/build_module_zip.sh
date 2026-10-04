@@ -46,7 +46,13 @@ cp "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" "$STAGE/tools/libVkLayer_G
   "$STAGE/tools/libVkLayer_GLES_RenderDoc.so" "$STAGE/tools/BUILD_INFO.json"
 
 # LF everywhere: a CRLF shell script/heredoc fails on device in confusing ways
-find "$STAGE" -type f \( -name '*.sh' -o -name '*.prop' -o -name '*.html' \) -exec sed -i 's/\r$//' {} +
+"$PYTHON" - "$STAGE" <<'PY'
+from pathlib import Path
+import sys
+for path in Path(sys.argv[1]).rglob('*'):
+    if path.is_file() and path.suffix in ('.sh', '.prop', '.html'):
+        path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n'))
+PY
 
 mkdir -p "$(dirname "$OUT")"
 rm -f "$OUT"

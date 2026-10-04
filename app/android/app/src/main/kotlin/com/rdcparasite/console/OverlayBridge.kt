@@ -3,6 +3,10 @@ package com.rdcparasite.console
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.graphics.Color
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import org.json.JSONObject
 
 /**
@@ -26,8 +30,13 @@ object OverlayBridge {
     var lastError: String = ""
 
     /** Compact one-liner for the overlay header, derived from the last `rdoc.sh status` snapshot. */
-    fun stateSummary(): String {
-        if (lastStatusJson.isBlank()) return "读取状态…"
+    private fun statusWithDot(text: String, color: Int): CharSequence =
+        SpannableString("● $text").apply {
+            setSpan(ForegroundColorSpan(color), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
+    fun stateSummary(): CharSequence {
+        if (lastStatusJson.isBlank()) return statusWithDot("读取状态…", Color.LTGRAY)
         return try {
             val j = JSONObject(lastStatusJson)
             val armed = j.optBoolean("armed", false)
@@ -44,11 +53,12 @@ object OverlayBridge {
             }
             val mode = j.optJSONObject("config")?.optString("trigger_mode") ?: "?"
             val propOk = j.optJSONObject("layer")?.optBoolean("prop_trigger", false) ?: false
-            "${if (armed) "● 已武装" else "○ 未武装"}  $pkg" +
+            val summary = "${if (armed) "已武装" else "未武装"}  $pkg" +
                 (if (pid.isNotBlank()) "  (pid $pid)" else "") +
                 "\n产物 $caps · 触发 $mode${if (propOk) "" else "（无属性触发）"}"
+            statusWithDot(summary, Color.parseColor(if (armed) "#69DB8C" else "#FF7875"))
         } catch (e: Exception) {
-            "状态解析失败"
+            statusWithDot("状态解析失败", Color.LTGRAY)
         }
     }
 
