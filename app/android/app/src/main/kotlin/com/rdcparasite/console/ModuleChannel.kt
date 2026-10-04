@@ -404,7 +404,10 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     }
                     while (seen.size > 4000) seen.remove(seen.first())
                 } else if (!r.ok) {
-                    activity.runOnUiThread { logSink?.success(r.text) }
+                    // synthetic status lines (agent timeouts and the like) carry no logcat
+                    // timestamp of their own; give them the same bracketed shape so the
+                    // log tab reads uniformly
+                    activity.runOnUiThread { logSink?.success("${logStamp()} ${r.text}") }
                 }
                 try {
                     Thread.sleep(2000)
@@ -414,6 +417,19 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             }
         }
         logThread?.start()
+    }
+
+    /** `[MM-DD HH:MM:SS.mmm]` in device local time, matching the module's log line stamps. */
+    private fun logStamp(): String {
+        val c = java.util.Calendar.getInstance()
+        fun p(v: Int, w: Int = 2) = v.toString().padStart(w, '0')
+        val month = p(c.get(java.util.Calendar.MONTH) + 1)
+        val day = p(c.get(java.util.Calendar.DAY_OF_MONTH))
+        val hour = p(c.get(java.util.Calendar.HOUR_OF_DAY))
+        val minute = p(c.get(java.util.Calendar.MINUTE))
+        val second = p(c.get(java.util.Calendar.SECOND))
+        val millis = p(c.get(java.util.Calendar.MILLISECOND), 3)
+        return "[$month-$day $hour:$minute:$second.$millis]"
     }
 
     private fun stopLog() {

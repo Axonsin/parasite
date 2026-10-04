@@ -586,7 +586,12 @@ cmd_packages() {
 
 cmd_log() {
   _n=${1:-60}
-  logcat -d -t 40000 2>/dev/null | grep -aE "RenderDoc|VKINJECT|HANDLE-GUARD|Listening for target control|capture|Compressed from|Written to disk" | tail -"$_n"
+  logcat -d -t 40000 2>/dev/null |
+    grep -aE "RenderDoc|VKINJECT|HANDLE-GUARD|Listening for target control|capture|Compressed from|Written to disk" |
+    # bracket the leading logcat timestamp so log lines read [10-04 02:53:29.420] ...;
+    # module-side messages without one (agent errors) pass through untouched
+    sed 's/^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9][0-9][0-9]/[&]/' |
+    tail -"$_n"
 }
 
 cmd_set() {
