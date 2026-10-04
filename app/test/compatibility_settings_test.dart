@@ -76,6 +76,40 @@ void main() {
     );
     expect(dropdown.onChanged, isNull);
   });
+  testWidgets('deployment alias options emit their values', (tester) async {
+    final changes = <String>[];
+    Future<void> show() => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CompatibilitySettings(
+              state: const {
+                'package': 'com.example.game',
+                'deployment_name': 'parasite',
+              },
+              disabled: false,
+              armed: false,
+              onChanged: (key, value) => changes.add('$key=$value'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await show();
+    await tester.tap(find.text('高级兼容设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('deployment_name')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('伪装系统校验层（khronos_validation）').last);
+    await tester.pumpAndSettle();
+    expect(changes, ['deployment_name=khronos']);
+    await tester.tap(find.byKey(const ValueKey('deployment_name')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('随机后缀（每次武装更换）').last);
+    await tester.pumpAndSettle();
+    expect(changes, ['deployment_name=khronos', 'deployment_name=random']);
+  });
   testWidgets('pending edits show a warning row until the next arm', (
     tester,
   ) async {

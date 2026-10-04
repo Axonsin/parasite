@@ -143,27 +143,42 @@ so_path() { echo "$MODDIR/tools/$SO_FILE"; }
 
 # Keep the packaged filename/SONAME for replay helper linkage, but deploy the stock
 # layer under the module's name. ZZZ exits when the legacy basename stays mapped.
-# Custom imports keep their requested basename. Detect/remove the old name too so
-# upgrades cannot leave a second layer in an application's lib directory.
+# Custom imports keep their requested basename. The compat profile can pick a
+# disguise alias instead: khronos mimics Android's own GPU validation layer, random
+# rolls a fresh suffix every arm so nothing stays signature-stable. Whatever is
+# deployed lands in parasite-compat.conf (deployed_name) so removal still finds it.
+ALIAS_KHRONOS=libVkLayer_khronos_validation.so
+
+random_alias() {
+  printf 'libVkLayer_GLES_%s.so' "$(od -An -N3 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')"
+}
+
 deployment_file() {
   case "$SO_FILE" in
     libVkLayer_GLES_RenderDoc.so)
-      if [ "$(compat_value "${1:-$ACTIVE_TARGET}" deployment_name)" = original ]; then
-        echo "$SO_FILE"
-      else echo libVkLayer_Parasite.so; fi ;;
+      case "$(compat_value "${1:-$ACTIVE_TARGET}" deployment_name)" in
+        original) echo "$SO_FILE" ;;
+        khronos) echo "$ALIAS_KHRONOS" ;;
+        random) random_alias ;;
+        *) echo libVkLayer_Parasite.so ;;
+      esac ;;
     *) echo "$SO_FILE" ;;
   esac
 }
 deployed_layer() {
   [ -n "$1" ] || return 1
-  for _name in libVkLayer_Parasite.so "$SO_FILE"; do
-    [ -f "$1/$_name" ] && { echo "$1/$_name"; return 0; }
+  # the conf record covers disguise aliases that are not in the fixed name list
+  for _name in libVkLayer_Parasite.so "$SO_FILE" \
+      "$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)"; do
+    [ -n "$_name" ] && [ -f "$1/$_name" ] && { echo "$1/$_name"; return 0; }
   done
   return 1
 }
 remove_deployed_layer() {
   [ -n "$1" ] || return 1
+  _dn=$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)
   rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf"
+  if [ -n "$_dn" ]; then rm -f "$1/$_dn"; fi
 }
 
 file_sha() { [ -f "$1" ] && sha256sum "$1" 2>/dev/null | cut -d' ' -f1 || echo ""; }
@@ -200,7 +215,12 @@ set_card() {
 card_text() {
   _state=$1
   if [ "$_state" = "armed" ]; then
-    printf '%s: 已武装 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$(deployment_file)"
+    # show the name actually on disk: random aliases roll per arm, so recomputing
+    # here could advertise a name that is not the deployed one
+    _card_name=$(deployed_layer "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" 2>/dev/null)
+    _card_name=${_card_name##*/}
+    [ -n "$_card_name" ] || _card_name=$(deployment_file)
+    printf '%s: 已武装 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$_card_name"
   else
     printf 'RenderDoc 层寄生：未武装（点 action 或 WebUI 武装，目标 %s）' "$TARGETS"
   fi
@@ -332,6 +352,14 @@ cmd_arm() {
   _so=$(so_path)
   if [ ! -f "$_so" ]; then echo "ERROR: layer not found: $_so"; return 1; fi
 
+  # roll every target's deployment name once per arm so the deployed file, the GLES
+  # layer property and the recorded deployed_name all agree (random rolls fresh here)
+  _roll=
+  for pkg in $_pkgs; do
+    _roll="$_roll$pkg=$(deployment_file "$pkg")
+"
+  done
+
   _rp=$(resetprop_tool)
   if [ "$FORCE_DEBUGGABLE" = 1 ]; then
     if [ -n "$_rp" ]; then "$_rp" ro.force.debuggable 1; else setprop ro.force.debuggable 1; fi
@@ -349,8 +377,8 @@ cmd_arm() {
     # Per-target compat can deploy under different names, so list every name this
     # arm produces; the loader accepts a comma list and skips names a target lacks.
     _gles=
-    for pkg in $_pkgs; do
-      _n=$(deployment_file "$pkg")
+    for _line in $_roll; do
+      _n=${_line#*=}
       case ":$_gles:" in *":$_n:"*) ;; *) _gles="${_gles:+$_gles,}$_n" ;; esac
     done
     settings put global gpu_debug_layers_gles "$_gles"
@@ -358,7 +386,9 @@ cmd_arm() {
   fi
 
   _ok=0
-  for pkg in $_pkgs; do
+  for _line in $_roll; do
+    pkg=${_line%%=*}
+    _deploy_file=${_line#*=}
     _libdir=$(app_libdir "$pkg" 2>/dev/null)
     if [ -z "$_libdir" ]; then echo "  $pkg: not installed"; continue; fi
     if [ ! -d "$_libdir" ]; then echo "  $pkg: no arm64 lib dir ($_libdir)"; continue; fi
@@ -367,12 +397,18 @@ cmd_arm() {
       am force-stop "$pkg" || { echo "  $pkg: stop failed"; continue; }
     fi
     remove_deployed_layer "$_libdir" || { echo "  $pkg: cleanup failed"; continue; }
-    _deploy_file=$(deployment_file "$pkg")
     cp -f "$_so" "$_libdir/$_deploy_file" || { echo "  $pkg: copy failed"; continue; }
     chown system:system "$_libdir/$_deploy_file" 2>/dev/null
     chmod 644 "$_libdir/$_deploy_file" 2>/dev/null
     chcon u:object_r:apk_data_file:s0 "$_libdir/$_deploy_file" 2>/dev/null
-    if ! printf 'hook_policy=%s\n' "$(compat_value "$pkg" hook_policy)" > "$_libdir/parasite-compat.conf"; then
+    # record disguise aliases (khronos / random) so removal finds them; the legacy
+    # name pair is covered by remove_deployed_layer's fixed list
+    if ! {
+      printf 'hook_policy=%s\n' "$(compat_value "$pkg" hook_policy)"
+      [ "$_deploy_file" = libVkLayer_Parasite.so ] ||
+        [ "$_deploy_file" = "$SO_FILE" ] ||
+        printf 'deployed_name=%s\n' "$_deploy_file"
+    } > "$_libdir/parasite-compat.conf"; then
       remove_deployed_layer "$_libdir"
       echo "  $pkg: profile write failed"
       continue

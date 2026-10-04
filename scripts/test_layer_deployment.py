@@ -160,6 +160,43 @@ class DeploymentTests(unittest.TestCase):
                 if line.startswith('debug.gles.layers')]
         self.assertEqual(gles[-1].strip(), 'debug.gles.layers')
 
+    def test_disguise_aliases_deploy_and_clean(self):
+        # khronos deploys under Android's own validation-layer name; random rolls a
+        # fresh suffix every arm. Both must be recorded in the profile so removal
+        # still finds them, and a re-arm must not leave the previous alias behind.
+        self.control('disarm')
+        self.run_script('compat-set', 'com.example.game', 'deployment_name', 'khronos')
+        self.control('arm')
+        self.assertTrue((self.lib / 'libVkLayer_khronos_validation.so').exists())
+        self.assertIn('deployed_name=libVkLayer_khronos_validation.so',
+                      (self.lib / 'parasite-compat.conf').read_text())
+        props = (self.root / 'props.log').read_text()
+        self.assertIn('debug.gles.layers libVkLayer_khronos_validation.so', props)
+
+        self.control('disarm')
+        self.assertFalse((self.lib / 'libVkLayer_khronos_validation.so').exists())
+        self.run_script('compat-set', 'com.example.game', 'deployment_name', 'random')
+        self.control('arm')
+        names = [p.name for p in self.lib.iterdir() if p.name.startswith('libVkLayer_')]
+        self.assertEqual(len(names), 1)
+        first = names[0]
+        self.assertRegex(first, r'^libVkLayer_GLES_[0-9a-f]{6}\.so$')
+        self.assertIn('debug.gles.layers ' + first,
+                      (self.root / 'props.log').read_text())
+        self.assertIn('deployed_name=' + first,
+                      (self.lib / 'parasite-compat.conf').read_text())
+        # a second arm rolls a different suffix and removes the old alias
+        self.control('arm')
+        names2 = [p.name for p in self.lib.iterdir() if p.name.startswith('libVkLayer_')]
+        self.assertEqual(len(names2), 1)
+        self.assertNotEqual(names2[0], first)
+        props = (self.root / 'props.log').read_text()
+        self.assertEqual(props.count('debug.gles.layers ' + first), 1)
+        self.assertIn('debug.gles.layers ' + names2[0], props)
+        self.control('disarm')
+        self.assertEqual(
+            [p.name for p in self.lib.iterdir() if p.name.startswith('libVkLayer_')], [])
+
     def test_invalid_profile_does_not_write(self):
         for args in [('com.unknown.game', 'hook_policy', 'legacy'),
                      ('../escape', 'hook_policy', 'auto'),

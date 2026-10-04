@@ -65,10 +65,13 @@ class CompatibilitySettings extends StatelessWidget {
             'auto': '自动（推荐）',
             'legacy': '不使用短入口修复',
           }),
-          // 文件名选项仅影响默认捕获层，自定义 SO 保留原名。
+          // 文件名选项仅影响默认捕获层，自定义 SO 保留原名。khronos 冒用系统
+          // 自带校验层名；random 每次 arm 换一个随机后缀，不留稳定特征。
           choice('deployment_name', '投送文件名', const {
             'parasite': 'Parasite 名称（推荐）',
             'original': '原始名称',
+            'khronos': '伪装系统校验层（khronos_validation）',
+            'random': '随机后缀（每次武装更换）',
           }),
           if (pending)
             Container(

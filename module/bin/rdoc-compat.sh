@@ -2,7 +2,7 @@
 compat_value() {
   _cv=$(sed -n "s/^$2=//p" "$DATADIR/compat/$1" 2>/dev/null | tail -1)
   case "$2:$_cv" in
-    hook_policy:legacy|deployment_name:original) echo "$_cv" ;;
+    hook_policy:legacy|deployment_name:original|deployment_name:khronos|deployment_name:random) echo "$_cv" ;;
     hook_policy:*) echo auto ;;
     deployment_name:*) echo parasite ;;
   esac
@@ -13,7 +13,7 @@ cmd_compat_set() {
   valid_package "$_cp" || return 1
   case " $TARGETS " in *" $_cp "*) ;; *) echo 'target not configured'; return 1 ;; esac
   case "$_ck:$_cv" in
-    hook_policy:auto|hook_policy:legacy|deployment_name:parasite|deployment_name:original) ;;
+    hook_policy:auto|hook_policy:legacy|deployment_name:parasite|deployment_name:original|deployment_name:khronos|deployment_name:random) ;;
     *) echo 'invalid compatibility policy'; return 1 ;;
   esac
   armed_any && { echo '请先解除武装，修改后重新武装并启动生效'; return 1; }

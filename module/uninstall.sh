@@ -20,8 +20,10 @@ for pkg in $TARGETS; do
   apk=$(pm path "$pkg" 2>/dev/null | tr -d '\r' | head -1 | sed 's/^package://')
   [ -n "$apk" ] || continue
   libdir="$(dirname "$apk")/lib/arm64"
-  for name in libVkLayer_Parasite.so "$SO_FILE" parasite-compat.conf; do
-    [ -f "$libdir/$name" ] && rm -f "$libdir/$name" && echo "  removed $libdir/$name"
+  # disguise aliases (khronos / random per arm) are recorded in the profile
+  dn=$(sed -n 's/^deployed_name=//p' "$libdir/parasite-compat.conf" 2>/dev/null | tail -1)
+  for name in libVkLayer_Parasite.so "$SO_FILE" "$dn" parasite-compat.conf; do
+    [ -n "$name" ] && [ -f "$libdir/$name" ] && rm -f "$libdir/$name" && echo "  removed $libdir/$name"
   done
 done
 
