@@ -598,7 +598,7 @@ class SettingsPage extends StatelessWidget {
           ),
         if (s != null) ...[
           _Section(
-            title: '截帧触发',
+            title: '截帧捕获',
             children: [
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -642,6 +642,14 @@ class SettingsPage extends StatelessWidget {
                   () => Parasite.setKey('trigger_mode', v),
                 ),
               ),
+              _NumberField(
+                label: '等待截帧写入上限（秒）',
+                value: '${s.triggerWait}',
+                onSubmitted: (v) => appState.run(
+                  'trigger_wait = $v',
+                  () => Parasite.setKey('trigger_wait', v),
+                ),
+              ),
               _Choice(
                 label: '层内 overlay 文字',
                 value: s.configuredOverlay,
@@ -649,14 +657,6 @@ class SettingsPage extends StatelessWidget {
                 onChanged: (v) => appState.run(
                   'overlay = $v',
                   () => Parasite.overlay(v == 'unset' ? 'unset' : v),
-                ),
-              ),
-              _NumberField(
-                label: '等待截帧写入上限（秒）',
-                value: '${s.triggerWait}',
-                onSubmitted: (v) => appState.run(
-                  'trigger_wait = $v',
-                  () => Parasite.setKey('trigger_wait', v),
                 ),
               ),
             ],
@@ -686,7 +686,18 @@ class SettingsPage extends StatelessWidget {
               },
             ),
           _Section(
-            title: '部署范围',
+            title: '层文件',
+            children: [
+              ListTile(
+                dense: true,
+                title: const Text('属性触发支持'),
+                trailing: Text(s.layerPropTrigger ? '是' : '否（使用 socket）'),
+              ),
+              const _SoImportTile(),
+            ],
+          ),
+          _Section(
+            title: '武装系统门控',
             children: [
               _Choice(
                 label: 'ro.force.debuggable',
@@ -709,18 +720,7 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
           _Section(
-            title: '层构建',
-            children: [
-              ListTile(
-                dense: true,
-                title: const Text('属性触发支持'),
-                trailing: Text(s.layerPropTrigger ? '是' : '否（使用 socket）'),
-              ),
-              const _SoImportTile(),
-            ],
-          ),
-          _Section(
-            title: '模块',
+            title: '代理与通知',
             children: [
               if (s.api >= 3)
                 _Choice(
