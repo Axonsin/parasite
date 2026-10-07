@@ -109,7 +109,7 @@ function checked(result) {
 }
 function output(text) { $('outputCard').hidden = !text; $('output').textContent = text; }
 function badge(text, color = '') { return '<span class="dot ' + color + '"></span>' + esc(text); }
-function ready() { return !!STATE && !ERROR && !LOADING; }
+function ready() { return !!STATE && STATE.api === 4 && !ERROR && !LOADING; }
 function render() {
   const s = STATE, t = s?.target, pkg = t?.package || '';
   const fresh = ready(), locked = BUSY || !fresh;
@@ -164,7 +164,7 @@ async function refresh() {
   try {
     const snapshot = JSON.parse(checked(await moduleCall(['overview'])));
     if (request !== refreshGeneration || version !== revision) return;
-    if (snapshot.capabilities?.overview !== true || typeof snapshot.armed !== 'boolean' ||
+    if (snapshot.api !== 4 || snapshot.capabilities?.overview !== true || typeof snapshot.armed !== 'boolean' ||
         typeof snapshot.agent?.running !== 'boolean' || typeof snapshot.app?.installed !== 'boolean' || !snapshot.target) {
       throw new Error('模块概览接口不兼容，请更新配套模块。');
     }
@@ -183,6 +183,10 @@ function showPage(maintenance, push = true) {
   if (push) history.pushState({maintenance}, '', maintenance ? '#maintenance' : location.pathname + location.search);
   window.scrollTo(0, 0);
 }
+function captureTimeout(mode) {
+  const wait = Math.max(1, Math.min(600, Number(STATE?.config?.trigger_wait || 90)));
+  return (wait + 30 + ((mode || STATE?.config?.trigger_mode || 'auto') === 'auto' ? Math.min(wait,30) : 0)) * 1000;
+}
 async function mutate(args, label, sequence) {
   if (BUSY) return;
   BUSY = true; revision++; refreshGeneration++; LOADING = false;
@@ -192,7 +196,7 @@ async function mutate(args, label, sequence) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     let result;
     for (const command of sequence || [args]) {
-      result = await moduleCall(command, command[0] === 'trigger' ? 210000 : 100000);
+      result = await moduleCall(command, command[0] === 'trigger' ? captureTimeout(command[2]) : 100000);
       checked(result);
     }
     let message = result.stdout.trim();

@@ -72,7 +72,7 @@ void main() {
     'list failure is visible and does not present the stale cached picker',
     (tester) async {
       appState.state = ParasiteState.fromJson({
-        'api': 3,
+        'api': 4,
         'armed': false,
         'targets': [
           {'package': 'com.example.game', 'installed': true},

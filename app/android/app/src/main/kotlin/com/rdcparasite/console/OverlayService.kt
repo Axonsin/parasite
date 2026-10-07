@@ -68,6 +68,18 @@ class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val pool = Executors.newCachedThreadPool()
+    @Volatile private var destroyed = false
+    @Volatile private var generation = 0
+    private fun submit(action: () -> Unit) {
+        if (destroyed) return
+        val expected = generation
+        try { pool.execute { if (!destroyed && generation == expected) action() } }
+        catch (e: java.util.concurrent.RejectedExecutionException) { Log.w("ParasiteOverlay", "Service stopped", e) }
+    }
+    private fun post(action: () -> Unit) {
+        val expected = generation
+        handler.post { if (!destroyed && generation == expected) action() }
+    }
 
     private var bubble: View? = null
     private var panel: View? = null
@@ -109,6 +121,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        destroyed = true; generation++
         running = false
         handler.removeCallbacksAndMessages(null)
         removeDisarmNotice()
@@ -221,7 +234,7 @@ class OverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) handler.post { showPanel() }
+                    if (!moved) post { showPanel() }
                     true
                 }
                 else -> false
@@ -257,7 +270,7 @@ class OverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        handler.post {
+        post {
             for ((view, params) in listOf(bubble to bubbleParams, panel to panelParams)) {
                 if (view != null && params != null) {
                     clampPosition(view, params)
@@ -281,7 +294,7 @@ class OverlayService : Service() {
         }
 
     private fun showPanel() {
-        if (panel != null) return
+        if (destroyed || panel != null) return
         removeBubble()
 
         val root = TouchPanel(this).apply {
@@ -327,11 +340,11 @@ class OverlayService : Service() {
         p.y = 200
         panelParams = p
         panel = root
-        try {
-            wm.addView(root, p)
-        } catch (_: Exception) {
-            panel = null
-        }
+        if (!attachPanelSafely({ wm.addView(root, p) }, { e ->
+            panel = null; panelParams = null
+            OverlayBridge.lastError = "无法创建悬浮面板：${e.message}"
+            Log.e("ParasiteOverlay", OverlayBridge.lastError, e)
+        }, { addBubble() }, { stopSelf() })) return
         // Drag only the header, preserving the finger-to-window offset.
         var dragX = 0f; var dragY = 0f; var startX = 0; var startY = 0
         statusView.setOnTouchListener { _, e ->
@@ -394,7 +407,7 @@ class OverlayService : Service() {
     // ------------------------------------------------------------ module calls
 
     private fun runCmd(label: String, args: String) {
-        if (busy) return
+        if (destroyed || busy) return
         busy = true
         if (args == "disarm") {
             warnBeforeDisarm(label, args)
@@ -432,12 +445,12 @@ class OverlayService : Service() {
             setCommandMessage("3 秒后结束应用并解除武装…")
             // Start the delay once the notice is attached and laid out, not on the worker thread.
             notice.post {
-                if (disarmNotice !== notice) return@post
+                if (destroyed || disarmNotice !== notice) return@post
                 Log.i("ParasiteOverlay", "disarm warning shown; delay=${DISARM_WARNING_MS}ms")
                 val deadline = SystemClock.uptimeMillis() + DISARM_WARNING_MS
                 val countdown = object : Runnable {
                     override fun run() {
-                        if (disarmNotice !== notice) return
+                        if (destroyed || disarmNotice !== notice) return
                         val remaining = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(0)
                         val seconds = (remaining + 999) / 1000
                         Log.i("ParasiteOverlay", "disarm countdown=$seconds")
@@ -466,12 +479,14 @@ class OverlayService : Service() {
     }
 
     private fun executeCmd(label: String, args: String) {
+        if (destroyed) return
         setCommandMessage(if (args == "disarm") "0 秒 · 正在结束应用并解除武装…" else "$label …")
         Log.i("ParasiteOverlay", "execute=$args")
-        pool.execute {
-            val timeout = if (args.startsWith("trigger")) 180000L else 90000L
-            val text = AgentClient.exec(this, args, timeout).text
-            handler.post {
+        val requestStarted = SystemClock.elapsedRealtime()
+        submit {
+            val timeout = if (args.startsWith("trigger")) AgentClient.captureTimeout() else 90000L
+            val text = AgentClient.exec(this, args, timeout, requestStarted).text
+            post {
                 busy = false
                 setCommandMessage(if (text.isEmpty()) "$label：无输出" else text.lines().last())
                 logLines.addFirst("$label: ${text.lines().last()}")
@@ -480,7 +495,7 @@ class OverlayService : Service() {
             // a capture just landed: give the user a moment to read the result, then get out of the way
             if (args.startsWith("trigger")) {
                 handler.postDelayed({
-                    if (panel != null) hidePanel()
+                    if (!destroyed && panel != null) hidePanel()
                 }, AUTO_HIDE_MS)
             }
         }
@@ -492,12 +507,12 @@ class OverlayService : Service() {
     }
 
     private fun refreshStatus() {
-        if (busy || !statusPending.compareAndSet(false, true)) return
-        pool.execute {
+        if (destroyed || busy || !statusPending.compareAndSet(false, true)) return
+        submit {
             try {
                 val body = AgentClient.exec(this, "status", 25000).stdout
-                OverlayBridge.lastStatusJson = body
-                handler.post {
+                post {
+                    OverlayBridge.lastStatusJson = body
                     if (panel != null) statusView.text = OverlayBridge.stateSummary()
                 }
             } finally {
@@ -508,6 +523,7 @@ class OverlayService : Service() {
 
     private val poller = object : Runnable {
         override fun run() {
+            if (destroyed) return
             if (panel != null) refreshStatus()
             handler.postDelayed(this, POLL_MS)
         }
@@ -516,10 +532,10 @@ class OverlayService : Service() {
     private fun startLogStream() {
         logThread = Thread {
             val seen = LinkedHashSet<String>()
-            while (!Thread.currentThread().isInterrupted) {
+            while (!destroyed && !Thread.currentThread().isInterrupted) {
                 val r = AgentClient.exec(this, "log 40", 15000)
                 r.stdout.split('\n').filter { it.isNotBlank() }.forEach { line ->
-                    if (seen.add(line)) handler.post {
+                    if (seen.add(line)) post {
                         logLines.addFirst(line)
                         while (logLines.size > 40) logLines.removeLast()
                         if (panel != null) logView.text = logLines.take(6).joinToString("\n")

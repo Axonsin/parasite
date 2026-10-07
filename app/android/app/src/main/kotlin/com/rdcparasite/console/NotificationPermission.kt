@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 class NotificationPermission(private val activity: Activity) {
     companion object { const val REQUEST = 7301 }
     private var pending: MethodChannel.Result? = null
+    fun dispose() { pending = null }
     fun state(): Map<String, Any> {
         val manager = activity.getSystemService(NotificationManager::class.java)
         val granted = Build.VERSION.SDK_INT < 33 ||
@@ -31,7 +32,8 @@ class NotificationPermission(private val activity: Activity) {
         if (pending != null) { result.error("BUSY", "通知权限请求正在进行", null); return }
         pending = result
         preferences.edit().putBoolean("notificationAsked", true).apply()
-        activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
+        try { activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST) }
+        catch (e: Exception) { pending = null; result.error("PERMISSION", e.message, null) }
     }
     fun completed(request: Int): Boolean {
         if (request != REQUEST) return false

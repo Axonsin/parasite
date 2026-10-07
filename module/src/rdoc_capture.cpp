@@ -27,7 +27,7 @@ static int check_layer(const char *path)
   FILE *f = fopen(path, "rb");
   if(!f) return 1;
   struct stat info = {};
-  fstat(fileno(f), &info);
+  if(fstat(fileno(f), &info)) { fclose(f); perror("stat layer"); return 1; }
   if(info.st_size < (off_t)sizeof(Elf64_Ehdr) || info.st_size > 1024LL * 1024 * 1024)
   { fclose(f); fprintf(stderr, "invalid ELF size\n"); return 1; }
   std::vector<unsigned char> bytes((size_t)info.st_size);
@@ -71,7 +71,8 @@ static int copy_capture(const char *source, const char *dest, const char *progre
 {
   FILE *in = fopen(source, "rb"), *out = fopen(dest, "wb");
   if(!in || !out) { if(in) fclose(in); if(out) fclose(out); return 1; }
-  struct stat st = {}; fstat(fileno(in), &st);
+  struct stat st = {};
+  if(fstat(fileno(in), &st) || st.st_size < 0) { fclose(in); fclose(out); perror("stat source"); return 1; }
   unsigned long long copied = 0;
   std::vector<unsigned char> buffer(1024 * 1024);
   int result = 0;
@@ -85,10 +86,11 @@ static int copy_capture(const char *source, const char *dest, const char *progre
     char json[256];
     int size = snprintf(json, sizeof(json), "{\"state\":\"copying\",\"bytes\":%llu,\"total\":%llu}\n", copied, (unsigned long long)st.st_size);
     std::string temp = std::string(progress) + ".tmp";
-    if(write_file(temp.c_str(), json, size)) rename(temp.c_str(), progress);
+    if(!write_file(temp.c_str(), json, size) || rename(temp.c_str(), progress))
+    { perror("publish progress"); result = 1; break; }
   }
   if(fflush(out) || fsync(fileno(out))) result = 1;
-  fclose(in); if(fclose(out)) result = 1;
+  if(fclose(in)) result = 1; if(fclose(out)) result = 1;
   if(copied != (unsigned long long)st.st_size && result == 0) result = 1;
   return result;
 }

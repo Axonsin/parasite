@@ -17,4 +17,4 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 2
 done
 
-sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+sh "$MODDIR/bin/rdoc.sh" agent start >/dev/null 2>&1

@@ -13,7 +13,7 @@ def stage(record_path, layer, output):
         return False  # Older deliverables legitimately lack provenance.
     if not 0 < record_path.stat().st_size <= 262144:
         raise ValueError('Invalid BUILD_INFO.json size')
-    record = json.loads(record_path.read_text())
+    record = json.loads(record_path.read_text(encoding='utf-8'))
     with layer.open('rb') as stream:
         digest = hashlib.sha256()
         for block in iter(lambda: stream.read(1024 * 1024), b''):

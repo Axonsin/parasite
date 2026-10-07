@@ -7,7 +7,7 @@ import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
 
 Map<String, dynamic> snapshot({bool armed = false, bool fast = true}) => {
-  'api': 3,
+  'api': 4,
   'capabilities': {'fast_control': fast},
   'armed': armed,
   'config': {
@@ -151,4 +151,35 @@ void main() {
       model.dispose();
     },
   );
+  test('failed refresh during arm preserves operation snapshot and successful control wins', () async {
+    final completion = Completer<Map<String, dynamic>>();
+    command = (args) => args['cmd'] == 'status'
+      ? Future.value(reply('', code: -2)) : completion.future;
+    final model = AppState()..state = ParasiteState.fromJson(snapshot());
+    final operation = model.setArmed(true);
+    await model.refresh();
+    expect(model.state, isNotNull);
+    completion.complete(reply(control(true)));
+    await operation;
+    expect(model.state!.armed, true);
+    expect(model.output, isNot(contains('执行异常')));
+    expect(model.state!.captures.single.name, 'original.rdc');
+    model.dispose();
+  });
+
+  test('compatibility stays pending on status refresh and failed arm, clears on deployed success', () async {
+    final model = AppState()..state = ParasiteState.fromJson(snapshot(armed: true));
+    model.markCompatEdited('com.example.game');
+    command = (_) async => reply(snapshot(armed: true));
+    await model.refresh();
+    expect(model.compatPending('com.example.game'), true);
+    command = (_) async => reply(control(true), code: 1);
+    await model.setArmed(true);
+    expect(model.compatPending('com.example.game'), true);
+    command = (_) async => reply(control(true));
+    await model.setArmed(true);
+    expect(model.compatPending('com.example.game'), false);
+    model.dispose();
+  });
+
 }

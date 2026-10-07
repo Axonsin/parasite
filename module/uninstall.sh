@@ -1,45 +1,75 @@
 #!/system/bin/sh
-# Runs when the module is uninstalled. Standalone on purpose: the module directory may already be
-# gone by the time this runs, so nothing here sources the module's scripts - the config in
-# /data/adb/parasite is read directly and the layer is removed with the same rules rdoc.sh uses.
+# Stop accepting work, then quiesce every owned process before touching deployment/state.
 DATADIR=/data/adb/parasite
+MODDIR=$(cd "$(dirname "$0")" && pwd)
 CONF=$DATADIR/config.sh
 TARGETS=com.hottagames.yh.laohu
 SO_FILE=libVkLayer_GLES_RenderDoc.so
 [ -f "$CONF" ] && . "$CONF"
-[ -n "$targets" ] && TARGETS=$targets
-[ -n "$so_file" ] && SO_FILE=$so_file
-DEPLOY_FILE=$SO_FILE
-[ "$SO_FILE" != libVkLayer_GLES_RenderDoc.so ] || DEPLOY_FILE=libVkLayer_Parasite.so
-
-echo "rdoc-hider: removing the deployed layer and restoring props"
-
+[ -z "$targets" ] || TARGETS=$targets
+[ -z "$so_file" ] || SO_FILE=$so_file
+if [ ! -f "$MODDIR/bin/rdoc-locks.sh" ]; then
+  echo 'Uninstall cannot locate lifecycle helpers; recovery state retained'; exit 1
+fi
+. "$MODDIR/bin/rdoc-locks.sh"
+. "$MODDIR/bin/rdoc-platform.sh"
+mkdir -p "$DATADIR" || exit 1
+touch "$DATADIR/stopping" || exit 1
+if ! sh "$MODDIR/bin/rdoc-agent.sh" --stop; then
+  echo 'Agent still running; recovery state retained'; exit 1
+fi
+for job in "$DATADIR/export-jobs"/*; do
+  [ -d "$job" ] || continue
+  touch "$job/cancel" || exit 1
+  if pid_record_alive "$job/worker.pid" rdoc-export-worker.sh; then
+    worker_pid=$_pr_pid; worker_start=$_pr_start
+    count=0
+    while process_matches "$worker_pid" "$worker_start" rdoc-export-worker.sh; do
+      count=$((count + 1))
+      if [ "$count" -ge 100 ]; then stop_process_tree "$worker_pid" "$worker_start"; break; fi
+      sleep 0.1
+    done
+    count=0
+    while process_matches "$worker_pid" "$worker_start" rdoc-export-worker.sh; do
+      count=$((count + 1)); [ "$count" -lt 50 ] || { echo 'Worker still running; recovery state retained'; exit 1; }
+      sleep 0.1
+    done
+  fi
+  if pid_record_alive "$job/copy.pid" rdoc-capture; then
+    copy_pid=$_pr_pid; copy_start=$_pr_start
+    stop_process_tree "$copy_pid" "$copy_start"
+    count=0
+    while process_matches "$copy_pid" "$copy_start" rdoc-capture; do
+      count=$((count + 1)); [ "$count" -lt 50 ] || { echo 'Copy helper still running; recovery state retained'; exit 1; }
+      sleep 0.1
+    done
+  fi
+done
+operation_lock || { echo 'Operation still running; recovery state retained'; exit 1; }
+failed=0
 for pkg in $TARGETS; do
-  pid=$(pidof "$pkg" 2>/dev/null | tr -d '\r')
-  [ -n "$pid" ] && am force-stop "$pkg"
+  if [ -n "$(pidof "$pkg" 2>/dev/null)" ]; then
+    am force-stop "$pkg" && [ -z "$(pidof "$pkg" 2>/dev/null)" ] || { failed=1; continue; }
+  fi
   apk=$(pm path "$pkg" 2>/dev/null | tr -d '\r' | head -1 | sed 's/^package://')
   [ -n "$apk" ] || continue
   libdir="$(dirname "$apk")/lib/arm64"
-  # disguise aliases (khronos / random per arm) are recorded in the profile
   dn=$(sed -n 's/^deployed_name=//p' "$libdir/parasite-compat.conf" 2>/dev/null | tail -1)
+  case "$dn" in ''|libVkLayer_*.so) ;; *) echo 'Invalid deployment alias; recovery state retained'; failed=1; continue ;; esac
   for name in libVkLayer_Parasite.so "$SO_FILE" "$dn" parasite-compat.conf; do
-    [ -n "$name" ] && [ -f "$libdir/$name" ] && rm -f "$libdir/$name" && echo "  removed $libdir/$name"
+    [ -n "$name" ] || continue
+    rm -f "$libdir/$name" && [ ! -e "$libdir/$name" ] || failed=1
   done
 done
-
-rp=""
-for t in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop resetprop; do
-  [ -x "$t" ] && { rp=$t; break; }
+[ "$failed" = 0 ] || { echo 'Deployment cleanup incomplete; recovery state retained'; exit 1; }
+rp=$(command -v resetprop)
+for tool in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop; do [ ! -x "$tool" ] || { rp=$tool; break; }; done
+if [ -n "$rp" ]; then "$rp" ro.force.debuggable 0 || failed=1; else setprop ro.force.debuggable 0 || failed=1; fi
+settings put global enable_gpu_debug_layers 0 || failed=1
+for key in gpu_debug_app gpu_debug_layer_app gpu_debug_layers gpu_debug_layers_gles; do settings delete global "$key" || failed=1; done
+for prop in debug.gles.layers debug.vulkan.layers debug.rdoc.IGNORE_LAYERS debug.rdoc.injectfrom debug.rdoc.foreigndestroy debug.rdoc.capturenow debug.rdoc.overlay; do
+  if [ -n "$rp" ]; then "$rp" "$prop" '' || failed=1; else setprop "$prop" '' || failed=1; fi
 done
-[ -n "$rp" ] && "$rp" ro.force.debuggable 0 2>/dev/null
-settings put global enable_gpu_debug_layers 0 2>/dev/null
-settings delete global gpu_debug_app 2>/dev/null
-settings delete global gpu_debug_layer_app 2>/dev/null
-settings delete global gpu_debug_layers 2>/dev/null
-settings delete global gpu_debug_layers_gles 2>/dev/null
-for p in debug.gles.layers debug.vulkan.layers debug.rdoc.IGNORE_LAYERS debug.rdoc.injectfrom debug.rdoc.foreigndestroy; do
-  [ -n "$rp" ] && "$rp" "$p" '' 2>/dev/null
-done
-
-rm -rf "$DATADIR"
-echo "rdoc-hider: done"
+[ "$failed" = 0 ] || { echo 'Settings cleanup incomplete; recovery state retained'; exit 1; }
+rm -rf "$DATADIR" || exit 1
+echo 'Parasite uninstalled; captures and published exports retained'

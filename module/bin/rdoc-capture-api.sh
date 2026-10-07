@@ -1,0 +1,93 @@
+#!/system/bin/sh
+cmd_scan_layers() {
+  _sl_sep=; _sl_seen='\n'
+  printf '{"layers":['
+  for _sl_dir in "$MODDIR/tools" /sdcard/Download /sdcard/Documents /data/local/tmp /sdcard/Android/media/com.rdcparasite.console/files; do
+    for _sl_file in "$_sl_dir"/*.so; do
+      [ -f "$_sl_file" ] || continue
+      _sl_real=$(readlink -f "$_sl_file")
+      printf '%s\n' "$_sl_seen" | grep -Fxq "$_sl_real" && continue
+      _sl_seen="$_sl_seen
+$_sl_real"
+      printf '%s"%s"' "$_sl_sep" "$(json_escape "$_sl_real")"; _sl_sep=,
+    done
+  done
+  printf ']}\n'
+}
+cmd_capture() {
+  _op=$1; shift
+  case "$_op" in
+    cleanup)
+      _cleanup_now=$(date +%s)
+      for _cleanup_dir in "$DATADIR/export-jobs"/*; do
+        [ -f "$_cleanup_dir/state.json" ] || continue
+        grep -Eq '"state"[[:space:]]*:[[:space:]]*"(done|error|cancelled)"' "$_cleanup_dir/state.json" || continue
+        [ "$((_cleanup_now - $(stat -c %Y "$_cleanup_dir/state.json")))" -gt 604800 ] || continue
+        pid_record_alive "$_cleanup_dir/worker.pid" rdoc-export-worker.sh && continue
+        _cleanup_id=$(basename "$_cleanup_dir")
+        _cleanup_app=/data/user/0/com.rdcparasite.console/files/captures/exports/$_cleanup_id.json
+        if [ -f "$_cleanup_app" ] && ! grep -Eq '"state"[[:space:]]*:[[:space:]]*"(done|error|cancelled)"' "$_cleanup_app"; then continue; fi
+        rm -rf "$_cleanup_dir" || return 1
+      done ;;
+    sync|migrate) catalog_sync ;;
+    delete-all)
+      case "$1" in --all) _delpkg= ;; *) valid_package "$1" || return 1; _delpkg=$1 ;; esac
+      catalog_sync || return 1
+      _deleted=''; _failed=''; _ds=''; _fs=''; _drc=0
+      for _dm in "$INDEX"/*.meta; do
+        [ -f "$_dm" ] || continue
+        catalog_read "$(basename "$_dm" .meta)" || continue
+        [ -z "$_delpkg" ] || [ "$CPKG" = "$_delpkg" ] || continue
+        [ -f "$CPATH" ] && [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
+        if capture_pin "$CID" 2>/dev/null && rm -f "$CPATH"; then
+          _deleted="$_deleted$_ds\"$CID\""; _ds=,
+        else _failed="$_failed$_fs\"$CID\""; _fs=,; _drc=1; fi
+        exec 7>&-
+      done
+      printf '{"deleted":[%s],"failed":[%s]}\n' "$_deleted" "$_failed"
+      return "$_drc" ;;
+    delete)
+      _source=$(capture_path "$1") || return 1
+      capture_pin "$1" || return 1
+      rm -f "$_source" && echo "deleted $1" ;;
+    thumbnail)
+      _source=$(capture_path "$1") || return 1
+      app_output "$2" || { echo 'invalid app output'; return 1; }
+      capture_pin "$1" || return 1
+      LD_LIBRARY_PATH="$MODDIR/tools" "$MODDIR/bin/rdoc-capture" thumbnail "$_source" "$2" ;;
+    export-start)
+      _source=$(capture_path "$1") || return 1
+      app_output "$2" || return 1
+      _id=$3
+      case "$_id" in ''|*[!a-f0-9-]*) return 1 ;; esac
+      _dir=$DATADIR/export-jobs/$_id
+      if [ -f "$_dir/state.json" ]; then printf '{"job":"%s"}\n' "$_id"; return 0; fi
+      capture_pin "$1" || return 1
+      catalog_read "$1" || return 1
+      _source=$(capture_path "$1") || return 1
+      _size=$(stat -c %s "$_source") || return 1
+      case "$_size" in ''|*[!0-9]*) echo 'invalid source size'; return 1 ;; esac
+      mkdir -p "$_dir" || return 1
+      printf '%s\n' "$1" > "$_dir/capture_id"
+      printf '{"state":"copying","bytes":0,"total":%s}\n' "$_size" > "$_dir/state.tmp" && mv "$_dir/state.tmp" "$_dir/state.json" || return 1
+      nohup sh "$MODDIR/bin/rdoc-export-worker.sh" "$MODDIR" "$_source" "$2" "$_dir" "$CSIG" 6>&- 7>&7 8>&- 9>&- >"$_dir/worker.log" 2>&1 &
+      _wp=$!; printf '%s %s\n' "$_wp" "$(process_start "$_wp")" > "$_dir/worker.pid"
+      exec 7>&-
+      printf '{"job":"%s"}\n' "$_id" ;;
+    export-status)
+      case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
+      _dir=$DATADIR/export-jobs/$1
+      [ -f "$_dir/state.json" ] || return 1
+      if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/worker.pid" ] && ! pid_record_alive "$_dir/worker.pid" rdoc-export-worker.sh && grep -q '"state":"copying"' "$_dir/state.json"; then
+        if pid_record_alive "$_dir/copy.pid" rdoc-capture; then stop_process_tree "$_pr_pid" "$_pr_start"; fi
+        printf '{"state":"error","bytes":0,"total":0,"code":-1,"error":"export worker stopped"}\n' > "$_dir/state.tmp"
+        mv "$_dir/state.tmp" "$_dir/state.json"
+      fi
+      if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/progress.json" ]; then cat "$_dir/progress.json"; else cat "$_dir/state.json"; fi ;;
+    export-cancel)
+      case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
+      [ -d "$DATADIR/export-jobs/$1" ] || return 1
+      touch "$DATADIR/export-jobs/$1/cancel"; echo cancelled ;;
+    *) echo 'API 4: capture sync|migrate|delete ID|delete-all --all|thumbnail ID OUTPUT|export-start ID OUTPUT JOB|export-status JOB|export-cancel JOB'; return 1 ;;
+  esac
+}

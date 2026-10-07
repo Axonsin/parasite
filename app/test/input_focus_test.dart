@@ -12,7 +12,7 @@ void main() {
   const channel = MethodChannel('com.rdcparasite.console/module');
   final commands = <List<dynamic>>[];
   final snapshot = {
-    'api': 3,
+    'api': 4,
     'armed': false,
     'capabilities': {'compatibility': true},
     'config': {'active_target': 'com.example.game', 'trigger_wait': 90},

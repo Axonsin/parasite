@@ -2,85 +2,105 @@ package com.rdcparasite.console
 
 import android.content.Context
 import android.os.SystemClock
-import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
-/** One fair queue for all app/overlay/log requests. API 2 starts with the legacy handshake. */
+/** API 4 only. A legacy status is permitted solely to discover an incompatible module. */
 object AgentClient {
     class Result(val code: Int, val stdout: String, val stderr: String) {
         val ok get() = code == 0
         val text get() = (stdout + if (stderr.isEmpty()) "" else "\n$stderr").trim()
     }
     private val queue = ReentrantLock(true)
-    private var correlated = false
     private var sessionReady = false
-    fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000): Result =
-        exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs)
-    fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000): Result {
-        try { queue.lockInterruptibly() }
-        catch (_: InterruptedException) { Thread.currentThread().interrupt(); return Result(-4, "", "等待已中断，尚未提交请求") }
-        try { return request(ctx, args, timeoutMs) }
-        finally { queue.unlock() }
-    }
-    fun shell(ctx: Context, script: String, timeoutMs: Long = 15000): Result =
-        exec(ctx, listOf("shell", script.replace('\n', ' ').trim()), timeoutMs)
-
-    private fun request(ctx: Context, args: List<String>, timeoutMs: Long): Result {
-        if (args.isEmpty() || args.any { '\n' in it || '\r' in it })
-            return Result(-1, "", "请求参数不能含换行")
-        val dir = ctx.filesDir
-        val req = File(dir, "parasite_req")
-        val res = File(dir, "parasite_res")
-        val tokenFile = File(dir, "parasite_token")
-        val id = UUID.randomUUID().toString()
-        val useId = correlated
-        return try {
-            // A new App process must not consume a reply from its previous process,
-            // including while a persistent export service is recovering.
-            if (!sessionReady || !tokenFile.exists() || tokenFile.length() == 0L)
-                tokenFile.writeText(UUID.randomUUID().toString().replace("-", ""))
-            sessionReady = true
-            val token = tokenFile.readText().trim()
-            val lines = listOf(token) + (if (useId) listOf("@request=$id") else emptyList()) + args
-            val pending = File(dir, "parasite_req.tmp")
-            pending.writeText(lines.joinToString("\n") + "\n")
-            res.delete()
-            check(pending.renameTo(req)) { "无法提交代理请求" }
-            Log.i("ParasiteAgent", "request $id ${args.first()}")
-            val deadline = SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(1000)
-            while (SystemClock.elapsedRealtime() < deadline) {
-                Thread.sleep(100)
-                if (!res.exists() || res.length() == 0L) continue
-                val reply = res.readText().split('\n')
-                if (reply.firstOrNull() != token) continue
-                if (useId && reply.getOrNull(1) != "@request=$id") continue
-                if (!useId && reply.getOrNull(1)?.startsWith("@request=") == true) continue
-                val codeIndex = if (useId) 2 else 1
-                val code = reply.getOrNull(codeIndex)?.trim()?.toIntOrNull()
-                    ?: return Result(-3, "", "代理响应格式错误")
-                val body = reply.drop(codeIndex + 1).joinToString("\n").trim()
-                res.delete()
-                if (args.first() == "status" && code == 0)
-                    correlated = runCatching { JSONObject(body).optInt("api") >= 3 }.getOrDefault(false)
-                Log.i("ParasiteAgent", "response $id exit=$code")
-                return Result(code, body, "")
-            }
-            // A timed-out command may already be executing. Never retry a mutating operation.
-            if (req.exists() && (!useId || req.readText().contains("@request=$id\n"))) req.delete()
-            // Legacy replies carry no ID: rotate the token so a late reply cannot satisfy
-            // the next request. API 3 continues to reject late replies by request ID.
-            if (!useId) tokenFile.writeText(UUID.randomUUID().toString().replace("-", ""))
-            Result(-2, "", "代理请求 $id 超时；操作可能仍在执行，未自动重试。请刷新状态确认；代理未运行时从模块 WebUI/action 启动。")
+    private var protocolReady = false
+    private var needsStatus = false
+    private var triggerWait = 90L
+    private var triggerMode = "auto"
+    fun captureTimeout(mode: String? = null): Long =
+        (triggerWait + 30 + if ((mode ?: triggerMode) == "auto") minOf(triggerWait, 30) else 0) * 1000
+    fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime()): Result =
+        exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs, startedAt)
+    fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime()): Result {
+        if (args.isEmpty() || args.any { '\n' in it || '\r' in it }) return Result(-1,"","请求参数不能含换行")
+        val budget = if (args.first() == "trigger") maxOf(timeoutMs, captureTimeout(args.getOrNull(2))) else timeoutMs
+        val started = startedAt
+        var deadline = started + budget.coerceAtLeast(1000)
+        try {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0 || !queue.tryLock(remaining, TimeUnit.MILLISECONDS)) return Result(-2,"","等待请求队列超时，尚未提交操作")
         } catch (_: InterruptedException) {
-            if (req.exists() && (!useId || req.readText().contains("@request=$id\n"))) req.delete()
-            if (!useId) tokenFile.writeText(UUID.randomUUID().toString().replace("-", ""))
-            Thread.currentThread().interrupt()
-            Result(-4, "", "等待已中断；已提交操作未自动重试")
-        } catch (e: Exception) {
-            Result(-1, "", e.message ?: e.toString())
+            Thread.currentThread().interrupt(); return Result(-4,"","等待已中断，尚未提交操作")
+        }
+        try {
+            if (needsStatus && args != listOf("status")) return Result(-6,"","上次请求未确认，请先刷新状态；不会重发操作")
+            if (!protocolReady) {
+                val probe = request(ctx,listOf("status"),deadline,false)
+                if (!probe.ok) return probe
+                val api = runCatching { JSONObject(probe.stdout).optInt("api") }.getOrDefault(0)
+                if (api != 4 && args == listOf("status")) return probe
+                if (api != 4) return Result(-5,"","App 需要 API 4 模块，请同步升级 App 和模块（当前 API $api）")
+                protocolReady = true
+                updateConfig(probe.stdout)
+                if (args.first() == "trigger") deadline = started + maxOf(timeoutMs, captureTimeout(args.getOrNull(2)))
+                if (args == listOf("status")) { needsStatus = false; return probe }
+            }
+            val response = request(ctx,args,deadline,true)
+            if (response.ok && args.first() == "status") updateConfig(response.stdout)
+            if (response.code < 0) { protocolReady = false; needsStatus = true }
+            else if (args == listOf("status") && response.ok) needsStatus = false
+            return response
+        } finally { queue.unlock() }
+    }
+    private fun updateConfig(body: String) {
+        runCatching {
+            val cfg = JSONObject(body).optJSONObject("config") ?: return
+            triggerWait = cfg.optLong("trigger_wait",90).coerceIn(1,600)
+            triggerMode = cfg.optString("trigger_mode","auto")
+        }
+    }
+    private fun request(ctx: Context, args: List<String>, deadline: Long, v4: Boolean): Result {
+        if (SystemClock.elapsedRealtime() >= deadline) return Result(-2,"","请求截止时间已到，尚未提交操作")
+        val dir=ctx.filesDir
+        val req=File(dir,"parasite_req"); val res=File(dir,"parasite_res")
+        val tokenFile=File(dir,"parasite_token"); val id=UUID.randomUUID().toString()
+        var token=""
+        try {
+            if (!sessionReady || !tokenFile.exists() || tokenFile.length()==0L)
+                tokenFile.writeText(UUID.randomUUID().toString().replace("-",""))
+            sessionReady=true; token=tokenFile.readText().trim()
+            val headers = if (v4) listOf("@protocol=4","@request=$id") else emptyList()
+            val pending=File(dir,"parasite_req.tmp")
+            pending.writeText((listOf(token)+headers+args).joinToString("\n")+"\n")
+            res.delete(); check(pending.renameTo(req)) { "无法提交代理请求" }
+            while (SystemClock.elapsedRealtime()<deadline) {
+                Thread.sleep(minOf(100L, (deadline-SystemClock.elapsedRealtime()).coerceAtLeast(1)))
+                if (SystemClock.elapsedRealtime() >= deadline) break
+                if (!res.exists() || res.length()==0L) continue
+                val reply=res.readText().split('\n')
+                if (reply.firstOrNull()!=token) continue
+                if (v4 && (reply.getOrNull(1)!="@protocol=4" || reply.getOrNull(2)!="@request=$id")) continue
+                if (!v4 && reply.getOrNull(1)?.startsWith("@") == true) continue
+                val at=if(v4)3 else 1
+                val code=reply.getOrNull(at)?.trim()?.toIntOrNull() ?: return Result(-3,"","代理响应格式错误")
+                val body=reply.drop(at+1).joinToString("\n").trim()
+                res.delete(); return Result(code,body,"")
+            }
+            return Result(-2,"","代理请求超时；已提交操作可能仍在执行，未自动重试，请刷新状态确认")
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt(); return Result(-4,"","等待已中断；已提交操作未自动重试")
+        } catch (e: Exception) { return Result(-1,"",e.message ?: e.toString()) }
+        finally {
+            runCatching {
+                if (req.exists()) {
+                    val own=req.readText()
+                    if ((v4 && own.contains("@request=$id\n")) || (!v4 && own.startsWith("$token\n"))) req.delete()
+                }
+                if (!v4 && token.isNotEmpty()) tokenFile.writeText(UUID.randomUUID().toString().replace("-",""))
+            }
         }
     }
 }

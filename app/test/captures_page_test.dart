@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,6 +149,7 @@ void main() {
   test('timeline interleaves captures and export records newest first', () {
     final caps = [
       const CaptureFile(
+        captureId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         name: 'old.rdc',
         size: 1,
         mtime: 100,
@@ -156,6 +158,7 @@ void main() {
         path: '/x/old.rdc',
       ),
       const CaptureFile(
+        captureId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
         name: 'new.rdc',
         size: 1,
         mtime: 300,
@@ -173,9 +176,9 @@ void main() {
     // and the two games are not separated
     expect(keys, [
       const ValueKey('export-record/j2'),
-      const ValueKey('com.other.game/media/new.rdc'),
+      const ValueKey('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'),
       const ValueKey('export-record/j1'),
-      const ValueKey('com.example.game/media/old.rdc'),
+      const ValueKey('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
     ]);
   });
 
@@ -188,7 +191,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     // the timeline only merges export records on API 3
     appState.state = ParasiteState.fromJson({
-      'api': 3,
+      'api': 4,
       'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
       'captures': [],
     });
@@ -217,4 +220,25 @@ void main() {
       'job-done',
     );
   });
+  testWidgets('hidden and background captures do not poll, and only one poll can run', (tester) async {
+    final response = Completer<List<Map<String, dynamic>>>();
+    var polls = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'exportState') { polls++; return response.future; }
+      if (call.method == 'notificationState') return <String,dynamic>{};
+      return null;
+    });
+    Future<void> page(bool active) => tester.pumpWidget(MaterialApp(home: Scaffold(body: CapturesPage(active: active))));
+    await page(false); await tester.pump(const Duration(seconds: 3));
+    expect(polls, 0);
+    await page(true); await tester.pump(const Duration(seconds: 4));
+    expect(polls, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    response.complete([]); await tester.pump(const Duration(seconds: 3));
+    expect(polls, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(); expect(polls, 2);
+    await page(false); await tester.pump(const Duration(seconds: 3)); expect(polls, 2);
+  });
+
 }

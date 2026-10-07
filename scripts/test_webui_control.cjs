@@ -7,7 +7,7 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, '../module/webroot/index.html'), 'utf8');
 const source = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const tick = async () => { for (let i=0;i<4;i++) await new Promise(setImmediate); };
-const snapshot = (armed=false) => ({api:3, capabilities:{overview:true,fast_control:true},
+const snapshot = (armed=false) => ({api:4, capabilities:{overview:true,fast_control:true},
   module:{version:'v0.5.0'}, active_target:'com.example.game', armed,
   target:{package:'com.example.game', installed:true, deployed:armed, pid:''},
   agent:{running:true, enabled:1, pid:'123'}, app:{installed:true}});
@@ -141,7 +141,7 @@ test('diagnostics are lazy and failed reads are independent', async()=>{
   const a=await app(); assert.equal(a.requests.length,0);
   a.element('diagnostics').open=true; const op=a.run('loadDiagnostics()');
   assert.equal(a.requests.length,2); assert(a.requests[0].command.endsWith("'status'")); assert(a.requests[1].command.endsWith("'log' '120'"));
-  a.respond(a.requests.shift(),{api:3,captures:[{name:'hidden.rdc'}]}); a.respond(a.requests.shift(),'log failed',1); await op;
+  a.respond(a.requests.shift(),{api:4,captures:[{name:'hidden.rdc'}]}); a.respond(a.requests.shift(),'log failed',1); await op;
   assert(!a.element('detailState').textContent.includes('hidden.rdc')); assert(a.element('detailLog').textContent.includes('log failed'));
 });
 

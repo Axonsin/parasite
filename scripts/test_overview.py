@@ -37,7 +37,7 @@ class OverviewTests(unittest.TestCase):
         state = self.overview()
         self.assertFalse(probes.exists(), probes.read_text() if probes.exists() else '')
         self.assertEqual(self.config.read_bytes(), before)
-        self.assertEqual(state['api'], 3)
+        self.assertEqual(state['api'], 4)
         self.assertTrue(state['capabilities']['overview'])
         self.assertFalse(state['armed'])
         self.assertFalse(state['agent']['running'])
@@ -63,10 +63,12 @@ class OverviewTests(unittest.TestCase):
         self.assertFalse(state['armed'])
 
     def test_agent_state_and_boot_setting(self):
-        (self.data / 'agent.pid').write_text(str(os.getpid()))
+        # A live unrelated PID must not be reported as our agent (PID reuse protection).
+        start = Path(f'/proc/{os.getpid()}/stat').read_text().rsplit(') ', 1)[1].split()[19]
+        (self.data / 'agent.pid').write_text(f'{os.getpid()} {start}')
         self.config.write_text(self.config.read_text() + 'agent=0\n')
         state = self.overview()
-        self.assertTrue(state['agent']['running'])
+        self.assertFalse(state['agent']['running'])
         self.assertEqual(state['agent']['enabled'], 0)
         self.assertEqual(state['agent']['pid'], str(os.getpid()))
 

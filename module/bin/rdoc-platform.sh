@@ -1,0 +1,18 @@
+#!/system/bin/sh
+# Android Binder commands cannot receive output FDs opened on root-only adb_data_file.
+# Keep their stdout/stderr on a pipe, then publish the captured output ourselves.
+_settings_binary=$(command -v settings)
+settings() {
+  _settings_output=$("$_settings_binary" "$@" 2>&1)
+  _settings_result=$?
+  [ -z "$_settings_output" ] || printf '%s\n' "$_settings_output"
+  return "$_settings_result"
+}
+
+_am_binary=$(command -v am)
+am() {
+  _am_output=$("$_am_binary" "$@" 2>&1)
+  _am_result=$?
+  [ -z "$_am_output" ] || printf '%s\n' "$_am_output"
+  return "$_am_result"
+}

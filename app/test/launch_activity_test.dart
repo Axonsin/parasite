@@ -33,7 +33,7 @@ void main() {
     'extra_arguments_enabled': argumentsEnabled[package] == true ? 1 : 0,
   };
   Map<String, dynamic> snapshot() => {
-    'api': 3,
+    'api': 4,
     'capabilities': {'launch_profiles': supported},
     'config': {'targets': '$a $b', 'active_target': active},
     'armed': armed,

@@ -93,9 +93,7 @@ class AppState extends ChangeNotifier {
         aboutState.invalidate();
       }
       agentReady = s != null;
-      state = s;
-      // An arm deploys the compat file, so anything edited before it is applied.
-      if (s?.armed == true) _compatEdited.clear();
+      if (s != null || !busy) state = s;
       statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
       if (revision != _statusRevision) return;
@@ -186,6 +184,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> setArmed(bool desired) async {
     if (busy) return;
+    final operationState = state;
+    final edited = Set<String>.of(_compatEdited);
     _statusRevision++;
     busy = true;
     pendingArmed = desired;
@@ -193,7 +193,8 @@ class AppState extends ChangeNotifier {
     output = '$label …';
     notifyListeners();
     try {
-      if (state?.fastControl == true) {
+      var applied = false;
+      if (operationState?.fastControl == true) {
         final r = await Parasite.control(desired);
         Map<String, dynamic>? response;
         try {
@@ -201,12 +202,13 @@ class AppState extends ChangeNotifier {
         } catch (_) {}
         output = '$label\n${response?['output'] ?? r.text}';
         if (response?['state'] is Map) {
-          state = state!.withControl(
+          state = operationState!.withControl(
             (response!['state'] as Map).cast<String, dynamic>(),
           );
           statusError = '';
           agentReady = true;
           _statusRevision++;
+          applied = r.ok && state?.armed == desired;
         } else {
           await _refreshAfterMutation();
         }
@@ -214,10 +216,12 @@ class AppState extends ChangeNotifier {
         final r = await (desired ? Parasite.arm() : Parasite.disarm());
         output = '$label\n${r.text}';
         await _refreshAfterMutation();
+        applied = r.ok && state?.armed == desired;
       }
-      // Arming deploys the compat file, so everything edited before it is applied.
-      // The fast-control path skips the full refresh, so clear here as well.
-      if (desired) _compatEdited.clear();
+      if (desired && applied) {
+        final deployed = state!.targetList.where((t) => t.deployed).map((t) => t.package).toSet();
+        _compatEdited.removeAll(edited.intersection(deployed));
+      }
     } catch (e) {
       output = '$label\n执行异常：$e';
       await _refreshAfterMutation();
@@ -250,9 +254,9 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       output = '$label\n执行异常：$e';
     }
-    if (refreshAfter) await _refreshAfterMutation();
-    busy = false;
-    notifyListeners();
+    try {
+      if (refreshAfter) await _refreshAfterMutation();
+    } finally { busy = false; notifyListeners(); }
   }
 }
 
@@ -306,7 +310,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context, _) {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
-        final pages = <Widget>[ControlPage(), CapturesPage(), SettingsPage()];
+        final pages = <Widget>[ControlPage(), CapturesPage(active: _tab == 1), SettingsPage()];
         return Scaffold(
           appBar: AppBar(
             title: const Text('Parasite'),

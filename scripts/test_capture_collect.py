@@ -33,7 +33,10 @@ if grow and '%Y' not in fmt and os.path.exists(grow + '.growcount') \\
     print(n * 1000)
     sys.exit(0)
 st = os.stat(path)
-print(int(st.st_mtime) if '%Y' in fmt else st.st_size)
+value = fmt or '%s'
+for key, item in {'%d':st.st_dev, '%i':st.st_ino, '%s':st.st_size, '%Y':int(st.st_mtime), '%y':st.st_mtime_ns}.items():
+    value = value.replace(key, str(item))
+print(value)
 '''
 
 
@@ -51,7 +54,7 @@ class CollectTests(unittest.TestCase):
         self.config.write_text(f"targets='{GAME} {OTHER}'\nso_file={SOURCE}\ncollect=1\n")
         self.sdcard = self.root / 'sdcard'
         # the two roots the module scripts hardcode; patch both files so everything lands here
-        for name in ('bin/rdoc.sh', 'bin/rdoc-files.sh'):
+        for name in [str(path.relative_to(self.module)) for path in (self.module / 'bin').glob('*.sh')]:
             path = self.module / name
             text = path.read_text()
             text = text.replace('/data/media/0/', str(self.root / 'data/media/0/'))
@@ -96,6 +99,7 @@ class CollectTests(unittest.TestCase):
                               capture_output=True, timeout=20, check=check)
 
     def status(self):
+        self.run_script('capture', 'sync')
         return json.loads(self.run_script('status').stdout)
 
     def capture(self, package, name, age_seconds=300, size=64):
@@ -107,6 +111,7 @@ class CollectTests(unittest.TestCase):
 
     def test_quick_collects_finished_captures_and_status_reports_them(self):
         self.capture(GAME, f'{GAME}_2026.10.04_01.07_frame100.rdc', size=128)
+        self.run_script('collect', 'quick')
         state = self.status()
         collected = self.collect_dir / f'{GAME}_2026.10.04_01.07_frame100.rdc'
         self.assertTrue(collected.is_file())
@@ -161,7 +166,7 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(state['captures'][0]['path'], str(self.game_dir / name))
         self.assertEqual(state['config']['collect'], 0)
         # a central folder that predates the switch is still enumerated
-        self.collect_dir.mkdir(parents=True)
+        self.collect_dir.mkdir(parents=True, exist_ok=True)
         old = self.collect_dir / f'{GAME}_2026.10.03_00.00_frame1.rdc'
         old.write_bytes(b'old')
         entries = {e['name']: e for e in self.status()['captures']}
@@ -171,20 +176,22 @@ class CollectTests(unittest.TestCase):
     def test_capture_delete_resolves_collected_file(self):
         name = f'{GAME}_2026.10.04_05.00_frame500.rdc'
         self.capture(GAME, name)
-        self.status()  # triggers the quick collection
-        self.run_script('capture', 'delete', GAME, 'media', name)
+        self.run_script('collect', 'quick')
+        cid = self.status()['captures'][0]['capture_id']
+        self.run_script('capture', 'delete', cid)
         self.assertFalse((self.collect_dir / name).exists())
-        result = self.run_script('capture', 'delete', GAME, 'media', name, check=False)
+        result = self.run_script('capture', 'delete', cid, check=False)
         self.assertNotEqual(result.returncode, 0)
 
     def test_capture_ops_work_for_packages_no_longer_configured(self):
         # the console timeline lists captures of targets that were removed from
         # config later; their delete must not fail with "target not configured"
         removed = 'com.example.removed'
-        self.collect_dir.mkdir(parents=True)
+        self.collect_dir.mkdir(parents=True, exist_ok=True)
         stray = self.collect_dir / f'{removed}_2026.10.04_11.00_frame1100.rdc'
         stray.write_bytes(b'stray')
-        self.run_script('capture', 'delete', removed, 'media', stray.name)
+        cid = self.status()['captures'][0]['capture_id']
+        self.run_script('capture', 'delete', cid)
         self.assertFalse(stray.exists())
         result = self.run_script('capture', 'delete-all', removed, check=False)
         self.assertEqual(result.returncode, 0)
@@ -192,21 +199,22 @@ class CollectTests(unittest.TestCase):
     def test_export_start_reads_the_collected_copy(self):
         name = f'{GAME}_2026.10.04_06.00_frame600.rdc'
         self.capture(GAME, name, size=512)
-        self.status()
+        self.run_script('collect', 'quick')
+        cid = self.status()['captures'][0]['capture_id']
         # app_output requires an existing plain file inside the (relocated) app captures folder
         app_captures = self.root / 'appuser/captures'
         app_captures.mkdir(parents=True)
         part = app_captures / 'export.part'
         part.write_bytes(b'')
         out = json.loads(self.run_script(
-            'capture', 'export-start', GAME, 'media', name, str(part), '0a0a0a0a').stdout)
+            'capture', 'export-start', cid, str(part), '0a0a0a0a').stdout)
         state = json.loads(self.run_script('capture', 'export-status', out['job']).stdout)
         self.assertEqual(state['total'], 512)
 
     def test_delete_all_only_touches_its_own_package(self):
         mine = f'{GAME}_2026.10.04_07.00_frame700.rdc'
         theirs = f'{OTHER}_2026.10.04_08.00_frame800.rdc'
-        self.collect_dir.mkdir(parents=True)
+        self.collect_dir.mkdir(parents=True, exist_ok=True)
         (self.collect_dir / mine).write_bytes(b'mine')
         (self.collect_dir / theirs).write_bytes(b'theirs')
         self.run_script('capture', 'delete-all', GAME)
@@ -214,7 +222,7 @@ class CollectTests(unittest.TestCase):
         self.assertTrue((self.collect_dir / theirs).exists())
 
     def test_unparseable_name_still_shows_with_empty_package(self):
-        self.collect_dir.mkdir(parents=True)
+        self.collect_dir.mkdir(parents=True, exist_ok=True)
         odd = self.collect_dir / 'weird_capture.rdc'
         odd.write_bytes(b'odd')
         entry = self.status()['captures'][0]
@@ -222,16 +230,19 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(entry['package'], '')
         self.assertEqual(entry['path'], str(odd))
 
-    def test_duplicate_keeps_the_newer_copy(self):
+    def test_duplicate_keeps_every_copy_with_unique_id(self):
         name = f'{GAME}_2026.10.04_09.00_frame900.rdc'
-        self.collect_dir.mkdir(parents=True)
+        self.collect_dir.mkdir(parents=True, exist_ok=True)
         collected = self.collect_dir / name
         collected.write_bytes(b'already collected')
         stale = self.capture(GAME, name, age_seconds=600)
         os.utime(stale, (time.time() - 600,) * 2)
         os.utime(collected, (time.time(),) * 2)
         result = self.run_script('collect', 'quick')
-        self.assertIn('duplicate', result.stdout)
+        self.assertIn('COLLECT', result.stdout)
+        self.assertEqual(len(list(self.collect_dir.glob('*.rdc'))), 2)
+        self.assertEqual(sorted(p.read_bytes() for p in self.collect_dir.glob('*.rdc')), sorted([b'already collected', b'x' * 64]))
+        self.assertEqual(len({c['capture_id'] for c in self.status()['captures']}), 2)
         self.assertFalse(stale.exists())
         self.assertEqual(collected.read_bytes(), b'already collected')
 

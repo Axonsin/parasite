@@ -85,23 +85,6 @@ class Bridge {
   static Future<void> openFolder(String path) =>
       _ch.invokeMethod('openFolder', {'path': path});
 
-  /// Runs a one-line shell script as root (the agent executes it with sh -c).
-  static Future<ExecResult> shell(
-    String script, {
-    int timeoutMs = 15000,
-  }) async {
-    final r = await _ch.invokeMethod('shell', {
-      'cmd': script,
-      'timeoutMs': timeoutMs,
-    });
-    final m = (r as Map).cast<String, dynamic>();
-    return ExecResult(
-      code: (m['code'] as num).toInt(),
-      stdout: (m['stdout'] as String?) ?? '',
-      stderr: (m['stderr'] as String?) ?? '',
-    );
-  }
-
   static Future<List<ActivityEntry>> listActivities(String package) async =>
       ((await _ch.invokeMethod('listActivities', {'package': package})) as List)
           .map(
@@ -224,6 +207,9 @@ class TargetState {
 }
 
 class CaptureFile {
+  final String captureId;
+  final String storageName;
+  final String location;
   final String name;
   final int size;
   final int mtime;
@@ -231,6 +217,9 @@ class CaptureFile {
   final String origin;
   final String path;
   const CaptureFile({
+    this.captureId = '',
+    this.storageName = '',
+    this.location = 'source',
     required this.name,
     required this.size,
     required this.mtime,
@@ -238,8 +227,11 @@ class CaptureFile {
     this.origin = 'media',
     this.path = '',
   });
-  String get identity => '$package/$origin/$name';
+  String get identity => captureId.isNotEmpty ? captureId : '$package/$origin/$name/$mtime/$size';
   Map<String, dynamic> get arguments => {
+    'capture_id': captureId,
+    'storage_name': storageName,
+    'location': location,
     'package': package,
     'origin': origin,
     'name': name,
@@ -255,6 +247,9 @@ class CaptureFile {
   String get stampText => formatStamp(mtime);
 
   factory CaptureFile.fromMap(Map<String, dynamic> m) => CaptureFile(
+    captureId: m['capture_id'] as String? ?? '',
+    storageName: m['storage_name'] as String? ?? '',
+    location: m['location'] as String? ?? 'source',
     name: m['name'] as String,
     size: (m['size'] as num?)?.toInt() ?? 0,
     mtime: (m['mtime'] as num?)?.toInt() ?? 0,
@@ -464,7 +459,10 @@ class ParasiteState {
 /// Thin wrapper over the module's rdoc.sh commands.
 class Parasite {
   static const String script = '${ModulePaths.moduleDir}/bin/rdoc.sh';
-  static const int supportedApi = 2;
+  static const int supportedApi = 4;
+  static int triggerWait = 90;
+  static String triggerMode = 'auto';
+  static int captureTimeout(String? mode) => (triggerWait + 30 + ((mode ?? triggerMode) == 'auto' ? triggerWait.clamp(0, 30) : 0)) * 1000;
 
   static Future<ExecResult> _run(String args, {int timeoutMs = 30000}) =>
       Bridge.module(args, timeoutMs: timeoutMs);
@@ -479,9 +477,15 @@ class Parasite {
       return null;
     }
     try {
-      return ParasiteState.fromJson(
-        (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
-      );
+      final state = ParasiteState.fromJson((jsonDecode(r.stdout) as Map).cast<String, dynamic>());
+      if (!r.ok || state.api != supportedApi) {
+        statusError = '需要同步升级 App 和模块至 API 4（当前 API ${state.api}）';
+        return null;
+      }
+      triggerWait = state.triggerWait.clamp(1, 600);
+      triggerMode = state.triggerMode;
+      statusError = '';
+      return state;
     } catch (e) {
       statusError = '状态解析失败：$e';
       return null;
@@ -537,21 +541,17 @@ class Parasite {
   static Future<ExecResult> deleteFile(CaptureFile file) => Bridge.moduleArgs([
     'capture',
     'delete',
-    file.package,
-    file.origin,
-    file.name,
+    file.captureId,
   ], timeoutMs: 30000);
   static Future<ExecResult> deleteTarget(String package) =>
       Bridge.moduleArgs(['capture', 'delete-all', package], timeoutMs: 60000);
 
   /// Waits for the capture to be written, so the timeout has to cover a ~600 MB file.
   static Future<ExecResult> trigger({int frames = 1, String? mode}) =>
-      _run('trigger $frames${mode == null ? '' : ' $mode'}', timeoutMs: 180000);
+      _run('trigger $frames${mode == null ? '' : ' $mode'}', timeoutMs: captureTimeout(mode));
 
-  static Future<ExecResult> deleteCapture(String name) =>
-      _run('delete $name', timeoutMs: 30000);
-
-  static Future<ExecResult> deleteAll() => _run('delete all', timeoutMs: 60000);
+  static Future<ExecResult> deleteAll() => Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);
+  static Future<ExecResult> syncCaptures() => _run('capture sync');
 }
 
 /// Paths that must match ModuleChannel.kt.

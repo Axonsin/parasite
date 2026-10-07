@@ -34,21 +34,28 @@ class AgentProtocol(unittest.TestCase):
         reply = self.app / 'parasite_res'
         return reply.read_text().splitlines() if reply.exists() else None
 
-    def test_legacy_arguments_preserve_spaces_quotes_and_empty(self):
-        result = self.send(['test-token', 'set', 'launch_activity', '', "name with 'quotes'.rdc"])
-        self.assertEqual(result[:3], ['test-token', '0', '4'])
-        self.assertEqual(result[3:], ['[set]', '[launch_activity]', '[]', "[name with 'quotes'.rdc]"])
+    def test_legacy_status_is_read_only_discovery(self):
+        result = self.send(['test-token', 'status'])
+        self.assertEqual(result[:3], ['test-token', '0', '1'])
+        result = self.send(['test-token', 'set', 'launch_activity', ''])
+        self.assertEqual(result[1], '1')
+        self.assertIn('API 4', result[2])
 
-    def test_correlated_id_is_echoed_and_request_consumed(self):
-        result = self.send(['test-token', '@request=first-123', 'status'])
-        self.assertEqual(result[:3], ['test-token', '@request=first-123', '0'])
+    def test_api4_arguments_preserve_spaces_quotes_and_empty(self):
+        result = self.send(['test-token', '@protocol=4', '@request=first-123', 'set', 'launch_activity', '', "name with 'quotes'.rdc"])
+        self.assertEqual(result[:5], ['test-token', '@protocol=4', '@request=first-123', '0', '4'])
+        self.assertEqual(result[5:], ['[set]', '[launch_activity]', '[]', "[name with 'quotes'.rdc]"])
         self.assertFalse((self.app / 'parasite_req').exists())
-        result = self.send(['test-token', '@request=second-456', 'trigger', '1'])
-        self.assertEqual(result[1], '@request=second-456')
 
-    def test_shell_runs_script_argument(self):
-        result = self.send(['test-token', '@request=shell-id', 'shell', 'printf "SHELL_OK"; exit 7'])
-        self.assertEqual(result, ['test-token', '@request=shell-id', '7', 'SHELL_OK'])
+    def test_old_correlated_mutation_requires_upgrade(self):
+        result = self.send(['test-token', '@request=second-456', 'trigger', '1'])
+        self.assertEqual(result[2], '1')
+        self.assertIn('API 4', result[3])
+
+    def test_shell_is_removed_even_with_correct_api4_framing(self):
+        result = self.send(['test-token', '@protocol=4', '@request=shell-id', 'shell', 'printf "SHELL_OK"; exit 7'])
+        self.assertEqual(result[3], '64')
+        self.assertNotIn('SHELL_OK', '\n'.join(result))
 
     def test_bad_token_never_executes(self):
         self.assertIsNone(self.send(['wrong-token', 'shell', 'echo forbidden']))

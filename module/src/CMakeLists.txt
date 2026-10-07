@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.6)
+cmake_minimum_required(VERSION 3.13)
 project(rdoc_trigger C CXX)
 
 # Tiny static on-device trigger for the capture layer's target control socket.

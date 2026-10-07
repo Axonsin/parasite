@@ -1,0 +1,97 @@
+#!/system/bin/sh
+# Fixed-line metadata is data, never sourced as shell. Paths/names are base64 encoded.
+INDEX=$COLLECT_DIR/.parasite-index
+encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
+decode() { printf '%s' "$1" | base64 -d; }
+capture_signature() { file_identity "$1"; }
+
+catalog_read() {
+  case "$1" in ''|*[!a-f0-9]*) return 1 ;; esac
+  [ "${#1}" = 32 ] && [ -f "$INDEX/$1.meta" ] || return 1
+  CID=$1
+  { read -r CPKG; read -r CORIGIN; read -r _cn; read -r _cp; read -r CSIG; read -r CLOCATION; read -r _ct; } < "$INDEX/$CID.meta"
+  CNAME=$(decode "$_cn") || return 1
+  CPATH=$(decode "$_cp") || return 1
+  CTARGET=$(decode "$_ct") || return 1
+}
+catalog_write() {
+  mkdir -p "$INDEX" || return 1
+  { printf '%s\n' "$CPKG" "$CORIGIN" "$(encode "$CNAME")" "$(encode "$CPATH")" "$CSIG" "$CLOCATION" "$(encode "$CTARGET")"; } > "$INDEX/$CID.tmp.$$" &&
+    mv -f "$INDEX/$CID.tmp.$$" "$INDEX/$CID.meta"
+}
+catalog_register() {
+  _cr_path=$1; _cr_pkg=$2; _cr_origin=$3; _cr_location=$4
+  _cr_sig=$(capture_signature "$_cr_path") || return 1
+  for _cr_meta in "$INDEX"/*.meta; do
+    [ -f "$_cr_meta" ] || continue
+    catalog_read "$(basename "$_cr_meta" .meta)" || continue
+    if [ "$CPATH" = "$_cr_path" ] && [ "$CSIG" = "$_cr_sig" ]; then return 0; fi
+  done
+  CID=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+  CPKG=$_cr_pkg; CORIGIN=$_cr_origin; CNAME=$(basename "$_cr_path")
+  CPATH=$_cr_path; CSIG=$_cr_sig; CLOCATION=$_cr_location; CTARGET=
+  catalog_write
+}
+catalog_sync() {
+  mkdir -p "$INDEX" "$DATADIR/capture-locks" || return 1
+  exec 6>"$DATADIR/catalog.lock" || return 1
+  lock_fd 6 || { exec 6>&-; return 1; }
+  # Finish a rename interrupted between the journal write and the metadata commit.
+  for _cs_meta in "$INDEX"/*.meta; do
+    [ -f "$_cs_meta" ] || continue
+    catalog_read "$(basename "$_cs_meta" .meta)" || continue
+    if [ "$CLOCATION" = moving ]; then
+      if [ -f "$CTARGET" ] && ! capture_signature "$CPATH" >/dev/null && [ "$(capture_signature "$CTARGET")" = "$CSIG" ]; then
+        CPATH=$CTARGET; CTARGET=; CLOCATION=collected; catalog_write || return 1
+      elif [ -f "$CPATH" ]; then CTARGET=; CLOCATION=source; catalog_write || return 1
+      fi
+    fi
+  done
+  for _cs_origin in media data; do
+    for _cs_dir in /sdcard/Android/$_cs_origin/*/files/RenderDoc; do
+      [ -d "$_cs_dir" ] || continue
+      _cs_pkg=$(printf '%s' "$_cs_dir" | sed -n 's|.*/Android/[^/]*/\([^/]*\)/files/RenderDoc$|\1|p')
+      [ "$_cs_pkg" != com.rdcparasite.console ] || continue
+      valid_package "$_cs_pkg" >/dev/null || continue
+      for _cs_file in "$_cs_dir"/*.rdc; do
+        [ -f "$_cs_file" ] && [ ! -L "$_cs_file" ] || continue
+        catalog_register "$_cs_file" "$_cs_pkg" "$_cs_origin" source || return 1
+      done
+    done
+  done
+  for _cs_file in "$COLLECT_DIR"/*.rdc; do
+    [ -f "$_cs_file" ] && [ ! -L "$_cs_file" ] || continue
+    catalog_register "$_cs_file" "$(parse_capture_pkg "$(basename "$_cs_file")")" legacy collected || return 1
+  done
+  exec 6>&-
+}
+capture_resolve() {
+  catalog_read "$1" || { echo '未知捕获 ID，请刷新列表' >&2; return 1; }
+  [ -f "$CPATH" ] && [ "$(capture_signature "$CPATH")" = "$CSIG" ] || { echo '捕获已移动、改变或删除，请刷新列表' >&2; return 1; }
+  case "$CPATH" in "$COLLECT_DIR"/*.rdc|/sdcard/Android/media/*/files/RenderDoc/*.rdc|/sdcard/Android/data/*/files/RenderDoc/*.rdc) ;; *) return 1 ;; esac
+  [ ! -L "$CPATH" ] || return 1
+  printf '%s\n' "$CPATH"
+}
+catalog_json() {
+  _cj_sep=
+  printf '['
+  for _cj_meta in "$INDEX"/*.meta; do
+    [ -f "$_cj_meta" ] || continue
+    catalog_read "$(basename "$_cj_meta" .meta)" || continue
+    [ -f "$CPATH" ] && [ ! -L "$CPATH" ] && [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
+    _cj_size=$(stat -c %s "$CPATH" 2>/dev/null) || continue
+    _cj_mtime=$(stat -c %Y "$CPATH" 2>/dev/null) || continue
+    case "$_cj_size:$_cj_mtime" in ''|*[!0-9:]*) continue ;; esac
+    [ -n "$_cj_size" ] && [ -n "$_cj_mtime" ] || continue
+    printf '%s{"capture_id":"%s","name":"%s","storage_name":"%s","package":"%s","origin":"%s","location":"%s","path":"%s","size":%s,"mtime":%s}' \
+      "$_cj_sep" "$CID" "$(json_escape "$CNAME")" "$(json_escape "$(basename "$CPATH")")" "$CPKG" "$CORIGIN" "$CLOCATION" "$(json_escape "$CPATH")" \
+      "$_cj_size" "$_cj_mtime"
+    _cj_sep=,
+  done
+  printf ']'
+}
+capture_pin() {
+  mkdir -p "$DATADIR/capture-locks" || return 1
+  exec 7>"$DATADIR/capture-locks/$1.lock" || return 1
+  lock_fd 7 || { exec 7>&-; echo '产物正在使用，请稍后重试' >&2; return 1; }
+}

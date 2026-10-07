@@ -13,6 +13,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 VER="$(grep -a '^version=' "$REPO/module/module.prop" | cut -d= -f2)"
 OUT="${1:-$REPO/local/parasite_${VER}.zip}"
+mkdir -p "$(dirname "$OUT")"
+OUT="$(cd "$(dirname "$OUT")" && pwd -P)/$(basename "$OUT")"
 PYTHON=${PYTHON:-python3}
 command -v "$PYTHON" >/dev/null 2>&1 || PYTHON=python
 command -v "$PYTHON" >/dev/null 2>&1 || { echo 'Python required for packaging' >&2; exit 1; }
@@ -36,8 +38,12 @@ TEMP_ROOT="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
 case "$STAGE" in "$TEMP_ROOT"/tmp.*) ;; *) echo "unexpected staging path: $STAGE" >&2; exit 1 ;; esac
 trap 'rm -rf -- "$STAGE"' EXIT
 
-cp -r "$REPO/module/." "$STAGE/"
-rm -rf "$STAGE/src"
+for file in module.prop customize.sh service.sh action.sh uninstall.sh; do
+  cp "$REPO/module/$file" "$STAGE/$file"
+done
+mkdir -p "$STAGE/bin" "$STAGE/webroot"
+cp "$REPO/module/bin/"*.sh "$REPO/module/bin/rdoc-trigger" "$REPO/module/bin/rdoc-capture" "$STAGE/bin/"
+cp "$REPO/module/webroot/index.html" "$STAGE/webroot/index.html"
 mkdir -p "$STAGE/tools"
 # deploy name is what rdoc.sh looks for; the repo keeps the "_patched" suffix
 cp "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" "$STAGE/tools/libVkLayer_GLES_RenderDoc.so"

@@ -29,30 +29,17 @@ MODDIR=$(cd "$(dirname "$SELF")/.." 2>/dev/null && pwd)
 DATADIR=/data/adb/parasite
 CONF=$DATADIR/config.sh
 
-# Lock before reading config so a waiting command never works from a stale snapshot.
+# Lock before loading config. The agent owns a separate lifetime lock.
+. "$MODDIR/bin/rdoc-locks.sh"
+. "$MODDIR/bin/rdoc-platform.sh"
 _operation=$1
-[ "$1" != agent ] || _operation=agent-$2
 [ "$1" != control ] || _operation=$2
 case "$_operation" in
-  launch|launch-migrate|launch-set|compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|collect|agent-start|agent-stop)
-    mkdir -p "$DATADIR"
-    _lock=$DATADIR/operation.lock
-    # Serialize duplicate starts without preventing stop during a long capture command.
-    case "$_operation" in agent-*) _lock=$DATADIR/agent-control.lock ;; esac
-    _wait=0
-    while ! mkdir "$_lock" 2>/dev/null; do
-      _owner=$(cat "$_lock/pid" 2>/dev/null)
-      if [ -n "$_owner" ] && ! kill -0 "$_owner" 2>/dev/null; then
-        rm -f "$_lock/pid"; rmdir "$_lock" 2>/dev/null; continue
-      fi
-      _wait=$((_wait + 1))
-      [ "$_wait" -lt 50 ] || { echo '模块正在执行其他操作，请稍后重试'; exit 1; }
-      sleep 0.1
-    done
-    echo $$ > "$_lock/pid"
-    trap 'rm -f "$_lock/pid"; rmdir "$_lock" 2>/dev/null' EXIT
-    trap 'exit 130' INT TERM
-    ;;
+  agent) ;;
+  launch|launch-migrate|launch-set|compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|collect)
+    [ ! -f "$DATADIR/stopping" ] || [ "$_operation" = disarm ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
+    operation_lock || exit 1
+    _lock=$DATADIR/operation.lock ;;
 esac
 
 # ---- defaults, overridden by config.sh -------------------------------------------------------
@@ -89,7 +76,7 @@ esac
 [ -n "$ACTIVE_TARGET" ] || ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}')
 
 # the phone app checks this to know which commands/fields it can rely on
-API_VERSION=3
+API_VERSION=4
 
 resetprop_tool() {
   for t in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop resetprop; do
@@ -181,14 +168,18 @@ deployed_layer() {
 remove_deployed_layer() {
   [ -n "$1" ] || return 1
   _dn=$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)
-  rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf"
+  rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf" || return 1
   if [ -n "$_dn" ]; then rm -f "$1/$_dn"; fi
 }
 
 file_sha() { [ -f "$1" ] && sha256sum "$1" 2>/dev/null | cut -d' ' -f1 || echo ""; }
 
 json_escape() {
-  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+  printf '%s' "$1" | od -An -tu1 | LC_ALL=C awk '{ for (i=1; i<=NF; i++) {
+    n=$i; if (n==34 || n==92) printf "\\%c", n;
+    else if (n<32) printf "\\u%04x", n;
+    else printf "%c", n;
+  }}'
 }
 
 # The layer listens on an abstract unix socket ("renderdoc_<port>"), not a TCP port, so the trigger
@@ -249,7 +240,7 @@ cmd_overview() {
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"capabilities":{"overview":true,"fast_control":true},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
@@ -281,47 +272,21 @@ cmd_status() {
     _targets_json="$_targets_json{\"package\":\"$(json_escape "$pkg")\",\"installed\":$_installed,\"libdir\":\"$(json_escape "$_libdir")\",\"deployed\":$_deployed,\"deployed_sha\":\"$_dsha\",\"pid\":\"$_pid\"}"
   done
 
-  # move finished captures into the console's own folder before listing; quick mode only
-  # touches files older than a minute, so it never races the trigger's new-capture check.
-  # Output goes to a log: the status response itself must stay pure JSON.
-  collect_pending quick >>"$DATADIR/collect.log" 2>&1 || true
-
-  _caps=""
-  for pkg in $TARGETS; do
-    for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
-      [ -d "$d" ] || continue
-      for f in "$d"/*.rdc; do
-        [ -f "$f" ] || continue
-        [ -n "$_caps" ] && _caps="$_caps,"
-        _origin=media; case "$d" in */Android/data/*) _origin=data ;; esac
-        _caps="$_caps{\"name\":\"$(json_escape "$(basename "$f")")\",\"package\":\"$pkg\",\"origin\":\"$_origin\",\"path\":\"$(json_escape "$f")\",\"size\":$(stat -c %s "$f" 2>/dev/null || echo 0),\"mtime\":$(stat -c %Y "$f" 2>/dev/null || echo 0)}"
-      done
-    done
-  done
-  # captures already collected into the console's own RenderDoc folder; the package is
-  # recovered from the capture name (RenderDoc prefixes it) so the app keeps grouping by game
-  if [ -d "$COLLECT_DIR" ]; then
-    for f in "$COLLECT_DIR"/*.rdc; do
-      [ -f "$f" ] || continue
-      [ -n "$_caps" ] && _caps="$_caps,"
-      _cpkg=$(parse_capture_pkg "$(basename "$f")")
-      _caps="$_caps{\"name\":\"$(json_escape "$(basename "$f")")\",\"package\":\"$_cpkg\",\"origin\":\"media\",\"path\":\"$(json_escape "$f")\",\"size\":$(stat -c %s "$f" 2>/dev/null || echo 0),\"mtime\":$(stat -c %Y "$f" 2>/dev/null || echo 0)}"
-    done
-  fi
+  _caps=$(catalog_json)
 
   cat <<EOF
 {"api":$API_VERSION,
 "capabilities":{"overview":true,"fast_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
-"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$ACTIVE_TARGET","overlay":"$OVERLAY","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
-"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')","gles_layers":"$(getprop debug.gles.layers | tr -d '\r')"},
+"props":{"force_debuggable":"$(json_escape "$(getprop ro.force.debuggable | tr -d '\r')")","enable_gpu_debug_layers":"$(json_escape "$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')")","gpu_debug_app":"$(json_escape "$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')")","rdoc_capturenow":"$(json_escape "$(getprop debug.rdoc.capturenow | tr -d '\r')")","rdoc_overlay":"$(json_escape "$(getprop debug.rdoc.overlay | tr -d '\r')")","gles_layers":"$(json_escape "$(getprop debug.gles.layers | tr -d '\r')")"},
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
 "port":$(find_port),
 "targets":[$_targets_json],
-"captures":[$_caps]}
+"captures":$_caps}
 EOF
 }
 
@@ -342,7 +307,7 @@ cmd_control_state() {
   done
   cat <<EOF
 {"armed":$_control_armed,"targets":[$_control_targets],"compatibility":$(compat_status),
-"props":{"force_debuggable":"$(getprop ro.force.debuggable | tr -d '\r')","enable_gpu_debug_layers":"$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')","gpu_debug_app":"$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')","rdoc_capturenow":"$(getprop debug.rdoc.capturenow | tr -d '\r')","rdoc_overlay":"$(getprop debug.rdoc.overlay | tr -d '\r')","gles_layers":"$(getprop debug.gles.layers | tr -d '\r')"}}
+"props":{"force_debuggable":"$(json_escape "$(getprop ro.force.debuggable | tr -d '\r')")","enable_gpu_debug_layers":"$(json_escape "$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')")","gpu_debug_app":"$(json_escape "$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')")","rdoc_capturenow":"$(json_escape "$(getprop debug.rdoc.capturenow | tr -d '\r')")","rdoc_overlay":"$(json_escape "$(getprop debug.rdoc.overlay | tr -d '\r')")","gles_layers":"$(json_escape "$(getprop debug.gles.layers | tr -d '\r')")"}}
 EOF
 }
 
@@ -362,11 +327,8 @@ cmd_control() {
 }
 
 # ---- root-side agent (see bin/rdoc-agent.sh: how the console app reaches root on this ROM) ----
-agent_pid() { [ -f "$DATADIR/agent.pid" ] && cat "$DATADIR/agent.pid" 2>/dev/null || echo ""; }
-agent_running() {
-  _p=$(agent_pid)
-  [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null
-}
+agent_pid() { [ -f "$DATADIR/agent.pid" ] && awk '{print $1}' "$DATADIR/agent.pid" 2>/dev/null || echo ""; }
+agent_running() { pid_record_alive "$DATADIR/agent.pid" rdoc-agent.sh; }
 
 cmd_agent() {
   case "$1" in
@@ -375,9 +337,9 @@ cmd_agent() {
       # A manager WebUI shell inherits its app mount namespace. Enter init's mount
       # namespace when possible so app-private paths and target lib directories agree.
       if command -v nsenter >/dev/null 2>&1 && nsenter -t 1 -m -- true 2>/dev/null; then
-        nohup nsenter -t 1 -m -- sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+        nohup nsenter -t 1 -m -- sh "$MODDIR/bin/rdoc-agent.sh" 8>&- >/dev/null 2>&1 &
       else
-        nohup sh "$MODDIR/bin/rdoc-agent.sh" >/dev/null 2>&1 &
+        nohup sh "$MODDIR/bin/rdoc-agent.sh" 8>&- >/dev/null 2>&1 &
       fi
       sleep 1
       if agent_running; then echo "agent started (pid $(agent_pid))"; else echo "agent failed to start"; return 1; fi
@@ -392,7 +354,7 @@ cmd_agent() {
   esac
 }
 
-cmd_arm() {
+_cmd_arm_impl() {
   _pkgs=$*
   [ -n "$_pkgs" ] || _pkgs=$(first_target)
   _so=$(so_path)
@@ -406,44 +368,20 @@ cmd_arm() {
 "
   done
 
-  _rp=$(resetprop_tool)
-  if [ "$FORCE_DEBUGGABLE" = 1 ]; then
-    if [ -n "$_rp" ]; then "$_rp" ro.force.debuggable 1; else setprop ro.force.debuggable 1; fi
-  fi
-  if [ "$SETTINGS_GATE" = 1 ]; then
-    _list=$(echo "$_pkgs" | tr ' ' ',')
-    settings put global enable_gpu_debug_layers 1
-    # older Android reads gpu_debug_app, 11+ also honours gpu_debug_layer_app; set both to be safe
-    settings put global gpu_debug_app "$(echo "$_pkgs" | awk '{print $1}')"
-    settings put global gpu_debug_layer_app "$_list"
-    settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
-    # The settings above only gate GLES layering; the EGL loader reads the library
-    # list from this property, and while it is empty a GLES-only app renders without
-    # the layer (no overlay, no captures) even though the Vulkan side still works.
-    # Per-target compat can deploy under different names, so list every name this
-    # arm produces; the loader accepts a comma list and skips names a target lacks.
-    _gles=
-    for _line in $_roll; do
-      _n=${_line#*=}
-      case ":$_gles:" in *":$_n:"*) ;; *) _gles="${_gles:+$_gles,}$_n" ;; esac
-    done
-    settings put global gpu_debug_layers_gles "$_gles"
-    prop_set debug.gles.layers "$_gles"
-  fi
-
   _ok=0
   for _line in $_roll; do
     pkg=${_line%%=*}
     _deploy_file=${_line#*=}
     _libdir=$(app_libdir "$pkg" 2>/dev/null)
-    if [ -z "$_libdir" ]; then echo "  $pkg: not installed"; continue; fi
-    if [ ! -d "$_libdir" ]; then echo "  $pkg: no arm64 lib dir ($_libdir)"; continue; fi
+    if [ -z "$_libdir" ]; then echo "  $pkg: not installed"; return 1; fi
+    if [ ! -d "$_libdir" ]; then echo "  $pkg: no arm64 lib dir ($_libdir)"; return 1; fi
     # Never replace a library while the application can still execute its mapping.
     if [ -n "$(pidof "$pkg" 2>/dev/null)" ]; then
-      am force-stop "$pkg" || { echo "  $pkg: stop failed"; continue; }
+      am force-stop "$pkg" || { echo "  $pkg: stop failed"; return 1; }
     fi
-    remove_deployed_layer "$_libdir" || { echo "  $pkg: cleanup failed"; continue; }
-    cp -f "$_so" "$_libdir/$_deploy_file" || { echo "  $pkg: copy failed"; continue; }
+    remove_deployed_layer "$_libdir" || { echo "  $pkg: cleanup failed"; return 1; }
+    cp -f "$_so" "$_libdir/$_deploy_file" || { echo "  $pkg: copy failed"; return 1; }
+    cmp -s "$_so" "$_libdir/$_deploy_file" || { echo "  $pkg: copied bytes differ"; return 1; }
     chown system:system "$_libdir/$_deploy_file" 2>/dev/null
     chmod 644 "$_libdir/$_deploy_file" 2>/dev/null
     chcon u:object_r:apk_data_file:s0 "$_libdir/$_deploy_file" 2>/dev/null
@@ -457,7 +395,7 @@ cmd_arm() {
     } > "$_libdir/parasite-compat.conf"; then
       remove_deployed_layer "$_libdir"
       echo "  $pkg: profile write failed"
-      continue
+      return 1
     fi
     chmod 644 "$_libdir/parasite-compat.conf"
     chcon u:object_r:apk_data_file:s0 "$_libdir/parasite-compat.conf" 2>/dev/null
@@ -469,11 +407,36 @@ cmd_arm() {
     _ok=1
   done
 
+  _rp=$(resetprop_tool)
+  if [ "$FORCE_DEBUGGABLE" = 1 ]; then
+    prop_set ro.force.debuggable 1 || return 1
+  fi
+  if [ "$SETTINGS_GATE" = 1 ]; then
+    _list=$(echo "$_pkgs" | tr ' ' ',')
+    settings put global enable_gpu_debug_layers 1 || return 1
+    # older Android reads gpu_debug_app, 11+ also honours gpu_debug_layer_app; set both to be safe
+    settings put global gpu_debug_app "$(echo "$_pkgs" | awk '{print $1}')" || return 1
+    settings put global gpu_debug_layer_app "$_list" || return 1
+    settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture || return 1
+    # The settings above only gate GLES layering; the EGL loader reads the library
+    # list from this property, and while it is empty a GLES-only app renders without
+    # the layer (no overlay, no captures) even though the Vulkan side still works.
+    # Per-target compat can deploy under different names, so list every name this
+    # arm produces; the loader accepts a comma list and skips names a target lacks.
+    _gles=
+    for _line in $_roll; do
+      _n=${_line#*=}
+      case ":$_gles:" in *":$_n:"*) ;; *) _gles="${_gles:+$_gles,}$_n" ;; esac
+    done
+    settings put global gpu_debug_layers_gles "$_gles" || return 1
+    prop_set debug.gles.layers "$_gles" || return 1
+  fi
+
   # a nonce left over from a previous session would otherwise capture the first frame of whatever
   # launches next, which is surprising if you did not ask for it
-  prop_set debug.rdoc.capturenow ""
+  prop_set debug.rdoc.capturenow "" || return 1
   case "$OVERLAY" in
-    0|1) prop_set debug.rdoc.overlay "$OVERLAY"; echo "  debug.rdoc.overlay=$OVERLAY" ;;
+    0|1) prop_set debug.rdoc.overlay "$OVERLAY" || return 1; echo "  debug.rdoc.overlay=$OVERLAY" ;;
   esac
 
   [ "$_ok" = 1 ] || { echo 'ERROR: no layer deployed'; return 1; }
@@ -481,7 +444,7 @@ cmd_arm() {
   echo "arm done. launch the app, then: rdoc.sh trigger  (mode: $TRIGGER_MODE)"
 }
 
-cmd_disarm() {
+_cmd_disarm_impl() {
   _pkgs=$*
   [ -n "$_pkgs" ] || _pkgs=$TARGETS
   for pkg in $_pkgs; do
@@ -491,22 +454,24 @@ cmd_disarm() {
     [ -n "$_libdir" ] && remove_deployed_layer "$_libdir" && echo "  $pkg: layer removed"
   done
 
-  _rp=$(resetprop_tool)
-  if [ -n "$_rp" ]; then "$_rp" ro.force.debuggable 0 2>/dev/null; else setprop ro.force.debuggable 0; fi
-  settings put global enable_gpu_debug_layers 0 2>/dev/null
-  settings delete global gpu_debug_app 2>/dev/null
-  settings delete global gpu_debug_layer_app 2>/dev/null
-  settings delete global gpu_debug_layers 2>/dev/null
-  settings delete global gpu_debug_layers_gles 2>/dev/null
-  for p in debug.gles.layers debug.vulkan.layers debug.rdoc.IGNORE_LAYERS debug.rdoc.injectfrom debug.rdoc.foreigndestroy debug.rdoc.capturenow debug.rdoc.overlay; do
-    prop_set "$p" ""
+  _clear_failed=0
+  prop_set ro.force.debuggable 0 || _clear_failed=1
+  settings put global enable_gpu_debug_layers 0 2>/dev/null || _clear_failed=1
+  for _clear_key in gpu_debug_app gpu_debug_layer_app gpu_debug_layers gpu_debug_layers_gles; do
+    settings delete global "$_clear_key" 2>/dev/null || _clear_failed=1
   done
+  for p in debug.gles.layers debug.vulkan.layers debug.rdoc.IGNORE_LAYERS debug.rdoc.injectfrom debug.rdoc.foreigndestroy debug.rdoc.capturenow debug.rdoc.overlay; do
+    prop_set "$p" "" || _clear_failed=1
+  done
+  [ "$_clear_failed" = 0 ] || { echo 'ERROR: properties/settings cleanup incomplete; retry disarm'; return 1; }
   set_card "$(card_text disarmed)"
   echo "disarm done."
 }
 
 cmd_trigger() {
   _frames=${1:-1}
+  case "$_frames" in ''|*[!0-9]*) echo 'frames must be 1..10'; return 1 ;; esac
+  [ "$_frames" -ge 1 ] && [ "$_frames" -le 10 ] || return 1
   _mode=${2:-$TRIGGER_MODE}
 
   if [ -z "$(_first_target_pid)" ]; then
@@ -631,42 +596,7 @@ cmd_captures() {
 }
 
 # the .rdc files are ~600MB each and live in the app's media folder, so the UI offers a delete
-cmd_delete() {
-  _what=$1
-  [ -n "$_what" ] || { echo "usage: rdoc.sh delete <name|all>"; return 1; }
-  # collected captures live in the console's own RenderDoc folder; the same command covers them
-  if [ "$_what" = "all" ]; then
-    for pkg in $TARGETS; do
-      for f in "$COLLECT_DIR"/*.rdc; do
-        [ -f "$f" ] || continue
-        [ "$(parse_capture_pkg "$(basename "$f")")" = "$pkg" ] || continue
-        rm -f "$f" && echo "  deleted $(basename "$f") from $COLLECT_DIR"
-      done
-    done
-  else
-    case "$_what" in
-      */*|*..*) echo "  refusing path: $_what" ;;
-      *) [ -f "$COLLECT_DIR/$_what" ] && rm -f "$COLLECT_DIR/$_what" && echo "  deleted $_what" ;;
-    esac
-  fi
-  for pkg in $TARGETS; do
-    for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
-      [ -d "$d" ] || continue
-      if [ "$_what" = "all" ]; then
-        _n=$(ls "$d"/*.rdc 2>/dev/null | wc -l)
-        rm -f "$d"/*.rdc
-        echo "  deleted $_n capture(s) from $d"
-      else
-        case "$_what" in
-          */*|*..*) echo "  refusing path: $_what"; continue ;;
-        esac
-        if [ -f "$d/$_what" ]; then
-          rm -f "$d/$_what" && echo "  deleted $_what"
-        fi
-      fi
-    done
-  done
-}
+cmd_delete() { echo 'API 4: use capture delete ID or capture delete-all --all'; return 1; }
 
 cmd_launch() {
   _pkg=$(first_target)
@@ -713,6 +643,7 @@ cmd_set() {
   esac
   case "$_k" in
     targets)
+      [ -n "$_v" ] || { echo 'at least one target required'; return 1; }
       for _pkg in $_v; do valid_package "$_pkg" || return 1; done
       TARGETS=$_v ;;
     active_target)
@@ -777,11 +708,14 @@ cmd_action() {
 
 . "$MODDIR/bin/rdoc-compat.sh"
 . "$MODDIR/bin/rdoc-files.sh"
+. "$MODDIR/bin/rdoc-catalog.sh"
 . "$MODDIR/bin/rdoc-about.sh"
 . "$MODDIR/bin/rdoc-launch.sh"
+. "$MODDIR/bin/rdoc-deploy.sh"
 
 # Read-only status/info calls never migrate. Locked commands bind legacy state before switching.
 if [ "$_lock" = "$DATADIR/operation.lock" ]; then
+  recover_deployment > "$DATADIR/deployment-recovery.log" 2>&1 || { cat "$DATADIR/deployment-recovery.log" >&2; exit 1; }
   launch_migrate || { echo '启动入口配置迁移失败'; exit 1; }
 fi
 
@@ -797,6 +731,7 @@ case "$1" in
   arm) shift; cmd_arm "$@" ;;
   disarm) shift; cmd_disarm "$@" ;;
   trigger) shift; cmd_trigger "$@" ;;
+  scan-layers) cmd_scan_layers ;;
   captures) shift; cmd_captures "$@" ;;
   delete) shift; cmd_delete "$@" ;;
   collect) shift; cmd_collect "$@" ;;

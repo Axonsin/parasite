@@ -18,6 +18,8 @@ import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 import java.io.File
 import java.security.MessageDigest
@@ -39,6 +41,43 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         const val SCRIPT = "$MODULE_DIR/bin/rdoc.sh"
     }
 
+    @Volatile private var disposed = false
+    private val pending = ConcurrentHashMap.newKeySet<OnceResult>()
+    private val methodChannel = MethodChannel(engine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
+    private val overlayChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/overlay")
+    private val logChannel = EventChannel(engine.dartExecutor.binaryMessenger, LOG_CHANNEL)
+    private class OnceResult(val owner: ModuleChannel, val raw: MethodChannel.Result) : MethodChannel.Result {
+        private val complete = AtomicBoolean(false)
+        private fun finish(action: () -> Unit) {
+            owner.activity.runOnUiThread {
+                if (!complete.compareAndSet(false, true)) return@runOnUiThread
+                owner.pending.remove(this)
+                if (!owner.disposed) action()
+            }
+        }
+        override fun success(value: Any?) = finish { raw.success(value) }
+        override fun error(code: String, message: String?, details: Any?) = finish { raw.error(code, message, details) }
+        override fun notImplemented() = finish { raw.notImplemented() }
+        fun abort() { if (complete.compareAndSet(false, true)) raw.error("CLOSED", "Activity 已清理，请重试", null) }
+    }
+    private fun submit(result: MethodChannel.Result, action: () -> Unit) {
+        if (disposed) { result.error("CLOSED", "Activity 已清理", null); return }
+        try { pool.execute { try { if (!disposed) action() } catch (e: Exception) { result.error("IO", e.message, null) } } }
+        catch (e: java.util.concurrent.RejectedExecutionException) { result.error("CLOSED", e.message, null) }
+    }
+    fun dispose() {
+        if (disposed) return
+        pending.toList().forEach { it.abort() }; pending.clear()
+        disposed = true
+        pendingSave.take()
+        stopLog(); logSink = null; clearOverlayListener()
+        notifications.dispose()
+        pool.shutdownNow()
+        methodChannel.setMethodCallHandler(null)
+        overlayChannel.setStreamHandler(null); logChannel.setStreamHandler(null)
+    }
+    private val activeThumbs = ConcurrentHashMap.newKeySet<String>()
+    private fun pruneThumbs(folder: File) = trimThumbnailCache(folder, activeThumbs)
     private var overlayListener: ((Boolean) -> Unit)? = null
 
     fun clearOverlayListener() {
@@ -48,15 +87,18 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
     private val pool = Executors.newCachedThreadPool()
     val notifications = NotificationPermission(activity)
-    private var saveResult: MethodChannel.Result? = null
-    private var saveArgs: Map<String, Any?>? = null
+    private val pendingSave = PendingLaunch<Pair<MethodChannel.Result, Map<String, Any?>>>()
 
 
 
     fun register() {
-        MethodChannel(engine.dartExecutor.binaryMessenger, METHOD_CHANNEL).setMethodCallHandler { call, result ->
+        methodChannel.setMethodCallHandler { call, rawResult ->
+            val requestStarted = android.os.SystemClock.elapsedRealtime()
+            val result = OnceResult(this, rawResult)
+            pending.add(result)
+            if (disposed) { result.error("CLOSED", "Activity 已清理", null); return@setMethodCallHandler }
             when (call.method) {
-                "environmentInfo" -> pool.execute {
+                "environmentInfo" -> submit(result) {
                     try {
                         val info = EnvironmentInfo(activity).collect()
                         activity.runOnUiThread { result.success(info) }
@@ -71,26 +113,20 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 "exec" -> {
                     val cmd = call.argument<String>("cmd") ?: ""
                     val timeout = (call.argument<Int>("timeoutMs") ?: 15000).toLong()
-                    pool.execute {
+                    submit(result) {
                         val args = call.argument<List<String>>("args")
-                        val r = if (args != null) AgentClient.exec(activity, args, timeout)
-                            else AgentClient.exec(activity, cmd, timeout)
+                        val r = if (args != null) AgentClient.exec(activity, args, timeout, requestStarted)
+                            else AgentClient.exec(activity, cmd, timeout, requestStarted)
+                        if (r.ok && (args == listOf("status") || cmd == "status")) {
+                            val captures = JSONObject(r.stdout).optJSONArray("captures")
+                            if (captures != null) ExportStore.migrate(activity, captures)
+                        }
                         activity.runOnUiThread {
                             result.success(mapOf("code" to r.code, "stdout" to r.stdout, "stderr" to r.stderr))
                         }
                     }
                 }
-                "shell" -> {
-                    val cmd = call.argument<String>("cmd") ?: ""
-                    val timeout = (call.argument<Int>("timeoutMs") ?: 15000).toLong()
-                    pool.execute {
-                        val r = AgentClient.shell(activity, cmd, timeout)
-                        activity.runOnUiThread {
-                            result.success(mapOf("code" to r.code, "stdout" to r.stdout, "stderr" to r.stderr))
-                        }
-                    }
-                }
-                "listActivities" -> pool.execute {
+                "listActivities" -> submit(result) {
                     try {
                         val pkg = call.argument<String>("package") ?: ""
                         require(pkg.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package" }
@@ -119,7 +155,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                         activity.runOnUiThread { result.error("ACTIVITY_LIST", e.message, null) }
                     }
                 }
-                "listApps" -> pool.execute {
+                "listApps" -> submit(result) {
                     try {
                         val apps = listApps()
                         activity.runOnUiThread { result.success(apps) }
@@ -128,7 +164,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                         activity.runOnUiThread { result.error("APP_LIST", e.message, null) }
                     }
                 }
-                "agentState" -> pool.execute {
+                "agentState" -> submit(result) {
                     // the agent answering *is* the check: there is no su to probe on this ROM
                     val r = AgentClient.exec(activity, "agent status", 12000)
                     activity.runOnUiThread {
@@ -139,38 +175,43 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 "notificationState" -> result.success(notifications.state())
                 "requestNotificationPermission" -> notifications.request(result, call.argument<Boolean>("force") == true)
                 "notificationSettings" -> { notifications.openSettings(); result.success(null) }
-                "thumbnail" -> pool.execute {
-                    val pkg = call.argument<String>("package") ?: ""
-                    val origin = call.argument<String>("origin") ?: "media"
-                    val name = call.argument<String>("name") ?: ""
-                    val identity = "$pkg/$origin/$name/${call.argument<Number>("mtime")}/${call.argument<Number>("size")}"
-                    val key = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
-                        .joinToString("") { "%02x".format(it) }
-                    val folder = File(activity.filesDir, "captures/thumbs").apply { mkdirs() }
-                    val image = File(folder, "$key.jpg")
-                    if (!image.exists()) image.createNewFile()
-                    val r = if (image.length() > 0) null else AgentClient.exec(activity,
-                        listOf("capture", "thumbnail", pkg, origin, name, image.absolutePath), 30000)
-                    activity.runOnUiThread { result.success(if (r == null || r.ok) image.absolutePath else null) }
+                "thumbnail" -> submit(result) {
+                    val id = call.argument<String>("capture_id") ?: ""
+                    require(id.matches(Regex("[a-f0-9]{32}"))) { "缺少捕获 ID，请刷新列表" }
+                    val folder = File(activity.filesDir, "captures/thumbs").apply { check(mkdirs() || isDirectory) }
+                    val image = File(folder, "$id.jpg")
+                    activeThumbs.add(image.name)
+                    try {
+                        check(image.exists() || image.createNewFile())
+                        val r = if (image.length() > 0) null else AgentClient.exec(activity,
+                            listOf("capture", "thumbnail", id, image.absolutePath), 30000, requestStarted)
+                        if (r != null && !r.ok) { image.delete(); error(r.text) }
+                        image.setLastModified(System.currentTimeMillis())
+                        result.success(image.absolutePath)
+                    } finally { activeThumbs.remove(image.name); pruneThumbs(folder) }
                 }
+
                 "startExport" -> {
                     val args = (call.arguments as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: emptyMap()
                     if (Build.VERSION.SDK_INT < 29) {
-                        if (saveResult != null) { result.error("BUSY", "保存对话框已打开", null); return@setMethodCallHandler }
-                        saveResult = result; saveArgs = args
-                        activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
-                            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                            .putExtra(Intent.EXTRA_TITLE, args["name"] as? String), 7302)
-                    } else startExport(args, null, result)
+                        try {
+                            val started = pendingSave.launch(result to args) {
+                                activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                    .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                                    .putExtra(Intent.EXTRA_TITLE, args["name"] as? String), 7302)
+                            }
+                            if (!started) result.error("BUSY", "保存对话框已打开", null)
+                        } catch (e: Exception) { result.error("SAVE", e.message, null) }
+                    } else submit(result) { startExport(args, null, result) }
                 }
-                "exportState" -> result.success(ExportStore.list(activity).map { jsonMap(it) })
-                "cancelExport" -> {
+                "exportState" -> submit(result) { result.success(ExportStore.list(activity).map { jsonMap(it) }) }
+                "cancelExport" -> submit(result) {
                     val id = call.argument<String>("id") ?: ""
                     CaptureExportService.cancel(activity, id)
                     result.success(null)
                 }
-                "deleteExport" -> {
+                "deleteExport" -> submit(result) {
                     val id = call.argument<String>("id") ?: ""
                     try {
                         ExportStore.delete(activity, id)
@@ -225,18 +266,17 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             }
         }
 
-        EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/overlay")
-            .setStreamHandler(object : EventChannel.StreamHandler {
+        overlayChannel.setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(args: Any?, sink: EventChannel.EventSink) {
                     clearOverlayListener()
-                    overlayListener = { running -> sink.success(running) }
+                    overlayListener = { running -> if (!disposed) sink.success(running) }
                     OverlayBridge.runningListeners.add(overlayListener!!)
                     sink.success(OverlayService.running)
                 }
                 override fun onCancel(args: Any?) { clearOverlayListener() }
             })
 
-        EventChannel(engine.dartExecutor.binaryMessenger, LOG_CHANNEL).setStreamHandler(
+        logChannel.setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(args: Any?, sink: EventChannel.EventSink) {
                     logSink = sink
@@ -306,14 +346,15 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     }
 
     fun saveResult(code: Int, data: Intent?): Boolean {
-        val result = saveResult ?: return false
+        val request = pendingSave.take() ?: return false
+        val result = request.first
+        val args = request.second
         if (code == Activity.RESULT_OK && data?.data != null) {
             runCatching { activity.contentResolver.takePersistableUriPermission(data.data!!,
                 data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) }
-            startExport(saveArgs ?: emptyMap(), data.data.toString(), result)
-        }
-        else result.success(null)
-        saveResult = null; saveArgs = null; return true
+            submit(result) { startExport(args, data.data.toString(), result) }
+        } else result.success(null)
+        return true
     }
     private fun jsonMap(json: JSONObject): Map<String, Any?> = json.keys().asSequence().associateWith {
         val value = json.opt(it); if (value == JSONObject.NULL) null else value
@@ -398,19 +439,19 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         stopLog()
         logThread = Thread {
             val seen = LinkedHashSet<String>()
-            while (!Thread.currentThread().isInterrupted) {
+            while (!disposed && !Thread.currentThread().isInterrupted) {
                 val r = AgentClient.exec(activity, "log $lines", 15000)
                 val body = r.stdout.trim()
                 if (body.isNotEmpty()) {
                     body.split('\n').forEach { l ->
-                        if (seen.add(l)) activity.runOnUiThread { logSink?.success(l) }
+                        if (seen.add(l)) activity.runOnUiThread { if (!disposed) logSink?.success(l) }
                     }
                     while (seen.size > 4000) seen.remove(seen.first())
                 } else if (!r.ok) {
                     // synthetic status lines (agent timeouts and the like) carry no logcat
                     // timestamp of their own; give them the same bracketed shape so the
                     // log tab reads uniformly
-                    activity.runOnUiThread { logSink?.success("${logStamp()} ${r.text}") }
+                    activity.runOnUiThread { if (!disposed) logSink?.success("${logStamp()} ${r.text}") }
                 }
                 try {
                     Thread.sleep(2000)

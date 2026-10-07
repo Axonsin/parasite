@@ -3,6 +3,7 @@ import 'settings_widgets.dart';
 import 'capture_preview.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -13,37 +14,54 @@ import 'about_page.dart';
 // ---------------------------------------------------------------- captures
 
 class CapturesPage extends StatefulWidget {
-  const CapturesPage({super.key});
+  final bool active;
+  const CapturesPage({super.key, this.active = true});
   @override
   State<CapturesPage> createState() => _CapturesPageState();
 }
 
-class _CapturesPageState extends State<CapturesPage> {
+class _CapturesPageState extends State<CapturesPage> with WidgetsBindingObserver {
+  bool _foreground = true;
+  bool _polling = false;
   Timer? _timer;
   List<Map<String, dynamic>> _jobs = [];
   Map<String, dynamic> _notifications = {};
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = WidgetsBinding.instance.lifecycleState == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _updatePolling();
+  }
+
+  @override
+  void didUpdateWidget(CapturesPage oldWidget) { super.didUpdateWidget(oldWidget); _updatePolling(); }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) { _foreground = state == AppLifecycleState.resumed; _updatePolling(); }
+  void _updatePolling() {
+    _timer?.cancel(); _timer = null;
+    if (!widget.active || !_foreground) return;
     _poll();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
   }
-
   Future<void> _poll() async {
+    if (_polling || !widget.active || !_foreground || !mounted) return;
+    _polling = true;
     try {
       final jobs = await Bridge.exports();
       final notifications = await Bridge.notificationState();
-      if (mounted) {
+      if (mounted && widget.active && _foreground) {
         setState(() {
           _jobs = jobs;
           _notifications = notifications;
         });
       }
-    } catch (_) {}
+    } catch (_) {} finally { _polling = false; }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -52,10 +70,10 @@ class _CapturesPageState extends State<CapturesPage> {
   Widget build(BuildContext context) {
     final state = appState.state;
     final caps = state?.captures ?? const <CaptureFile>[];
-    final modern = (state?.api ?? 0) >= 3;
+    final modern = (state?.api ?? 0) == 4;
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     return RefreshIndicator(
-      onRefresh: appState.refresh,
+      onRefresh: () async { await Parasite.syncCaptures(); await appState.refresh(); },
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -71,7 +89,7 @@ class _CapturesPageState extends State<CapturesPage> {
                     ),
                   ),
                   TextButton.icon(
-                    onPressed: appState.busy || caps.isEmpty
+                    onPressed: appState.busy || caps.isEmpty || !modern
                         ? null
                         : () async {
                             final ok = await showDialog<bool>(
@@ -94,28 +112,7 @@ class _CapturesPageState extends State<CapturesPage> {
                               ),
                             );
                             if (ok == true) {
-                              await appState.run('删除全部产物', () async {
-                                if (modern) {
-                                  // the page lists every game, so the button
-                                  // clears configured targets plus every game
-                                  // still holding captures, not just the active one
-                                  final pkgs = <String>{
-                                    for (final t in state!.targetList)
-                                      t.package,
-                                    for (final c in state.captures)
-                                      if (c.package.isNotEmpty) c.package,
-                                  };
-                                  for (final p in pkgs) {
-                                    await Parasite.deleteTarget(p);
-                                  }
-                                  return const ExecResult(
-                                    code: 0,
-                                    stdout: '已删除全部目标的产物',
-                                    stderr: '',
-                                  );
-                                }
-                                return Parasite.deleteAll();
-                              });
+                              await appState.run('删除全部产物', Parasite.deleteAll);
                             }
                           },
                     icon: const Icon(Icons.delete_sweep),
@@ -133,7 +130,7 @@ class _CapturesPageState extends State<CapturesPage> {
           if (!modern)
             const Padding(
               padding: EdgeInsets.all(12),
-              child: Text('缩略图、导出和多目标管理需要模块 API 3'),
+              child: Text('请同步升级 App 与模块至 API 4 后操作产物'),
             ),
           if (modern &&
               _notifications.isNotEmpty &&
@@ -241,7 +238,10 @@ class _CaptureTileState extends State<CaptureTile> {
                 ),
               ),
               title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-              subtitle: Text(c.sizeText),
+              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.sizeText),
+                if (c.package.isEmpty) const Text('来源未知'),
+              ]),
             ),
             Row(
               children: [
@@ -272,14 +272,9 @@ class _CaptureTileState extends State<CaptureTile> {
                     IconButton(
                       icon: const Icon(Icons.delete_outline),
                       tooltip: '删除 ${c.name}',
-                      onPressed: appState.busy
+                      onPressed: appState.busy || !widget.modern
                           ? null
-                          : () => appState.run(
-                              '删除 ${c.name}',
-                              () => widget.modern
-                                  ? Parasite.deleteFile(c)
-                                  : Parasite.deleteCapture(c.name),
-                            ),
+                          : () => appState.run('删除 ${c.name}', () => Parasite.deleteFile(c)),
                     ),
                   ],
                 ),
@@ -329,6 +324,9 @@ class _CaptureTileState extends State<CaptureTile> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text(
+              '来源：${c.package.isEmpty ? '来源未知' : c.package} · ${c.origin}\n${c.storageName.isEmpty ? c.name : c.storageName}',
+            )),
             ListTile(
               leading: const Icon(Icons.download),
               title: const Text('导出到 Download'),
@@ -420,7 +418,11 @@ class _ExportJobCard extends StatelessWidget {
                       else
                         TextButton.icon(
                           onPressed: () => appState.run('重试导出', () async {
-                            await Bridge.startExport(CaptureFile.fromMap(j));
+                            final id = j['capture_id'] as String? ?? '';
+                            if (id.isEmpty) throw StateError('历史记录无法唯一匹配，请在产物列表重新选择文件');
+                            final file = appState.state?.captures.where((c) => c.captureId == id).firstOrNull;
+                            if (file == null) throw StateError('原文件已替换或删除，请重新选择文件');
+                            await Bridge.startExport(file);
                             return const ExecResult(
                               code: 0,
                               stdout: '导出任务已启动',
@@ -805,15 +807,13 @@ class SettingsPage extends StatelessWidget {
               armed: s.armed,
               pending: appState.compatPending(s.activeTarget),
               onChanged: (key, value) {
-                appState.markCompatEdited(s.activeTarget);
                 appState.run(
                   '保存兼容设置',
-                  () => Bridge.moduleArgs([
-                    'compat-set',
-                    s.activeTarget,
-                    key,
-                    value,
-                  ]),
+                  () async {
+                    final result = await Bridge.moduleArgs(['compat-set', s.activeTarget, key, value]);
+                    if (result.ok) appState.markCompatEdited(s.activeTarget);
+                    return result;
+                  },
                 );
               },
             ),
@@ -924,27 +924,17 @@ class _SoImportTileState extends State<_SoImportTile> {
   List<String> _found = const [];
   bool _scanning = false;
 
-  static const _dirs = [
-    '/sdcard/Download',
-    '/sdcard/Documents',
-    '/sdcard/Android/media/com.rdcparasite.console/files',
-    '/storage/emulated/0/Download',
-  ];
-
+  String _scanError = '';
   Future<void> _scan() async {
-    setState(() => _scanning = true);
-    final r = await Bridge.shell(
-      "for d in ${_dirs.join(' ')}; do [ -d \$d ] && ls -1 \"\$d\"/*.so 2>/dev/null; done",
-    );
-    if (!mounted) return;
-    setState(() {
-      _scanning = false;
-      _found = r.stdout
-          .split('\n')
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-    });
+    setState(() { _scanning = true; _scanError = ''; });
+    try {
+      final result = await Bridge.moduleArgs(['scan-layers']);
+      if (!result.ok) throw StateError(result.text);
+      final files = (jsonDecode(result.stdout) as Map)['layers'] as List;
+      if (mounted) setState(() => _found = files.cast<String>().toSet().toList());
+    } catch (e) {
+      if (mounted) setState(() => _scanError = '扫描失败，可重试：$e');
+    } finally { if (mounted) setState(() => _scanning = false); }
   }
 
   Future<void> _import(String path) async {
@@ -961,7 +951,7 @@ class _SoImportTileState extends State<_SoImportTile> {
       children: [
         SettingsRow(
           title: '导入捕获层',
-          subtitle: '从 Download/Documents 扫描 arm64 的 libVkLayer_*.so，校验入口后备份并替换；先解除武装，导入后重新武装生效',
+          subtitle: '从 Download 与模块目录扫描 arm64 的 libVkLayer_*.so，校验入口后备份并替换；先解除武装，导入后重新武装生效',
           trailing: TextButton.icon(
             icon: _scanning
                 ? const SizedBox(
@@ -972,11 +962,12 @@ class _SoImportTileState extends State<_SoImportTile> {
                 : const Icon(Icons.search),
             label: Text(_scanning ? '扫描中…' : '扫描层文件'),
             onPressed:
-                _scanning || appState.busy || (appState.state?.api ?? 0) < 3
+                _scanning || appState.busy || (appState.state?.api ?? 0) < 4
                 ? null
                 : _scan,
           ),
         ),
+        if (_scanError.isNotEmpty) Text(_scanError),
         for (final f in _found)
           SettingsRow(
             title: f.split('/').last,
@@ -986,7 +977,7 @@ class _SoImportTileState extends State<_SoImportTile> {
               onPressed:
                   appState.busy ||
                       (appState.state?.armed ?? false) ||
-                      (appState.state?.api ?? 0) < 3
+                      (appState.state?.api ?? 0) < 4
                   ? null
                   : () => _import(f),
               child: const Text('导入'),
@@ -996,8 +987,8 @@ class _SoImportTileState extends State<_SoImportTile> {
           Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
-              (appState.state?.api ?? 0) < 3
-                  ? '安全导入和诊断导出需要升级至模块 API 3'
+              (appState.state?.api ?? 0) < 4
+                  ? '安全导入和诊断导出需要升级至模块 API 4'
                   : '点击“扫描层文件”查找可导入的 .so 文件',
               style: const TextStyle(fontSize: 12),
             ),

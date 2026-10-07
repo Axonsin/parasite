@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# API 3 file operations. Sourced by rdoc.sh; worker mode is also run as a separate process.
+# API 4 file operations. Sourced by rdoc.sh; worker mode is also run as a separate process.
 valid_package() {
   case "$1" in ''|*[!a-zA-Z0-9_.]*) echo 'invalid package'; return 1 ;; esac
 }
@@ -25,15 +25,7 @@ cmd_target_remove() {
   cmd_set targets "$_list"
 }
 capture_path() {
-  # any package is allowed: the timeline lists captures of targets that were
-  # removed from config later, and their delete / thumbnail / export must work
-  valid_package "$1" >/dev/null || return 1
-  case "$2" in media|data) ;; *) return 1 ;; esac
-  case "$3" in ''|*/*|*..*) return 1 ;; *.rdc) ;; *) return 1 ;; esac
-  # a collected capture lives in the console's own media folder; check it first so delete,
-  # thumbnail and export keep resolving after collection moved the file out of the game folder
-  if [ -f "$COLLECT_DIR/$3" ]; then echo "$COLLECT_DIR/$3"; return 0; fi
-  printf '/sdcard/Android/%s/%s/files/RenderDoc/%s\n' "$2" "$1" "$3"
+  capture_resolve "$1"
 }
 app_output() {
   case "$1" in
@@ -75,53 +67,41 @@ parse_capture_pkg() {
 
 _collect_one() {
   _co_src=$1
-  _co_name=$(basename "$_co_src")
-  # same name twice (a stale copy left behind by an interrupted pass): keep the newer one
-  if [ -f "$COLLECT_LOWER/$_co_name" ]; then
-    _co_dst=$COLLECT_LOWER/$_co_name
-  elif [ -f "$COLLECT_DIR/$_co_name" ]; then
-    _co_dst=$COLLECT_DIR/$_co_name
-  else
-    _co_dst=""
+  _co_origin=media; case "$1" in */Android/data/*) _co_origin=data ;; esac
+  catalog_register "$1" "$pkg" "$_co_origin" source || return 1
+  capture_pin "$CID" >/dev/null 2>&1 || return 0
+  mkdir -p "$COLLECT_DIR" || { exec 7>&-; return 1; }
+  CTARGET=$COLLECT_DIR/$CNAME
+  [ ! -e "$CTARGET" ] || CTARGET=$COLLECT_DIR/${CNAME%.rdc}--$CID.rdc
+  [ ! -e "$CTARGET" ] || { exec 7>&-; return 1; }
+  CLOCATION=moving; catalog_write || { exec 7>&-; return 1; }
+  _co_low=$(printf '%s' "$CPATH" | sed 's|^/sdcard/|/data/media/0/|')
+  _co_lowdest=$COLLECT_LOWER/$(basename "$CTARGET")
+  if mv -n "$CPATH" "$CTARGET" 2>/dev/null || { [ -f "$_co_low" ] && mkdir -p "$COLLECT_LOWER" && mv -n "$_co_low" "$_co_lowdest"; }; then
+    ! capture_signature "$CPATH" >/dev/null || { exec 7>&-; return 1; }
+    CPATH=$CTARGET; CTARGET=; CLOCATION=collected
+    CSIG=$(capture_signature "$CPATH") || { exec 7>&-; return 1; }
+    catalog_write; _co_rc=$?
+    exec 7>&-
+    [ "$_co_rc" = 0 ] && echo "COLLECT $CPATH"
+    return "$_co_rc"
   fi
-  if [ -n "$_co_dst" ]; then
-    _co_new=$(stat -c %Y "$_co_src" 2>/dev/null || echo 0)
-    _co_old=$(stat -c %Y "$_co_dst" 2>/dev/null || echo 0)
-    if [ "$_co_new" -gt "$_co_old" ]; then
-      rm -f "$_co_dst"
-    else
-      rm -f "$_co_src" && echo "COLLECT duplicate $_co_name removed"
-      return 0
-    fi
-  fi
-  # fresh move: prefer the lower-fs rename (instant, independent of the FUSE view), fall back
-  # to moving the reported path itself; never leave the capture missing on a failed rename
-  _co_low=$(printf '%s' "$_co_src" | sed 's|^/sdcard/|/data/media/0/|')
-  if [ -n "$_co_dst" ]; then
-    _co_tgt=$_co_dst
-  elif [ -f "$_co_low" ]; then
-    [ -d "$COLLECT_LOWER" ] || mkdir -p "$COLLECT_LOWER" 2>/dev/null
-    _co_tgt=$COLLECT_LOWER/$_co_name
-  else
-    mkdir -p "$COLLECT_DIR" 2>/dev/null
-    _co_tgt=$COLLECT_DIR/$_co_name
-  fi
-  if mv "$_co_low" "$_co_tgt" 2>/dev/null || mv "$_co_src" "$_co_tgt" 2>/dev/null; then
-    echo "COLLECT $COLLECT_DIR/$_co_name"
-    return 0
-  fi
-  echo "COLLECT failed $_co_name (left in place)"
+  CTARGET=; CLOCATION=source; catalog_write
+  exec 7>&-
   return 1
 }
 
 # collect_pending [quick|full] [budget_s]
-#   quick: only touches captures older than a minute (no sleeping) - safe to run from status
+#   quick: only touches captures older than a minute (no sleeping) - used by explicit collection
 #     and the agent sweep, and unable to race the trigger's "a new capture appeared" check.
 #   full: also waits (up to budget seconds) for a young capture's size to settle, then moves it.
 collect_pending() {
+  catalog_sync || return 1
   [ "$COLLECT" = 1 ] || return 0
   _cp_mode=${1:-quick}
   _cp_budget=${2:-30}
+  case "$_cp_budget" in ''|*[!0-9]*) echo 'invalid collection budget'; return 1 ;; esac
+  _cp_left=$_cp_budget
   _cp_moved=0
   _cp_now=$(date +%s)
   for pkg in $TARGETS; do
@@ -137,9 +117,9 @@ collect_pending() {
           _cp_s2=""
           _cp_stable=0
           _cp_t=0
-          while [ "$_cp_t" -lt "$_cp_budget" ]; do
+          while [ "$_cp_t" -lt "$_cp_budget" ] && [ "$_cp_left" -gt 0 ]; do
             sleep 1
-            _cp_t=$((_cp_t + 1))
+            _cp_t=$((_cp_t + 1)); _cp_left=$((_cp_left - 1))
             _cp_s2=$(stat -c %s "$f" 2>/dev/null) || break
             if [ "$_cp_s2" = "$_cp_s1" ]; then _cp_stable=1; break; fi
             _cp_s1=$_cp_s2
@@ -157,7 +137,7 @@ collect_pending() {
     # best-effort: let MediaStore notice the files that appeared in the console's media folder
     content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
   fi
-  [ "$_cp_moved" -gt 0 ]
+  return 0
 }
 
 cmd_collect() {
@@ -205,73 +185,4 @@ cmd_diagnostics() {
   } > "$_out" || return 1
   echo "$_out"
 }
-cmd_capture() {
-  _op=$1; shift
-  case "$_op" in
-    delete-all)
-      # not restricted to configured targets: the console lists captures of
-      # targets removed from config later and must still be able to clear them
-      valid_package "$1" || return 1
-      exports_running && { echo '导出期间不能删除'; return 1; }
-      TARGETS=$1; cmd_delete all ;;
-    delete)
-      _source=$(capture_path "$1" "$2" "$3") || return 1
-      exports_running && { echo '导出期间不能删除'; return 1; }
-      [ -f "$_source" ] || { echo '产物不存在'; return 1; }
-      rm -f "$_source" && echo "deleted $3" ;;
-    thumbnail)
-      _source=$(capture_path "$1" "$2" "$3") || return 1
-      app_output "$4" || { echo 'invalid app output'; return 1; }
-      LD_LIBRARY_PATH="$MODDIR/tools" "$MODDIR/bin/rdoc-capture" thumbnail "$_source" "$4" ;;
-    export-start)
-      _source=$(capture_path "$1" "$2" "$3") || return 1
-      [ -f "$_source" ] || return 1
-      app_output "$4" || return 1
-      _id=${5:-$(date +%s)-$$}
-      case "$_id" in ''|*[!a-f0-9-]*) return 1 ;; esac
-      _dir=$DATADIR/export-jobs/$_id
-      # App persists this ID before submitting. Recovery repeats are idempotent.
-      if [ -f "$_dir/state.json" ]; then printf '{"job":"%s"}\n' "$_id"; return 0; fi
-      mkdir -p "$_dir"
-      printf '{"state":"copying","bytes":0,"total":%s}\n' "$(stat -c %s "$_source")" > "$_dir/state.json"
-      nohup sh "$MODDIR/bin/rdoc-files.sh" --worker "$MODDIR" "$_source" "$4" "$_dir" >/dev/null 2>&1 &
-      echo $! > "$_dir/worker.pid"
-      printf '{"job":"%s"}\n' "$_id" ;;
-    export-status)
-      case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
-      _dir=$DATADIR/export-jobs/$1
-      [ -f "$_dir/state.json" ] || return 1
-      if grep -q '"state":"copying"' "$_dir/state.json" &&
-         [ -f "$_dir/worker.pid" ] && ! kill -0 "$(cat "$_dir/worker.pid")" 2>/dev/null; then
-        printf '{"state":"error","code":-1,"error":"export worker stopped"}\n' > "$_dir/state.tmp"
-        mv "$_dir/state.tmp" "$_dir/state.json"
-      fi
-      if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/progress.json" ]; then
-        cat "$_dir/progress.json"
-      else cat "$_dir/state.json"; fi ;;
-    export-cancel)
-      case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
-      [ -d "$DATADIR/export-jobs/$1" ] || return 1
-      touch "$DATADIR/export-jobs/$1/cancel"; echo cancelled ;;
-    *) echo 'capture delete|delete-all|thumbnail|export-start|export-status|export-cancel'; return 1 ;;
-  esac
-}
-
-if [ "$1" = --worker ]; then
-  MODDIR=$2; SOURCE=$3; OUTPUT=$4; JOBDIR=$5
-  SIZE=$(stat -c %s "$SOURCE")
-  BEFORE=$(stat -c '%s:%Y' "$SOURCE")
-  LD_LIBRARY_PATH="$MODDIR/tools" "$MODDIR/bin/rdoc-capture" copy "$SOURCE" "$OUTPUT" "$JOBDIR/progress.json" "$JOBDIR/cancel" > "$JOBDIR/copy.log" 2>&1
-  CODE=$?
-  STATE=error; HASH=""
-  if [ "$CODE" = 0 ]; then
-    HASH=$(sha256sum "$SOURCE" | cut -d' ' -f1)
-    COPYHASH=$(sha256sum "$OUTPUT" | cut -d' ' -f1)
-    AFTER=$(stat -c '%s:%Y' "$SOURCE")
-    if [ "$HASH" = "$COPYHASH" ] && [ "$BEFORE" = "$AFTER" ]; then STATE=done; else HASH=""; fi
-  fi
-  [ ! -f "$JOBDIR/cancel" ] || STATE=cancelled
-  printf '{"state":"%s","bytes":%s,"total":%s,"sha256":"%s","code":%s}\n' "$STATE" "$SIZE" "$SIZE" "$HASH" "$CODE" > "$JOBDIR/state.tmp"
-  mv "$JOBDIR/state.tmp" "$JOBDIR/state.json"
-  exit 0
-fi
+. "$MODDIR/bin/rdoc-capture-api.sh"

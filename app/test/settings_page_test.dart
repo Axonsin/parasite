@@ -14,12 +14,13 @@ void main() {
   late Map<String, dynamic> snapshot;
   final commands = <List<dynamic>>[];
   var failWrite = false;
+  var failScan = false;
 
   setUp(() {
     commands.clear();
-    failWrite = false;
+    failWrite = false; failScan = false;
     snapshot = {
-      'api': 3,
+      'api': 4,
       'armed': false,
       'capabilities': {'compatibility': true},
       'config': {
@@ -50,6 +51,10 @@ void main() {
           final arguments = call.arguments as Map;
           final args = arguments['args'] as List?;
           if (args != null) commands.add(args);
+          if (args?.first == 'scan-layers') {
+            if (failScan) throw PlatformException(code: 'IO', message: 'scan unavailable');
+            return {'code': 0, 'stdout': jsonEncode({'layers': <String>[]}), 'stderr': ''};
+          }
           if (args?.first == 'set') {
             if (failWrite) {
               return {'code': 1, 'stdout': '', 'stderr': 'write rejected'};
@@ -308,4 +313,19 @@ void main() {
       semantics.dispose();
     }
   });
+  testWidgets('layer scan failure is retryable and always resets the spinner', (tester) async {
+    failScan = true;
+    await show(tester);
+    await reach(tester, find.text('扫描层文件'));
+    await Scrollable.ensureVisible(tester.element(find.text('扫描层文件')), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('扫描层文件')); await tester.pumpAndSettle();
+    expect(find.textContaining('扫描失败，可重试'), findsOneWidget);
+    expect(find.text('扫描中…'), findsNothing);
+    failScan = false;
+    await tester.tap(find.text('扫描层文件')); await tester.pumpAndSettle();
+    expect(commands.where((c) => c.first == 'scan-layers').length, 2);
+    expect(find.textContaining('扫描失败，可重试'), findsNothing);
+  });
+
 }

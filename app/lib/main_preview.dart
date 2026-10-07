@@ -86,6 +86,7 @@ class _PreviewMessenger extends BinaryMessenger {
 }
 
 class _PreviewBackend {
+  int captureSequence = 100;
   final launchProfiles = <String, String>{};
   final launchArguments = <String, String>{};
   final launchArgumentsEnabled = <String, bool>{};
@@ -108,6 +109,7 @@ class _PreviewBackend {
   };
   final captures = <Map<String, dynamic>>[
     {
+      'capture_id': '11111111111111111111111111111111',
       'name': 'Endfield_frame3581.rdc',
       'package': 'com.hypergryph.endfield',
       'origin': 'media',
@@ -115,6 +117,7 @@ class _PreviewBackend {
       'mtime': 1790752019,
     },
     {
+      'capture_id': '22222222222222222222222222222222',
       'name': 'Endfield_frame552.rdc',
       'package': 'com.hypergryph.endfield',
       'origin': 'media',
@@ -122,6 +125,7 @@ class _PreviewBackend {
       'mtime': 1790751600,
     },
     {
+      'capture_id': '33333333333333333333333333333333',
       'name': 'NTE_frame1873.rdc',
       'package': 'com.hottagames.yh.laohu',
       'origin': 'media',
@@ -132,13 +136,13 @@ class _PreviewBackend {
   final exports = <Map<String, dynamic>>[];
 
   Map<String, dynamic> snapshot() => {
-    'api': 3,
+    'api': 4,
     'capabilities': {
       'fast_control': true,
       'about': true,
       'launch_profiles': true,
     },
-    'module': {'version': 'v0.5.0', 'dir': '/data/adb/modules/parasite'},
+    'module': {'version': 'v0.7.0', 'dir': '/data/adb/modules/parasite'},
     'config': {
       ...config,
       'launch_activity': launchProfiles[config['active_target']] ?? '',
@@ -231,8 +235,6 @@ class _PreviewBackend {
           (args['args'] as List?)?.cast<String>() ??
               (args['cmd'] as String).split(' '),
         );
-      case 'shell':
-        return reply('/sdcard/Download/libVkLayer_GLES_RenderDoc.so');
       case 'agentState':
         return {'granted': true};
       case 'listActivities':
@@ -281,6 +283,7 @@ class _PreviewBackend {
       case 'startExport':
         final id = 'preview-${exports.length + 1}';
         exports.add({
+          ...args,
           'id': id,
           'name': args['name'],
           'state': 'done',
@@ -421,6 +424,7 @@ class _PreviewBackend {
         }
       case 'trigger':
         captures.add({
+          'capture_id': (++captureSequence).toRadixString(16).padLeft(32, '0'),
           'name': 'Preview_frame${4000 + captures.length}.rdc',
           'package': config['active_target'],
           'origin': 'media',
@@ -428,14 +432,15 @@ class _PreviewBackend {
           'mtime': DateTime.now().millisecondsSinceEpoch ~/ 1000,
         });
       case 'capture':
-        captures.removeWhere(
-          (c) =>
-              c['package'] == args[2] &&
-              (args[1] == 'delete-all' ||
-                  (c['origin'] == args[3] && c['name'] == args[4])),
-        );
-      case 'delete':
-        captures.removeWhere((c) => args[1] == 'all' || c['name'] == args[1]);
+        if (args[1] == 'delete') {
+          captures.removeWhere((c) => c['capture_id'] == args[2]);
+        } else if (args[1] == 'delete-all') {
+          final ids = captures.where((c) => args[2] == '--all' || c['package'] == args[2]).map((c) => c['capture_id']).toList();
+          captures.removeWhere((c) => ids.contains(c['capture_id']));
+          return reply({'deleted': ids, 'failed': <String>[]});
+        }
+      case 'scan-layers':
+        return reply({'layers': ['/sdcard/Download/libVkLayer_preview.so']});
       case 'import-layer':
       case 'diagnostics':
         return reply('模拟操作完成；未读写设备文件。');

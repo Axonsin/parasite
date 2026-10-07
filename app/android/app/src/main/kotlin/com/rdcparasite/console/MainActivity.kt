@@ -11,7 +11,8 @@ class MainActivity : FlutterActivity() {
         module = ModuleChannel(flutterEngine, this).also { it.register() }
     }
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        module?.clearOverlayListener()
+        module?.dispose()
+        module = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

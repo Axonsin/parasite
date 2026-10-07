@@ -1,3 +1,5 @@
+> 当前 v0.7.0 / API 4 行为与接口见 [API_4.md](API_4.md)。以下保留旧版本说明；文件身份、协议、锁与删除规则以 API 4 为准。
+
 # Parasite 模块 v0.5.0（API 3）
 
 模块提供 root agent、捕获层部署、截帧、文件工具、WebUI 和 action 菜单。App 0.2.0+2 配合 API 3；原 API 2 命令与 JSON 字段继续兼容。未武装时不投送层、不设置捕获属性；`service.sh` 仅在配置 `agent=1` 时启动代理。

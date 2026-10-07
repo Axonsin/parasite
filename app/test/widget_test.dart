@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/parasite.dart';
 
-Map<String, dynamic> fixture({int api = 3}) => {
+Map<String, dynamic> fixture({int api = 4}) => {
   'api': api,
   'armed': false,
   'config': {
@@ -20,6 +20,7 @@ Map<String, dynamic> fixture({int api = 3}) => {
     {
       'name': 'same name.rdc',
       'package': 'com.example.a',
+      'capture_id': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       'origin': 'media',
       'size': 9,
       'mtime': 1,
@@ -27,6 +28,7 @@ Map<String, dynamic> fixture({int api = 3}) => {
     {
       'name': 'same name.rdc',
       'package': 'com.example.b',
+      'capture_id': 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       'origin': 'data',
       'size': 8,
       'mtime': 2,
@@ -69,10 +71,11 @@ void main() {
       );
     },
   );
-  test('API 2 defaults to first configured target and remains usable', () {
+  test('API 2 snapshot remains readable and requires a coordinated upgrade', () {
     final s = ParasiteState.fromJson(fixture(api: 2));
     expect(s.first!.package, 'com.example.a');
-    expect(s.api, Parasite.supportedApi);
+    expect(s.api, 2);
+    expect(s.api, lessThan(Parasite.supportedApi));
   });
   test(
     'settings reflect configured values independently of runtime properties',
@@ -84,7 +87,7 @@ void main() {
     },
   );
   test(
-    'settings preserve an empty argument and deletion binds target and origin',
+    'settings preserve an empty argument and deletion binds capture ID',
     () async {
       await Parasite.setKey('launch_activity', '');
       expect((calls.last.arguments as Map)['args'], [
@@ -102,9 +105,7 @@ void main() {
       expect((calls.last.arguments as Map)['args'], [
         'capture',
         'delete',
-        'com.example.b',
-        'data',
-        'same name.rdc',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       ]);
     },
   );

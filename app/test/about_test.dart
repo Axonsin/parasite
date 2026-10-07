@@ -13,7 +13,7 @@ import 'package:parasite_console/parasite.dart';
 
 final sha = 'a' * 64;
 Map<String, dynamic> statusFixture({bool about = true, String? hash}) => {
-  'api': 3,
+  'api': 4,
   'capabilities': {'about': about},
   'module': {'version': 'v0.5.0', 'dir': '/data/adb/modules/parasite'},
   'config': {
@@ -251,11 +251,11 @@ void main() {
     controller.dispose();
   });
   test('old module reads status without invoking unsupported about', () async {
-    currentStatus = statusFixture(about: false);
+    currentStatus = statusFixture(about: false)..['api'] = 3;
     final controller = AboutController();
     await controller.refresh();
-    expect(controller.snapshot.status?.api, 3);
-    expect(controller.snapshot.errors['模块扩展信息'], contains('升级'));
+    expect(controller.snapshot.status, null);
+    expect(controller.snapshot.errors['模块'], contains('升级'));
     expect(
       calls.where((c) => (c.arguments as Map?)?['args']?.first == 'about'),
       isEmpty,
