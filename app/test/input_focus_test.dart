@@ -113,35 +113,42 @@ void main() {
     );
   }
 
-  testWidgets(
-    'expansion and compatibility dropdown clear numeric input focus',
-    (tester) async {
-      await show(tester, const SettingsPage());
-      await edit(tester);
-      await tester.tap(find.text('高级兼容设置'));
-      await tester.pumpAndSettle();
-      expectEnded(tester);
-      await edit(tester);
-      await tester.ensureVisible(find.byKey(const ValueKey('deployment_name')));
-      await tester.tap(find.byKey(const ValueKey('deployment_name')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('原始名称').last);
-      await tester.pumpAndSettle();
-      expectEnded(tester);
-    },
-  );
+  testWidgets('compatibility selection clears numeric input focus', (
+    tester,
+  ) async {
+    await show(tester, const SettingsPage());
+    await edit(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('deployment_name')),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('deployment_name')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('deployment_name')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.ancestor(
+        of: find.text('原始名称').last,
+        matching: find.byType(CheckedPopupMenuItem<String>),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectEnded(tester);
+  });
 
   testWidgets('numeric save ends editing even inside the field tap region', (
     tester,
   ) async {
     await show(tester, const SettingsPage());
     await edit(tester);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(TextField),
-        matching: find.byType(IconButton),
-      ),
-    );
+    await tester.tap(find.text('保存等待时间'));
     await tester.pumpAndSettle();
     expectEnded(tester);
   });

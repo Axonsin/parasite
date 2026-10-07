@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'parasite.dart';
 import 'pages.dart';
 import 'about_info.dart';
-import 'about_page.dart';
 import 'launch_activity.dart';
 import 'input_focus.dart';
 
@@ -303,28 +302,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([appState, aboutState]),
+      animation: appState,
       builder: (context, _) {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
-        final pages = <Widget>[
-          ControlPage(),
-          CapturesPage(),
-          LogPage(),
-          SettingsPage(),
-          AboutPage(controller: aboutState, active: _tab == 4),
-        ];
+        final pages = <Widget>[ControlPage(), CapturesPage(), SettingsPage()];
         return Scaffold(
           appBar: AppBar(
             title: const Text('Parasite'),
             actions: [
               IconButton(
                 tooltip: '刷新状态',
-                onPressed: appState.busy || (_tab == 4 && aboutState.loading)
-                    ? null
-                    : _tab == 4
-                    ? aboutState.refresh
-                    : appState.refresh,
+                onPressed: appState.busy ? null : appState.refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -339,12 +328,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 icon: Icon(Icons.photo_library),
                 label: '产物',
               ),
-              NavigationDestination(icon: Icon(Icons.terminal), label: '日志'),
               NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
-              NavigationDestination(
-                icon: Icon(Icons.info_outline),
-                label: '关于',
-              ),
             ],
           ),
         );
@@ -382,9 +366,13 @@ class ControlPage extends StatelessWidget {
           const SizedBox(height: 12),
           _Actions(state: s),
           const SizedBox(height: 12),
-          if (s != null) _DetailCard(state: s),
+          if (s != null)
+            _DetailCard(
+              key: const ValueKey('control/status-details'),
+              state: s,
+            ),
           const SizedBox(height: 12),
-          ConsoleBox(),
+          const LogPanel(key: ValueKey('control/log-panel')),
           const SizedBox(height: 80),
         ],
       ),
@@ -627,6 +615,21 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
       );
     }
 
+    Widget pickTargetButton() {
+      return OutlinedButton.icon(
+        onPressed: busy || armed != false ? null : () => _pickTarget(context),
+        style: OutlinedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          minimumSize: const Size(0, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          textStyle: Theme.of(context).textTheme.labelMedium,
+        ),
+        icon: const Icon(Icons.apps, size: 16),
+        label: const Text('选择应用'),
+      );
+    }
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -646,6 +649,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
                         : Image.memory(app!.icon!, width: 36, height: 36),
                     title: Text(app?.label ?? package),
                     subtitle: app == null ? null : Text(package),
+                    trailing: pickTargetButton(),
                   );
                 },
               ),
@@ -660,7 +664,11 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               ),
               const SizedBox(height: 12),
             ] else
-              const ListTile(title: Text('尚未选择目标')),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('尚未选择目标'),
+                trailing: pickTargetButton(),
+              ),
             Row(
               children: [
                 Expanded(child: stateButton(true, Icons.shield_moon, '武装')),
@@ -669,26 +677,13 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               ],
             ),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: busy || state?.first == null ? null : _launch,
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('启动应用'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: busy || armed != false
-                        ? null
-                        : () => _pickTarget(context),
-                    icon: const Icon(Icons.apps),
-                    label: const Text('选择应用'),
-                  ),
-                ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: busy || state?.first == null ? null : _launch,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('启动应用'),
+              ),
             ),
             const SizedBox(height: 10),
             _CaptureButton(),
@@ -758,7 +753,7 @@ class _CaptureButton extends StatelessWidget {
 
 class _DetailCard extends StatelessWidget {
   final ParasiteState state;
-  const _DetailCard({required this.state});
+  const _DetailCard({super.key, required this.state});
 
   @override
   Widget build(BuildContext context) {
@@ -799,75 +794,40 @@ class _DetailCard extends StatelessWidget {
       ['目标 lib 目录', state.first?.libdir ?? '-'],
     ];
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('状态明细', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            for (final r in rows)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 140,
-                      child: Text(
-                        r[0],
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 13,
-                        ),
+      child: ExpansionTile(
+        key: const PageStorageKey<String>('control/status-details'),
+        leading: const Icon(Icons.list_alt_outlined),
+        title: const Text('状态明细'),
+        maintainState: true,
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        children: [
+          for (final r in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 140,
+                    child: Text(
+                      r[0],
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 13,
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        r[1],
-                        style: const TextStyle(fontSize: 13),
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      r[1],
+                      style: const TextStyle(fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class ConsoleBox extends StatelessWidget {
-  const ConsoleBox({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text('命令输出', style: Theme.of(context).textTheme.titleSmall),
-                const Spacer(),
-                TextButton(
-                  onPressed: () {
-                    appState.setOutput('');
-                  },
-                  child: const Text('清空'),
-                ),
-              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              appState.output.isEmpty ? '（还没有执行过命令）' : appState.output,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

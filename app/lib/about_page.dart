@@ -6,8 +6,40 @@ import 'package:flutter/services.dart';
 
 import 'about_info.dart';
 import 'main.dart' show appState;
-import 'pages.dart' show FootprintCard;
+// 足迹提示卡片暂时下线，恢复时取消下面导入与正文中的注释即可。
+// import 'pages.dart' show FootprintCard;
 import 'parasite.dart';
+
+class AboutScreen extends StatelessWidget {
+  const AboutScreen({super.key, required this.controller});
+  final AboutController controller;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([appState, controller]),
+    builder: (context, _) => Scaffold(
+      appBar: AppBar(
+        title: const Text('关于'),
+        actions: [
+          IconButton(
+            tooltip: '刷新信息',
+            onPressed: appState.busy || controller.loading
+                ? null
+                : controller.refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: AboutPage(
+          controller: controller,
+          active: ModalRoute.of(context)?.isCurrent ?? true,
+        ),
+      ),
+    ),
+  );
+}
 
 class AboutPage extends StatefulWidget {
   const AboutPage({super.key, required this.controller, required this.active});
@@ -277,7 +309,7 @@ class _AboutPageState extends State<AboutPage> {
                 ),
               ),
             ),
-            const FootprintCard(),
+            // const FootprintCard(),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),

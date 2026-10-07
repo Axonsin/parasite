@@ -1,0 +1,311 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parasite_console/input_focus.dart';
+import 'package:parasite_console/main.dart';
+import 'package:parasite_console/pages.dart';
+import 'package:parasite_console/parasite.dart';
+import 'package:parasite_console/settings_widgets.dart';
+
+void main() {
+  const channel = MethodChannel('com.rdcparasite.console/module');
+  late Map<String, dynamic> snapshot;
+  final commands = <List<dynamic>>[];
+  var failWrite = false;
+
+  setUp(() {
+    commands.clear();
+    failWrite = false;
+    snapshot = {
+      'api': 3,
+      'armed': false,
+      'capabilities': {'compatibility': true},
+      'config': {
+        'active_target': 'com.example.very_long_game_package_name',
+        'trigger_wait': 90,
+        'force_debuggable': 1,
+        'settings_gate': 1,
+        'agent': 1,
+      },
+      'compatibility': {
+        'package': 'com.example.very_long_game_package_name',
+        'hook_policy': 'auto',
+        'deployment_name': 'khronos',
+        'deployed_file': '/data/app/very_long_package_path/lib/arm64/libVkLayer_khronos_validation.so',
+        'runtime_hook': 'fallback',
+      },
+    };
+    appState.state = ParasiteState.fromJson(snapshot);
+    appState.busy = false;
+    appState.captureFrames = 1;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'notificationState') return <String, dynamic>{};
+          if (call.method == 'hasOverlayPermission' ||
+              call.method == 'overlayRunning') {
+            return false;
+          }
+          final arguments = call.arguments as Map;
+          final args = arguments['args'] as List?;
+          if (args != null) commands.add(args);
+          if (args?.first == 'set') {
+            if (failWrite) {
+              return {'code': 1, 'stdout': '', 'stderr': 'write rejected'};
+            }
+            (snapshot['config'] as Map)[args![1]] = args[2];
+          }
+          return {
+            'code': 0,
+            'stdout': arguments['cmd'] == 'status' || args?.first == 'status'
+                ? jsonEncode(snapshot)
+                : 'ok',
+            'stderr': '',
+          };
+        });
+  });
+  tearDown(() {
+    appState.state = null;
+    appState.busy = false;
+    appState.output = '';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
+  });
+
+  Future<void> show(
+    WidgetTester tester, {
+    double scale = 1,
+    bool dark = false,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dark
+            ? ThemeData.dark(useMaterial3: true)
+            : ThemeData(useMaterial3: true),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: InputFocusPolicy(child: child!),
+        ),
+        home: Scaffold(
+          body: AnimatedBuilder(
+            animation: appState,
+            builder: (_, _) => SettingsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> reach(WidgetTester tester, Finder finder) async {
+    await tester.scrollUntilVisible(
+      finder,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'all fixed groups and long choices fit small large-text ${dark ? 'dark' : 'light'} settings',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await show(tester, scale: 2, dark: dark);
+        for (final title in [
+          '截帧捕获',
+          '目标应用兼容',
+          '捕获层管理',
+          '武装行为',
+          '后台与通知',
+          '应用信息',
+        ]) {
+          await reach(tester, find.text(title));
+          expect(find.byType(ExpansionTile), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
+        // Menus with long option names must also remain readable at this scale.
+        await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
+        await tester.pumpAndSettle();
+        await reach(tester, find.byKey(const ValueKey('deployment_name')));
+        await tester.tap(find.byKey(const ValueKey('deployment_name')));
+        await tester.pumpAndSettle();
+        expect(find.byType(CheckedPopupMenuItem<String>), findsNWidgets(4));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'switches send the existing 0/1 configuration keys and retain state on failure',
+    (tester) async {
+      await show(tester);
+      for (final key in ['force_debuggable', 'settings_gate', 'agent']) {
+        final toggle = find.byKey(ValueKey(key));
+        await reach(tester, toggle);
+        final control = find.descendant(
+          of: toggle,
+          matching: find.byType(Switch),
+        );
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(commands, contains(equals(['set', key, '0'])));
+        expect(
+          tester.widget<Switch>(control).value,
+          isFalse,
+          reason:
+              '${appState.output}; ${appState.statusError}; ${snapshot['config']}',
+        );
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(commands, contains(equals(['set', key, '1'])));
+        expect(tester.widget<Switch>(control).value, isTrue);
+      }
+      failWrite = true;
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent')),
+          matching: find.byType(Switch),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SettingsToggle>(find.byKey(const ValueKey('agent')))
+            .value,
+        isTrue,
+      );
+      expect(appState.output, contains('write rejected'));
+    },
+  );
+
+  testWidgets(
+    'numeric draft survives refresh and offscreen scrolling, saves explicitly and survives rejection',
+    (tester) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), '123');
+      (snapshot['config'] as Map)['trigger_wait'] = 120;
+      await appState.refresh();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '123',
+      );
+      await reach(tester, find.text('关于'));
+      await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '123',
+      );
+      await reach(tester, find.text('保存等待时间'));
+      await tester.tap(find.text('保存等待时间'));
+      await tester.pumpAndSettle();
+      expect(commands, contains(equals(['set', 'trigger_wait', '123'])));
+      (snapshot['config'] as Map)['trigger_wait'] = 124;
+      await appState.refresh();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '124',
+        reason:
+            '${appState.output}; ${appState.statusError}; ${appState.state?.triggerWait}',
+      );
+      failWrite = true;
+      await tester.enterText(find.byType(TextField), '999');
+      await tester.tap(find.text('保存等待时间'));
+      await tester.pumpAndSettle();
+      expect(appState.output, contains('write rejected'));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '999',
+      );
+      expect(appState.state!.triggerWait, 124);
+    },
+  );
+
+  testWidgets(
+    'old module hides unsupported settings; unavailable module retains about',
+    (tester) async {
+      snapshot['api'] = 2;
+      snapshot['capabilities'] = {};
+      appState.state = ParasiteState.fromJson(snapshot);
+      await show(tester);
+      await reach(tester, find.text('后台与通知'));
+      expect(find.byKey(const ValueKey('agent')), findsNothing);
+      expect(find.text('目标应用兼容'), findsNothing);
+      await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
+      await tester.pumpAndSettle();
+      await reach(tester, find.text('扫描层文件'));
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '扫描层文件'))
+            .onPressed,
+        isNull,
+      );
+      appState.state = null;
+      await tester.pumpWidget(const SizedBox());
+      await show(tester);
+      expect(find.text('关于'), findsOneWidget);
+      expect(find.textContaining('读不到模块状态'), findsOneWidget);
+    },
+  );
+
+  testWidgets('busy state prevents configuration writes', (tester) async {
+    appState.busy = true;
+    await show(tester);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    await reach(tester, find.byKey(const ValueKey('force_debuggable')));
+    expect(
+      tester
+          .widget<SettingsToggle>(
+            find.byKey(const ValueKey('force_debuggable')),
+          )
+          .onChanged,
+      isNull,
+    );
+    expect(commands, isEmpty);
+  });
+
+  testWidgets('switch accessibility associates its label with its state', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsToggle(
+              label: '设置调试属性',
+              description: '武装时设置',
+              value: true,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.byType(Switch)),
+        isSemantics(
+          label: '设置调试属性\n武装时设置',
+          hasToggledState: true,
+          isToggled: true,
+          hasEnabledState: true,
+          isEnabled: true,
+        ),
+      );
+    } finally {
+      semantics.dispose();
+    }
+  });
+}

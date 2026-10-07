@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/about_info.dart';
 import 'package:parasite_console/about_page.dart';
 import 'package:parasite_console/main.dart';
+import 'package:parasite_console/pages.dart';
+import 'package:parasite_console/settings_widgets.dart';
 import 'package:parasite_console/parasite.dart';
 
 final sha = 'a' * 64;
@@ -131,6 +133,21 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
+
+  Future<void> openAbout(WidgetTester tester) async {
+    await tester.scrollUntilVisible(
+      find.widgetWithText(SettingsRow, '关于'),
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.widgetWithText(SettingsRow, '关于'));
+    await tester.pumpAndSettle();
+  }
 
   test('renamed SO matches by hash and exposes its build record', () {
     final result = LayerProvenance.read(provenanceFixture(), sha);
@@ -389,20 +406,117 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
-  testWidgets('fifth destination loads environment only when selected', (
-    tester,
-  ) async {
+  testWidgets(
+    'settings opens a full-screen about route lazily and preserves scroll on both back actions',
+    (tester) async {
+      await tester.pumpWidget(const ConsoleApp());
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationDestination), findsNWidgets(3));
+      expect(find.widgetWithText(NavigationDestination, '关于'), findsNothing);
+      expect(calls.where((c) => c.method == 'environmentInfo'), isEmpty);
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'environmentInfo'), isEmpty);
+      await openAbout(tester);
+      expect(calls.where((c) => c.method == 'environmentInfo').length, 1);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.widgetWithText(AppBar, '关于'), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.text('RDC Parasite'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      final scrollable = find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final offset = tester.state<ScrollableState>(scrollable).position.pixels;
+      expect(offset, greaterThan(0));
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        2,
+      );
+      await openAbout(tester);
+      expect(calls.where((c) => c.method == 'environmentInfo').length, 1);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(scrollable).position.pixels, offset);
+      expect(find.byType(NavigationDestination), findsNWidgets(3));
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets('about remains accessible without module status', (tester) async {
+    rootFails = true;
     await tester.pumpWidget(const ConsoleApp());
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
-    expect(calls.where((c) => c.method == 'environmentInfo'), isEmpty);
-    await tester.tap(find.text('关于'));
+    await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(calls.where((c) => c.method == 'environmentInfo').length, 1);
-    expect(find.text('RDC Parasite'), findsOneWidget);
+    expect(find.textContaining('读不到模块状态'), findsOneWidget);
+    await openAbout(tester);
+    expect(find.byType(AboutScreen), findsOneWidget);
+    expect(aboutState.snapshot.app['version'], '9.8.7');
+    expect(aboutState.snapshot.status, null);
+    expect(aboutState.snapshot.errors['模块'], contains('timeout'));
     expect(tester.takeException(), null);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets(
+    'about recollects invalidated snapshots while open and on reentry',
+    (tester) async {
+      await tester.pumpWidget(const ConsoleApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      await openAbout(tester);
+      currentStatus = statusFixture(hash: 'b' * 64);
+      await appState.refresh();
+      await tester.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'environmentInfo').length, 2);
+      expect(aboutState.snapshot.status!.layerSha, 'b' * 64);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      currentStatus = statusFixture(hash: 'c' * 64);
+      await appState.refresh();
+      await tester.pumpAndSettle();
+      expect(aboutState.loaded, false);
+      expect(calls.where((c) => c.method == 'environmentInfo').length, 2);
+      await openAbout(tester);
+      expect(calls.where((c) => c.method == 'environmentInfo').length, 3);
+      expect(aboutState.snapshot.status!.layerSha, 'c' * 64);
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'about toolbar refresh retains the snapshot and disables duplicate refresh',
+    (tester) async {
+      await tester.pumpWidget(const ConsoleApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      await openAbout(tester);
+      final snapshot = aboutState.snapshot;
+      barrier = Completer<void>();
+      addTearDown(() {
+        if (!barrier!.isCompleted) barrier!.complete();
+      });
+      await tester.tap(find.byTooltip('刷新信息'));
+      await tester.pump();
+      expect(aboutState.loading, true);
+      expect(identical(aboutState.snapshot, snapshot), true);
+      final refreshButton = find.widgetWithIcon(IconButton, Icons.refresh);
+      expect(tester.widget<IconButton>(refreshButton).onPressed, null);
+      barrier!.complete();
+      await tester.pumpAndSettle();
+      expect(aboutState.loading, false);
+      expect(calls.where((c) => c.method == 'environmentInfo').length, 2);
+      expect(tester.widget<IconButton>(refreshButton).onPressed, isNotNull);
+      expect(tester.takeException(), null);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets(
     'small screen and large text show readable dark page without overflow',
     (tester) async {
@@ -417,9 +531,7 @@ void main() {
           theme: ThemeData.dark(useMaterial3: true),
           home: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
-            child: Scaffold(
-              body: AboutPage(controller: controller, active: true),
-            ),
+            child: AboutScreen(controller: controller),
           ),
         ),
       );

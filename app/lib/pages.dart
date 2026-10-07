@@ -1,4 +1,5 @@
 import 'compatibility_settings.dart';
+import 'settings_widgets.dart';
 import 'capture_preview.dart';
 
 import 'dart:async';
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import 'parasite.dart';
 import 'main.dart';
+import 'about_page.dart';
 
 // ---------------------------------------------------------------- captures
 
@@ -98,7 +100,8 @@ class _CapturesPageState extends State<CapturesPage> {
                                   // clears configured targets plus every game
                                   // still holding captures, not just the active one
                                   final pkgs = <String>{
-                                    for (final t in state!.targetList) t.package,
+                                    for (final t in state!.targetList)
+                                      t.package,
                                     for (final c in state.captures)
                                       if (c.package.isNotEmpty) c.package,
                                   };
@@ -378,11 +381,7 @@ class _ExportJobCard extends StatelessWidget {
             Text(
               '${{'queued': '准备导出', 'copying': '读取产物', 'publishing': '写入 Download', 'done': '已完成', 'cancelled': '已取消', 'error': '失败'}[j['state']] ?? j['state']} · ${j['path'] ?? j['error'] ?? ''}',
             ),
-            if ([
-              'queued',
-              'copying',
-              'publishing',
-            ].contains(j['state'])) ...[
+            if (['queued', 'copying', 'publishing'].contains(j['state'])) ...[
               LinearProgressIndicator(
                 value: (j['total'] as num? ?? 0) > 0
                     ? ((j['bytes'] as num? ?? 0) / (j['total'] as num))
@@ -421,9 +420,7 @@ class _ExportJobCard extends StatelessWidget {
                       else
                         TextButton.icon(
                           onPressed: () => appState.run('重试导出', () async {
-                            await Bridge.startExport(
-                              CaptureFile.fromMap(j),
-                            );
+                            await Bridge.startExport(CaptureFile.fromMap(j));
                             return const ExecResult(
                               code: 0,
                               stdout: '导出任务已启动',
@@ -441,16 +438,16 @@ class _ExportJobCard extends StatelessWidget {
                         onPressed: appState.busy
                             ? null
                             : () => appState.run(
-                                '删除导出记录 ${j['name']}', () async {
-                                await Bridge.deleteExport(
-                                  j['id'] as String,
-                                );
-                                return const ExecResult(
-                                  code: 0,
-                                  stdout: '已删除记录（导出文件保留）',
-                                  stderr: '',
-                                );
-                              }),
+                                '删除导出记录 ${j['name']}',
+                                () async {
+                                  await Bridge.deleteExport(j['id'] as String);
+                                  return const ExecResult(
+                                    code: 0,
+                                    stdout: '已删除记录（导出文件保留）',
+                                    stderr: '',
+                                  );
+                                },
+                              ),
                       ),
                     ],
                   ),
@@ -483,6 +480,78 @@ class _JobStamp extends StatelessWidget {
   }
 }
 
+class LogPanel extends StatefulWidget {
+  const LogPanel({super.key});
+
+  @override
+  State<LogPanel> createState() => _LogPanelState();
+}
+
+class _LogPanelState extends State<LogPanel>
+    with AutomaticKeepAliveClientMixin {
+  bool _opened = false;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Card(
+      child: ExpansionTile(
+        leading: const Icon(Icons.terminal),
+        title: const Text('日志与输出'),
+        maintainState: true,
+        onExpansionChanged: (expanded) {
+          if (expanded && !_opened) setState(() => _opened = true);
+        },
+        children: [
+          if (_opened) ...[
+            const _CommandOutput(),
+            const Divider(indent: 16, endIndent: 16),
+            const SizedBox(height: 420, child: LogPage()),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CommandOutput extends StatelessWidget {
+  const _CommandOutput();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: appState,
+    builder: (context, _) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('最近操作结果', style: Theme.of(context).textTheme.titleSmall),
+              TextButton(
+                onPressed: appState.output.isEmpty
+                    ? null
+                    : () => appState.setOutput(''),
+                child: const Text('清空输出'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            appState.output.isEmpty ? '暂无操作结果' : appState.output,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class LogPage extends StatefulWidget {
   const LogPage({super.key});
 
@@ -500,8 +569,7 @@ class _LogPageState extends State<LogPage> {
   @override
   void initState() {
     super.initState();
-    // IndexedStack builds every tab at cold start, so tailing begins with the
-    // app; 开始/停止 remains the manual control from there.
+    // The panel creates this view on first expansion and retains it when folded.
     _running = true;
     _begin();
   }
@@ -509,15 +577,18 @@ class _LogPageState extends State<LogPage> {
   @override
   void dispose() {
     _sub?.cancel();
-    Bridge.stopLog();
+    unawaited(Bridge.stopLog().catchError((Object _) {}));
     _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _begin() async {
+    if (!mounted) return;
     _lines.clear();
-    _sub = Bridge.logChannel.receiveBroadcastStream().listen(
+    // Keep one event subscription through stop/start; only the native reader toggles.
+    _sub ??= Bridge.logChannel.receiveBroadcastStream().listen(
       (event) {
+        if (!mounted || !_running) return;
         final line = '$event';
         if (line == '__LOG_ENDED__') {
           setState(() => _running = false);
@@ -526,16 +597,29 @@ class _LogPageState extends State<LogPage> {
         _lines.add(line);
         if (_lines.length > 2000) _lines.removeAt(0);
         setState(() {});
-        if (_autoscroll && _scroll.hasClients) {
-          _scroll.jumpTo(_scroll.position.maxScrollExtent);
-        }
+        _scrollToEnd();
       },
       onError: (e) {
+        if (!mounted) return;
         _lines.add('log stream error: $e');
         setState(() => _running = false);
       },
     );
-    await Bridge.startLog(lines: 300);
+    try {
+      await Bridge.startLog(lines: 300);
+    } catch (e) {
+      if (!mounted) return;
+      _lines.add('log stream error: $e');
+      setState(() => _running = false);
+    }
+  }
+
+  void _scrollToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _autoscroll && _scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
+    });
   }
 
   Future<void> _start() async {
@@ -545,31 +629,36 @@ class _LogPageState extends State<LogPage> {
   }
 
   Future<void> _stop() async {
-    await Bridge.stopLog();
-    await _sub?.cancel();
-    _sub = null;
-    setState(() => _running = false);
+    try {
+      await Bridge.stopLog();
+    } catch (e) {
+      if (mounted) _lines.add('log stream error: $e');
+    }
+    if (mounted) setState(() => _running = false);
   }
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              Text('层日志', style: Theme.of(context).textTheme.titleSmall),
               FilledButton.icon(
                 onPressed: _running ? _stop : _start,
                 icon: Icon(_running ? Icons.stop : Icons.play_arrow),
                 label: Text(_running ? '停止' : '开始'),
               ),
-              const SizedBox(width: 8),
               TextButton(
                 onPressed: () => setState(_lines.clear),
-                child: const Text('清空'),
+                child: const Text('清空日志'),
               ),
-              const Spacer(),
               Text(
                 '${_lines.length} 行',
                 style: TextStyle(
@@ -582,7 +671,10 @@ class _LogPageState extends State<LogPage> {
         SwitchListTile(
           dense: true,
           value: _autoscroll,
-          onChanged: (v) => setState(() => _autoscroll = v),
+          onChanged: (v) {
+            setState(() => _autoscroll = v);
+            if (v) _scrollToEnd();
+          },
           title: const Text('自动滚动到末尾'),
         ),
         Expanded(
@@ -628,6 +720,7 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = appState.state;
     return ListView(
+      key: const PageStorageKey<String>('settings'),
       padding: const EdgeInsets.all(12),
       children: [
         if (s == null)
@@ -636,13 +729,13 @@ class SettingsPage extends StatelessWidget {
             child: Center(child: Text('读不到模块状态：先在「控制」页确认 root 与模块是否正常')),
           ),
         if (s != null) ...[
-          _Section(
+          SettingsSection(
             title: '截帧捕获',
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('捕获帧数'),
-                subtitle: const Text('每次截帧的帧数，默认 1 帧'),
+              SettingsRow(
+                title: '捕获帧数',
+                subtitle: '每次截帧的帧数，默认 1 帧',
+                enabled: !appState.busy,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -668,9 +761,10 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               ),
-              _Choice(
+              SettingsChoice(
                 label: '触发方式',
                 value: s.triggerMode,
+                enabled: !appState.busy,
                 options: const {
                   'auto': '自动（层支持就先用属性）',
                   'prop': '属性（debug.rdoc.capturenow）',
@@ -681,22 +775,23 @@ class SettingsPage extends StatelessWidget {
                   () => Parasite.setKey('trigger_mode', v),
                 ),
               ),
-              _NumberField(
-                label: '等待截帧写入上限（秒）',
+              SettingsNumber(
+                key: const ValueKey('trigger_wait'),
+                label: '写入等待时间上限',
                 value: '${s.triggerWait}',
+                enabled: !appState.busy,
                 onSubmitted: (v) => appState.run(
                   'trigger_wait = $v',
                   () => Parasite.setKey('trigger_wait', v),
                 ),
               ),
-              _Choice(
-                label: '层内 overlay 文字',
+              SettingsChoice(
+                label: '层内文字显示',
                 value: s.configuredOverlay,
+                enabled: !appState.busy,
                 options: const {'unset': '默认（显示）', '1': '强制显示', '0': '隐藏'},
-                onChanged: (v) => appState.run(
-                  'overlay = $v',
-                  () => Parasite.overlay(v == 'unset' ? 'unset' : v),
-                ),
+                onChanged: (v) =>
+                    appState.run('overlay = $v', () => Parasite.overlay(v)),
               ),
             ],
           ),
@@ -710,8 +805,6 @@ class SettingsPage extends StatelessWidget {
               armed: s.armed,
               pending: appState.compatPending(s.activeTarget),
               onChanged: (key, value) {
-                // The module refuses writes while armed, so reaching here means
-                // the edit stays pending until the next arm applies the file.
                 appState.markCompatEdited(s.activeTarget);
                 appState.run(
                   '保存兼容设置',
@@ -724,165 +817,97 @@ class SettingsPage extends StatelessWidget {
                 );
               },
             ),
-          _Section(
-            title: '层文件',
+          SettingsSection(
+            title: '捕获层管理',
             children: [
-              ListTile(
-                dense: true,
-                title: const Text('属性触发支持'),
-                trailing: Text(s.layerPropTrigger ? '是' : '否（使用 socket）'),
+              SettingsRow(
+                title: '属性触发支持',
+                subtitle: s.layerPropTrigger ? '支持' : '不支持（使用 socket）',
               ),
               const _SoImportTile(),
             ],
           ),
-          _Section(
-            title: '武装系统门控',
+          SettingsSection(
+            title: '武装行为',
             children: [
-              _Choice(
-                label: 'ro.force.debuggable',
-                value: '${s.forceDebuggable}',
-                options: const {'1': '武装时设为 1', '0': '不动这个属性'},
-                onChanged: (v) => appState.run(
-                  'force_debuggable = $v',
-                  () => Parasite.setKey('force_debuggable', v),
-                ),
+              SettingsToggle(
+                key: const ValueKey('force_debuggable'),
+                label: '设置调试属性',
+                description: '武装时设 ro.force.debuggable=1；关闭后武装时不修改该属性',
+                value: s.forceDebuggable == 1,
+                onChanged: appState.busy
+                    ? null
+                    : (enabled) => appState.run(
+                        'force_debuggable = ${enabled ? 1 : 0}',
+                        () => Parasite.setKey(
+                          'force_debuggable',
+                          enabled ? '1' : '0',
+                        ),
+                      ),
               ),
-              _Choice(
-                label: 'gpu_debug_* settings',
-                value: '${s.settingsGate}',
-                options: const {'1': '武装时写入', '0': '不写'},
-                onChanged: (v) => appState.run(
-                  'settings_gate = $v',
-                  () => Parasite.setKey('settings_gate', v),
-                ),
+              SettingsToggle(
+                key: const ValueKey('settings_gate'),
+                label: '写入 GPU 调试设置',
+                description: '武装时写入 gpu_debug_* settings；关闭后武装时不写入',
+                value: s.settingsGate == 1,
+                onChanged: appState.busy
+                    ? null
+                    : (enabled) => appState.run(
+                        'settings_gate = ${enabled ? 1 : 0}',
+                        () => Parasite.setKey(
+                          'settings_gate',
+                          enabled ? '1' : '0',
+                        ),
+                      ),
               ),
             ],
           ),
-          _Section(
-            title: '代理与通知',
+          SettingsSection(
+            title: '后台与通知',
             children: [
               if (s.api >= 3)
-                _Choice(
+                SettingsToggle(
+                  key: const ValueKey('agent'),
                   label: '开机启动 root 代理',
-                  value: s.agentEnabled ? '1' : '0',
-                  options: const {'1': '开启', '0': '关闭'},
-                  onChanged: (v) => appState.run(
-                    '开机代理 = $v',
-                    () => Parasite.setKey('agent', v),
-                  ),
+                  description: '后续开机时自动启动；关闭不会停止当前正在运行的代理',
+                  value: s.agentEnabled,
+                  onChanged: appState.busy
+                      ? null
+                      : (enabled) => appState.run(
+                          '开机代理 = ${enabled ? 1 : 0}',
+                          () => Parasite.setKey('agent', enabled ? '1' : '0'),
+                        ),
                 ),
-              TextButton.icon(
-                onPressed: Bridge.notificationSettings,
-                icon: const Icon(Icons.notifications),
-                label: const Text('系统通知设置'),
+              SettingsRow(
+                title: '系统通知设置',
+                subtitle: '管理通知权限与通知渠道',
+                leading: const Icon(Icons.notifications_outlined),
+                trailing: const Icon(Icons.chevron_right),
+                compactTrailing: true,
+                onTap: Bridge.notificationSettings,
               ),
             ],
           ),
         ],
-        const SizedBox(height: 60),
-      ],
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  final String title;
-  final List<Widget> children;
-  const _Section({required this.title, required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        SettingsSection(
+          title: '应用信息',
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 4),
-            ...children,
+            SettingsRow(
+              title: '关于',
+              subtitle: '应用、模块信息与诊断',
+              leading: const Icon(Icons.info_outline),
+              trailing: const Icon(Icons.chevron_right),
+              compactTrailing: true,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AboutScreen(controller: aboutState),
+                ),
+              ),
+            ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Show all choices before changing a setting, with the current value marked.
-class _Choice extends StatelessWidget {
-  final String label;
-  final String value;
-  final Map<String, String> options;
-  final ValueChanged<String> onChanged;
-  const _Choice({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: '选择 $label',
-      enabled: !appState.busy,
-      initialValue: options.containsKey(value) ? value : null,
-      position: PopupMenuPosition.under,
-      onSelected: (selected) {
-        if (!appState.busy && selected != value) onChanged(selected);
-      },
-      itemBuilder: (_) => [
-        for (final option in options.entries)
-          CheckedPopupMenuItem<String>(
-            value: option.key,
-            checked: option.key == value,
-            child: Text(option.value),
-          ),
+        const SizedBox(height: 24),
       ],
-      child: ListTile(
-        enabled: !appState.busy,
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(label),
-        subtitle: Text(options[value] ?? '当前：$value'),
-        trailing: const Icon(Icons.expand_more),
-      ),
-    );
-  }
-}
-
-class _NumberField extends StatelessWidget {
-  final String label;
-  final String value;
-  final ValueChanged<String> onSubmitted;
-  const _NumberField({
-    required this.label,
-    required this.value,
-    required this.onSubmitted,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ctl = TextEditingController(text: value);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: TextField(
-        controller: ctl,
-        keyboardType: TextInputType.number,
-        decoration: InputDecoration(
-          labelText: label,
-          isDense: true,
-          border: const OutlineInputBorder(),
-          suffixIcon: IconButton(
-            icon: const Icon(Icons.check),
-            onPressed: () {
-              FocusScope.of(context).unfocus();
-              onSubmitted(ctl.text.trim());
-            },
-          ),
-        ),
-        onSubmitted: onSubmitted,
-      ),
     );
   }
 }
@@ -911,6 +936,7 @@ class _SoImportTileState extends State<_SoImportTile> {
     final r = await Bridge.shell(
       "for d in ${_dirs.join(' ')}; do [ -d \$d ] && ls -1 \"\$d\"/*.so 2>/dev/null; done",
     );
+    if (!mounted) return;
     setState(() {
       _scanning = false;
       _found = r.stdout
@@ -933,15 +959,10 @@ class _SoImportTileState extends State<_SoImportTile> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('导入新的层 .so'),
-          subtitle: const Text(
-            '从 Download/Documents 里选一个 arm64 的 libVkLayer_*.so，'
-            '校验层入口后备份并替换（先解除武装，之后重新武装生效）',
-          ),
-          trailing: IconButton(
+        SettingsRow(
+          title: '导入捕获层',
+          subtitle: '从 Download/Documents 扫描 arm64 的 libVkLayer_*.so，校验入口后备份并替换；先解除武装，导入后重新武装生效',
+          trailing: TextButton.icon(
             icon: _scanning
                 ? const SizedBox(
                     width: 16,
@@ -949,17 +970,18 @@ class _SoImportTileState extends State<_SoImportTile> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.search),
-            onPressed: _scanning || (appState.state?.api ?? 0) < 3
+            label: Text(_scanning ? '扫描中…' : '扫描层文件'),
+            onPressed:
+                _scanning || appState.busy || (appState.state?.api ?? 0) < 3
                 ? null
                 : _scan,
           ),
         ),
         for (final f in _found)
-          ListTile(
-            dense: true,
+          SettingsRow(
+            title: f.split('/').last,
+            subtitle: f,
             leading: const Icon(Icons.memory),
-            title: Text(f.split('/').last),
-            subtitle: Text(f, style: const TextStyle(fontSize: 11)),
             trailing: TextButton(
               onPressed:
                   appState.busy ||
@@ -976,7 +998,7 @@ class _SoImportTileState extends State<_SoImportTile> {
             child: Text(
               (appState.state?.api ?? 0) < 3
                   ? '安全导入和诊断导出需要升级至模块 API 3'
-                  : '（点右边的搜索图标扫描 .so 文件）',
+                  : '点击“扫描层文件”查找可导入的 .so 文件',
               style: const TextStyle(fontSize: 12),
             ),
           ),

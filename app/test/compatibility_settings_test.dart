@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/compatibility_settings.dart';
+import 'package:parasite_console/settings_widgets.dart';
 
 void main() {
-  testWidgets('expanded settings fit a narrow screen with large text', (
+  testWidgets('always-visible settings fit a narrow screen with large text', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -30,7 +31,6 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('高级兼容设置'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -62,19 +62,23 @@ void main() {
     }
 
     await show(false);
-    await tester.tap(find.text('高级兼容设置'));
     await tester.pumpAndSettle();
     expect(find.textContaining('尚未确认'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('hook_policy')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('不使用短入口修复').last);
+    await tester.tap(
+      find.ancestor(
+        of: find.text('不使用短入口修复').last,
+        matching: find.byType(CheckedPopupMenuItem<String>),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(changes, ['hook_policy=legacy']);
     await show(true);
-    final dropdown = tester.widget<DropdownButton<String>>(
+    final choice = tester.widget<SettingsChoice>(
       find.byKey(const ValueKey('hook_policy')),
     );
-    expect(dropdown.onChanged, isNull);
+    expect(choice.enabled, isFalse);
   });
   testWidgets('deployment alias options emit their values', (tester) async {
     final changes = <String>[];
@@ -97,16 +101,25 @@ void main() {
     );
 
     await show();
-    await tester.tap(find.text('高级兼容设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('deployment_name')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('伪装系统校验层（khronos_validation）').last);
+    await tester.tap(
+      find.ancestor(
+        of: find.text('伪装系统校验层（khronos_validation）').last,
+        matching: find.byType(CheckedPopupMenuItem<String>),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(changes, ['deployment_name=khronos']);
     await tester.tap(find.byKey(const ValueKey('deployment_name')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('随机后缀（每次武装更换）').last);
+    await tester.tap(
+      find.ancestor(
+        of: find.text('随机后缀（每次武装更换）').last,
+        matching: find.byType(CheckedPopupMenuItem<String>),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(changes, ['deployment_name=khronos', 'deployment_name=random']);
   });
@@ -133,7 +146,6 @@ void main() {
     );
 
     await pump(false);
-    await tester.tap(find.text('高级兼容设置'));
     await tester.pumpAndSettle();
     expect(find.text('兼容设置已修改，重新武装并启动后生效。'), findsNothing);
     await pump(true);
@@ -161,18 +173,11 @@ void main() {
       ),
     );
 
-    await pump(const {
-      'engine_capture': 'observed',
-      'graphics_api': 'gles',
-    });
-    await tester.tap(find.text('高级兼容设置'));
+    await pump(const {'engine_capture': 'observed', 'graphics_api': 'gles'});
     await tester.pumpAndSettle();
     expect(find.textContaining('已观察到引擎注入及层初始化（GLES）'), findsOneWidget);
 
-    await pump(const {
-      'engine_capture': 'observed',
-      'graphics_api': 'vulkan',
-    });
+    await pump(const {'engine_capture': 'observed', 'graphics_api': 'vulkan'});
     await tester.pumpAndSettle();
     expect(find.textContaining('已观察到引擎注入及层初始化（Vulkan）'), findsOneWidget);
 
