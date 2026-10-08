@@ -79,6 +79,7 @@ cmd_arm() {
   return 1
 }
 cmd_disarm() {
+  target_stop || return 1
   _disarm_pkgs=$*; [ -n "$_disarm_pkgs" ] || _disarm_pkgs=$TARGETS
   _disarm_fail=0
   for _disarm_pkg in $_disarm_pkgs; do

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +61,31 @@ class AgentProtocol(unittest.TestCase):
     def test_bad_token_never_executes(self):
         self.assertIsNone(self.send(['wrong-token', 'shell', 'echo forbidden']))
         self.assertFalse((self.app / 'parasite_req').exists())
+
+    def test_tracked_request_worker_preserves_controller_request_id(self):
+        self.script.write_text('printf "%s" "$RDOC_REQUEST_ID"\n',encoding='utf-8')
+        reply=self.send(['test-token','@protocol=4','@request=forward-id','target','status'])
+        self.assertEqual(reply[:4],['test-token','@protocol=4','@request=forward-id','0'])
+        self.assertEqual(reply[4],'forward-id')
+
+    @unittest.skipIf(os.name == 'nt', 'Requires Linux procfs; exercised in WSL')
+    def test_stop_reaps_active_initial_sync_before_releasing_lifecycle(self):
+        marker = self.root / 'maintenance.pid'
+        self.script.write_text('echo $$ > "'+str(marker)+'"\nsleep 60\n', encoding='utf-8')
+        env = dict(os.environ, APPDIR=posix(self.app), DATADIR=posix(self.data), RDOC_SCRIPT=posix(self.script))
+        agent = subprocess.Popen([BASH, posix(ROOT/'module/bin/rdoc-agent.sh')],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        try:
+            end=time.monotonic()+5
+            while not marker.exists() and time.monotonic()<end:time.sleep(.02)
+            self.assertTrue(marker.exists())
+            child=int(marker.read_text())
+            result=subprocess.run([BASH,posix(ROOT/'module/bin/rdoc-agent.sh'),'--stop'],env=env,capture_output=True,text=True,timeout=5)
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            agent.wait(timeout=2)
+            self.assertFalse((self.data/'agent.pid').exists())
+            self.assertFalse(Path('/proc/'+str(child)).exists(),'maintenance worker outlived stopped agent')
+        finally:
+            if agent.poll() is None:agent.kill();agent.wait()
 
 if __name__ == '__main__':
     unittest.main()

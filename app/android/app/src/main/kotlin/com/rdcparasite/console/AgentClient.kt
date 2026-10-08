@@ -17,16 +17,20 @@ object AgentClient {
     private val queue = ReentrantLock(true)
     private var sessionReady = false
     private var protocolReady = false
-    private var needsStatus = false
+    @Volatile private var needsStatus = false
+    val statusProbeRequired get() = needsStatus
     private var triggerWait = 90L
     private var triggerMode = "auto"
+    @Volatile private var liveSession = false
+    @Volatile var liveTargetControl = false
+        private set
     fun captureTimeout(mode: String? = null): Long =
-        (triggerWait + 30 + if ((mode ?: triggerMode) == "auto") minOf(triggerWait, 30) else 0) * 1000
+        (triggerWait + 30 + if (!liveSession && (mode ?: triggerMode) == "auto") minOf(triggerWait, 30) else 0) * 1000
     fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime()): Result =
         exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs, startedAt)
     fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime()): Result {
         if (args.isEmpty() || args.any { '\n' in it || '\r' in it }) return Result(-1,"","请求参数不能含换行")
-        val budget = if (args.first() == "trigger") maxOf(timeoutMs, captureTimeout(args.getOrNull(2))) else timeoutMs
+        val budget = if (args.take(2) == listOf("target", "trigger")) maxOf(timeoutMs, captureTimeout("socket")) else if (args.first() == "trigger") maxOf(timeoutMs, captureTimeout(args.getOrNull(2))) else timeoutMs
         val started = startedAt
         var deadline = started + budget.coerceAtLeast(1000)
         try {
@@ -45,11 +49,14 @@ object AgentClient {
                 if (api != 4) return Result(-5,"","App 需要 API 4 模块，请同步升级 App 和模块（当前 API $api）")
                 protocolReady = true
                 updateConfig(probe.stdout)
+                if (args.take(2) == listOf("target", "trigger")) deadline = started + maxOf(timeoutMs, captureTimeout("socket"))
                 if (args.first() == "trigger") deadline = started + maxOf(timeoutMs, captureTimeout(args.getOrNull(2)))
                 if (args == listOf("status")) { needsStatus = false; return probe }
             }
+            if (args.first() == "target" && !liveTargetControl) return Result(-5,"","连接控制需要 v0.8.0 模块，请同步升级")
             val response = request(ctx,args,deadline,true)
             if (response.ok && args.first() == "status") updateConfig(response.stdout)
+            if (args.take(2) == listOf("target", "status") && response.ok) liveSession = runCatching { JSONObject(response.stdout).optString("state", "") == "connected" }.getOrDefault(false)
             if (response.code < 0) { protocolReady = false; needsStatus = true }
             else if (args == listOf("status") && response.ok) needsStatus = false
             return response
@@ -57,7 +64,10 @@ object AgentClient {
     }
     private fun updateConfig(body: String) {
         runCatching {
-            val cfg = JSONObject(body).optJSONObject("config") ?: return
+            val status = JSONObject(body)
+            liveSession = status.optJSONObject("target_control")?.optString("state", "") == "connected"
+            liveTargetControl = status.optJSONObject("capabilities")?.optBoolean("live_target_control") == true
+            val cfg = status.optJSONObject("config") ?: return
             triggerWait = cfg.optLong("trigger_wait",90).coerceIn(1,600)
             triggerMode = cfg.optString("trigger_mode","auto")
         }

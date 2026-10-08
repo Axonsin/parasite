@@ -6,6 +6,7 @@ Parasite 的全称为 RDC Parasite，是通过 KernelSU 模块配合 Android App
 
 - [App 使用与构建](docs/APP.md)
 - [模块接口与原生工具](docs/MODULE.md)
+- [实时连接、进程选择与窗口轮换（v0.8.0）](docs/LIVE_TARGET_CONTROL.md)
 - [P0–P4 验证报告](docs/VALIDATION_0.5.0.md)
 - [交接与后续事项](docs/TODO.md)
 

@@ -1,4 +1,4 @@
-> 当前 v0.7.0 / API 4 行为与接口见 [API_4.md](API_4.md)。以下保留旧版本说明；文件身份、协议、锁与删除规则以 API 4 为准。
+> 当前 v0.8.0 / API 4 的文件身份、锁与删除接口见 [API_4.md](API_4.md)，持续连接和实例选择见 [LIVE_TARGET_CONTROL.md](LIVE_TARGET_CONTROL.md)。以下保留旧版本说明。
 
 # Parasite 模块 v0.5.0（API 3）
 

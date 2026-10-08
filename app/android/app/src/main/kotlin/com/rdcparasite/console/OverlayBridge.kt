@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * Shared state between the Flutter side and the overlay service. Both live in the same process, so
- * a singleton is enough - the overlay does its own `su` calls and this only carries the last status
+ * a singleton is enough - the overlay uses the shared root agent and this carries the last status
  * snapshot and the summary line.
  */
 object OverlayBridge {
@@ -24,6 +24,9 @@ object OverlayBridge {
 
     @Volatile
     var lastStatusJson: String = ""
+
+    // The running overlay owns its connection snapshot; Flutter status may have started earlier.
+    @Volatile var liveTargetJson: String = ""
 
     /** Why the last start failed (e.g. a SecurityException from addView), shown by the app. */
     @Volatile
@@ -45,18 +48,29 @@ object OverlayBridge {
             val target = (0 until (targets?.length() ?: 0)).map { targets!!.getJSONObject(it) }
                 .firstOrNull { it.optString("package") == active } ?: targets?.optJSONObject(0)
             val pkg = target?.optString("package") ?: "未选择目标"
-            val pid = target?.optString("pid") ?: ""
             val captures = j.optJSONArray("captures")
             val caps = (0 until (captures?.length() ?: 0)).count {
                 val owner = captures!!.getJSONObject(it).optString("package")
                 owner.isEmpty() || owner == pkg
             }
-            val mode = j.optJSONObject("config")?.optString("trigger_mode") ?: "?"
-            val propOk = j.optJSONObject("layer")?.optBoolean("prop_trigger", false) ?: false
-            val summary = "${if (armed) "已武装" else "未武装"}  $pkg" +
-                (if (pid.isNotBlank()) "  (pid $pid)" else "") +
-                "\n产物 $caps · 触发 $mode${if (propOk) "" else "（无属性触发）"}"
-            statusWithDot(summary, Color.parseColor(if (armed) "#69DB8C" else "#FF7875"))
+            val control = if (liveTargetJson.isNotEmpty()) JSONObject(liveTargetJson) else j.optJSONObject("target_control")
+            val connected = control?.optString("state") == "connected"
+            val connection = when (control?.optString("state")) {
+                "connected" -> "已连接 PID ${control.optInt("pid")}"
+                "connecting" -> "连接中"
+                "busy" -> "上次连接被 ${control.optString("client", "其他客户端")} 占用"
+                "error" -> "连接状态读取失败"
+                else -> if (j.optJSONObject("capabilities")?.optBoolean("live_target_control") != true) "连接控制需升级 v0.8.0 模块" else "未连接"
+            }
+            val apis = control?.optJSONArray("apis")
+            val apiText = (0 until (apis?.length() ?: 0)).joinToString(" · ") {
+                val api = apis!!.getJSONObject(it)
+                val state = if (!api.optBoolean("supported")) "不支持捕获" else if (api.optBoolean("presenting")) "Presenting" else "未 Present"
+                "${api.optString("name")} ($state)" + api.optString("supportMessage").let { msg -> if (msg.isEmpty()) "" else ": $msg" }
+            }.ifEmpty { "等待 API 上报" }
+            val count = if (control == null || control.isNull("windows")) "等待上报" else control.optInt("windows").toString()
+            val summary = "${if (armed) "已武装" else "未武装"}  $pkg\n$connection · 可捕获窗口 $count\n$apiText\n产物 $caps"
+            statusWithDot(summary, Color.parseColor(if (connected) "#69DB8C" else "#FFCA70"))
         } catch (e: Exception) {
             statusWithDot("状态解析失败", Color.LTGRAY)
         }

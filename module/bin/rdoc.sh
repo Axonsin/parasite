@@ -186,10 +186,12 @@ json_escape() {
 # goes through bin/rdoc-trigger. See module/src/rdoc_trigger.c for the wire format and the two
 # framing rules that make a hand-written client fail silently.
 find_port() {
-  _p=$(logcat -d -s renderdoc:V 2>/dev/null | grep -a "Listening for target control on" | tail -1 |
-       sed 's/.*on //' | tr -cd '0-9')
-  [ -n "$_p" ] && { echo "$_p"; return; }
-  echo 38920
+  # Diagnostic only; never infer a process from global logcat history.
+  if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control; then
+    _connected_port=$(sed -n 's/.*"port":\([0-9]*\).*/\1/p' "$TARGETDIR/status.json")
+    [ -z "$_connected_port" ] || { echo "$_connected_port"; return; }
+  fi
+  echo 0
 }
 
 # ---- module.prop description: the module card in the manager is the cheapest status view ------
@@ -240,11 +242,12 @@ cmd_overview() {
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
+"target_control":$(target_status),
 "app":{"installed":$_ov_app}}
 EOF
 }
@@ -276,7 +279,7 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"overview":true,"fast_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
+"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "compatibility":$(compat_status),
@@ -286,6 +289,7 @@ cmd_status() {
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
 "port":$(find_port),
 "targets":[$_targets_json],
+"target_control":$(target_status),
 "captures":$_caps}
 EOF
 }
@@ -472,6 +476,12 @@ cmd_trigger() {
   _frames=${1:-1}
   case "$_frames" in ''|*[!0-9]*) echo 'frames must be 1..10'; return 1 ;; esac
   [ "$_frames" -ge 1 ] && [ "$_frames" -le 10 ] || return 1
+  if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control; then
+    _active_session=$(sed -n 's/.*"session":"\([^"]*\)".*/\1/p' "$TARGETDIR/status.json")
+    target_command trigger "$_active_session" "$_frames" "$TRIGGER_WAIT"; _session_rc=$?
+    [ "$_session_rc" != 0 ] || collect_pending full 10
+    return "$_session_rc"
+  fi
   _mode=${2:-$TRIGGER_MODE}
 
   if [ -z "$(_first_target_pid)" ]; then
@@ -554,14 +564,17 @@ trigger_socket() {
   if [ ! -f "$_bin" ]; then echo "ERROR: $_bin missing (rebuild module/src/rdoc_trigger.c)"; return 1; fi
   [ -x "$_bin" ] || chmod 755 "$_bin" 2>/dev/null
 
-  _port=$(find_port)
-  _out=$("$_bin" -p "$_port" -n "$_frames" -w "$TRIGGER_WAIT" 2>&1)
-  echo "$_out"
-  case "$_out" in
-    *NO_CAPTURE*) echo "no capture completed - the app must be drawing frames"; return 1 ;;
-    *CAPTURE*) return 0 ;;
-  esac
-  return 1
+  _socket_list=$(target_list)
+  _socket_count=$(printf '%s' "$_socket_list" | grep -o '"pid"' | wc -l)
+  [ "$_socket_count" = 1 ] || { echo '请选择唯一进程后连接，不能猜测 socket'; return 1; }
+  _socket_pid=$(printf '%s' "$_socket_list" | sed -n 's/.*"pid":\([0-9]*\).*/\1/p')
+  _socket_start=$(printf '%s' "$_socket_list" | sed -n 's/.*"start_time":"\([0-9]*\)".*/\1/p')
+  _socket_port=$(printf '%s' "$_socket_list" | sed -n 's/.*"port":\([0-9]*\).*/\1/p')
+  target_connect "$_socket_pid" "$_socket_start" "$_socket_port" manual 0 || return 1
+  _socket_session=$(sed -n 's/.*"session":"\([^"]*\)".*/\1/p' "$TARGETDIR/status.json")
+  target_command trigger "$_socket_session" "$_frames" "$TRIGGER_WAIT"; _socket_rc=$?
+  target_command release "$_socket_session" >/dev/null
+  return "$_socket_rc"
 }
 
 # the layer's own on-screen text ("Capturing Vulkan. ... Frame: N ..."). There is no target control
@@ -684,6 +697,7 @@ cmd_set() {
       ;;
     *) echo "unknown key: $_k"; return 1 ;;
   esac
+  case "$_k" in targets|active_target|so_file) target_stop || return 1 ;; esac
   mkdir -p "$DATADIR"
   : > "$CONF.tmp"
   if [ -f "$CONF" ]; then
@@ -712,6 +726,7 @@ cmd_action() {
 . "$MODDIR/bin/rdoc-about.sh"
 . "$MODDIR/bin/rdoc-launch.sh"
 . "$MODDIR/bin/rdoc-deploy.sh"
+. "$MODDIR/bin/rdoc-target.sh"
 
 # Read-only status/info calls never migrate. Locked commands bind legacy state before switching.
 if [ "$_lock" = "$DATADIR/operation.lock" ]; then
@@ -720,6 +735,7 @@ if [ "$_lock" = "$DATADIR/operation.lock" ]; then
 fi
 
 case "$1" in
+  target) shift; cmd_target "$@" ;;
   overview) cmd_overview ;;
   launch-info) shift; cmd_launch_info "$@" ;;
   launch-set) shift; cmd_launch_set "$@" ;;

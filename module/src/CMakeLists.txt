@@ -10,6 +10,8 @@ project(rdoc_trigger C CXX)
 # then copy the binary to module/bin/rdoc-trigger.
 if(ANDROID)
   set(CMAKE_C_FLAGS_RELEASE "-O2 -s")
+  add_executable(rdoc-control rdoc_control.c)
+  target_link_options(rdoc-control PRIVATE -static)
   add_executable(rdoc-trigger rdoc_trigger.c)
   target_link_options(rdoc-trigger PRIVATE -static)
   set(RENDERDOC_SOURCE "" CACHE PATH "Matching RenderDoc source checkout")

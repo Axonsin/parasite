@@ -27,7 +27,7 @@ if [ ! -f "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" ]; then
   exit 1
 fi
 
-for tool in rdoc-trigger rdoc-capture; do
+for tool in rdoc-trigger rdoc-capture rdoc-control; do
   [ -f "$REPO/module/bin/$tool" ] || { echo "missing native tool: $tool" >&2; exit 1; }
 done
 
@@ -42,7 +42,7 @@ for file in module.prop customize.sh service.sh action.sh uninstall.sh; do
   cp "$REPO/module/$file" "$STAGE/$file"
 done
 mkdir -p "$STAGE/bin" "$STAGE/webroot"
-cp "$REPO/module/bin/"*.sh "$REPO/module/bin/rdoc-trigger" "$REPO/module/bin/rdoc-capture" "$STAGE/bin/"
+cp "$REPO/module/bin/"*.sh "$REPO/module/bin/rdoc-trigger" "$REPO/module/bin/rdoc-capture" "$REPO/module/bin/rdoc-control" "$STAGE/bin/"
 cp "$REPO/module/webroot/index.html" "$STAGE/webroot/index.html"
 mkdir -p "$STAGE/tools"
 # deploy name is what rdoc.sh looks for; the repo keeps the "_patched" suffix

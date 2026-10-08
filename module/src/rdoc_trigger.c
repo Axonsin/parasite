@@ -34,12 +34,17 @@ static int string_end(const unsigned char *p,size_t n,size_t *at,size_t *start,s
   if(len) *len=z;
   *at+=4+z; return 1;
 }
-struct stream { unsigned char *data; size_t len,cap; uint32_t *known; size_t count; int handshake; };
+struct api_status { unsigned driver; int presenting, supported; char message[4096]; };
+struct stream { unsigned char *data; size_t len,cap; uint32_t *known; size_t count; int handshake, busy, windows_known, noop; unsigned pid, windows; struct api_status apis[32]; size_t api_count; char client[4096]; double activity, last_packet; uint64_t capture_time, capture_bytes; };
 static int consume(struct stream *s,int historical,char *capture) {
   while(s->len>=8) {
     unsigned char *p=s->data; uint32_t type=u32(p),declared=u32(p+4),id=0;
-    size_t at=8,path_start=0,path_len=0; int r;
-    if(type==3) { emit(1,"BUSY\n"); return -1; }
+    size_t at=8,path_start=0,path_len=0; uint64_t bytes=0; int r;
+    if(type==3) {
+      at=12; if(s->len<12) return 0;
+      r=string_end(p,s->len,&at,NULL,NULL); if(r<=0) return r;
+      r=string_end(p,s->len,&at,&path_start,&path_len); if(r<=0) return r;
+    } else
     if(type==2) {
       if(s->len<12) return 0;
       if(u32(p+8)!=9) { emit(2,"unsupported RenderDoc protocol\n"); return -1; }
@@ -53,32 +58,49 @@ static int consume(struct stream *s,int historical,char *capture) {
       uint64_t thumbnail=u64(p+at); if(thumbnail>LIMIT) return -1;
       at=align64(at+8)+(size_t)thumbnail;
       if(at+16>s->len) return 0;
-      at+=16; r=string_end(p,s->len,&at,NULL,NULL); if(r<=0) return r;
+      bytes=u64(p+at+8); at+=16; r=string_end(p,s->len,&at,NULL,NULL); if(r<=0) return r;
     } else if(type==5) {
       at=14; if(at>s->len) return 0;
       r=string_end(p,s->len,&at,NULL,NULL); if(r<=0) return r;
     } else if(type==10) at=16;
     else if(type==11||type==13) at=12;
     else if(type!=1&&type!=14) { emit(2,"unsupported packet %u\n",type); return -1; }
+    if(type==2 && at<=s->len) s->pid=u32(p+at-4);
     if(declared) { if(declared>LIMIT||at>8+declared) return -1; at=8+declared; }
     size_t end=align64(at); if(end>s->len) return 0;
-    if(type==2) s->handshake=1;
+    s->last_packet=now_ms();
+    if(type==2) { s->handshake=1; }
+    if(type==3) { s->busy=1; size_t z=path_len<sizeof(s->client)-1?path_len:sizeof(s->client)-1; memcpy(s->client,p+path_start,z); s->client[z]=0; }
+    if(type==13) { s->windows_known=1; s->windows=u32(p+8); }
+    if(type==1) s->noop=1; else s->activity=now_ms();
+    if(type==5) {
+      unsigned driver=u32(p+8); size_t i=0;
+      for(;i<s->api_count;i++) if(s->apis[i].driver==driver) break;
+      if(i==s->api_count) { if(i>=32) return -1; s->api_count++; }
+      struct api_status *a=&s->apis[i]; a->driver=driver; a->presenting=p[12]!=0; a->supported=p[13]!=0;
+      size_t z=u32(p+14); if(z>=sizeof(a->message)) z=sizeof(a->message)-1;
+      memcpy(a->message,p+18,z); a->message[z]=0;
+    }
     if(type==4) {
       int old=0; for(size_t i=0;i<s->count;i++) if(s->known[i]==id) { old=1; break; }
-      if(historical&&!old) {
+      if(!old) {
         if(s->count>=262144) return -1;
         uint32_t *next=realloc(s->known,(s->count+1)*sizeof(uint32_t)); if(!next) return -1;
         s->known=next; s->known[s->count++]=id;
-      } else if(!historical&&!old) {
+      }
+      if(!historical&&!old) {
+        s->capture_time=u64(p+12); s->capture_bytes=bytes;
         memcpy(capture,p+path_start,path_len); capture[path_len]=0;
       }
     }
     memmove(s->data,s->data+end,s->len-end); s->len-=end;
+    if(s->busy) { emit(1,"BUSY\n"); return -1; }
     if(capture[0]) return 1;
   }
   return 0;
 }
 static int receive(int fd,struct stream *s,int historical,char *path,int timeout) {
+  int buffered=consume(s,historical,path); if(buffered!=0) return buffered;
   struct pollfd p={fd,POLLIN,0}; int ready;
   ready=poll(&p,1,timeout);
   if(ready<0&&errno==EINTR) return 0;
@@ -93,13 +115,14 @@ static int receive(int fd,struct stream *s,int historical,char *path,int timeout
 }
 static int send_block(int fd,unsigned type,unsigned value) {
   unsigned char b[64]={0}; put32(b,type); put32(b+8,value);
-  if(type==2) { put32(b+12,4); memcpy(b+16,"ksu!",4); b[20]=1; }
+  if(type==2) { put32(b+12,4); memcpy(b+16,"ksu!",4); b[20]=0; }
   size_t sent=0; while(sent<64) {
     ssize_t n=write(fd,b+sent,64-sent); if(n<0&&errno==EINTR) continue;
     if(n<=0) { emit(2,"target write failed: %s\n",strerror(errno)); return -1; } sent+=(size_t)n;
   }
   return 0;
 }
+#ifndef RDOC_CONTROL
 int main(int argc,char **argv) {
   if(argc==3&&!strcmp(argv[1],"--lock-fd")) return flock(atoi(argv[2]),LOCK_EX|LOCK_NB)==0?0:1;
   signal(SIGPIPE,SIG_IGN);
@@ -142,3 +165,4 @@ int main(int argc,char **argv) {
 done:
   free(s.data); free(s.known); close(fd); return result;
 }
+#endif

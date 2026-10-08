@@ -2,8 +2,8 @@
 import datetime,json,re,shlex,time,uuid,xml.etree.ElementTree as ET
 from pathlib import Path
 from validate_release import Device,APP,PRIVATE,COLLECT
-from release_spec import ROOT
-WORK=ROOT/'local/repair-v0.7.0'
+from release_spec import ROOT,release_spec
+WORK=ROOT/'local'/('repair-'+release_spec()['module_version'])
 def main():
  d=Device();checks=[];jobs=[];fixture=None;sharing=False;extra_captures=set();armed_for_test=False
  def check(name,value,detail=None):
@@ -124,7 +124,7 @@ def main():
   native_tap('截帧')
   submitted=False
   for _ in range(60):
-   if 'request trigger ' in d.root('cat /data/adb/parasite/agent.log').stdout[len(agent_before):]:submitted=True;break
+   if any(marker in d.root('cat /data/adb/parasite/agent.log').stdout[len(agent_before):] for marker in ['request trigger ', 'request target operation=trigger ']):submitted=True;break
    time.sleep(.2)
   check('overlay capture request is submitted before closing',submitted)
   native_tap('隐藏')

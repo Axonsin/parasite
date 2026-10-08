@@ -1,0 +1,63 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:parasite_console/parasite.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.rdcparasite.console/module');
+  final requests = <Map>[];
+  Map<String, dynamic> connection = {};
+  setUp(() {
+    requests.clear();
+    Parasite.liveSession = false;
+    Parasite.liveSessionId = '';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          final args = call.arguments as Map;
+          requests.add(args);
+          if (args['cmd'] == 'status') {
+            return {
+              'code': 0,
+              'stdout': jsonEncode({
+                'api': 4,
+                'config': {
+                  'targets': 'com.example.game',
+                  'active_target': 'com.example.game',
+                  'trigger_wait': 120,
+                  'trigger_mode': 'auto',
+                },
+                'target_control': connection,
+              }),
+              'stderr': '',
+            };
+          }
+          return {'code': 1, 'stdout': '会话已变化', 'stderr': ''};
+        });
+  });
+  tearDown(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null),
+  );
+
+  test('capture binds the selected session and failure cannot use property fallback', () async {
+    connection = {'state': 'connected', 'session': 'chosen-session'};
+    await Parasite.status();
+    final result = await Parasite.trigger(mode: 'prop');
+    expect(result.ok, false);
+    expect(requests.length, 2);
+    expect(requests.last['args'], ['target', 'trigger', 'chosen-session', '1']);
+    expect(requests.last['timeoutMs'], 150000);
+  });
+  test(
+    'old API 4 without a live session retains its existing trigger mode',
+    () async {
+      connection = {};
+      await Parasite.status();
+      await Parasite.trigger(mode: 'auto');
+      expect(requests.last['cmd'], 'trigger 1 auto');
+      expect(requests.last['timeoutMs'], 180000);
+    },
+  );
+}

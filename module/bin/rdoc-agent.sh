@@ -14,11 +14,13 @@ log() {
   printf '%s rdoc-agent: %s\n' "$(date +%H:%M:%S)" "$*" >> "$LOG"
 }
 if [ "$1" = --stop ]; then
+  . "$MODDIR/bin/rdoc-target.sh"
+  target_stop || { echo '控制器尚未停止，已保留状态，请检查后重试'; exit 1; }
   if pid_record_alive "$PIDFILE" rdoc-agent.sh; then
-    kill "$_pr_pid" || exit 1
+    kill "$_pr_pid" || { echo '无法停止已核验代理，请刷新进程状态后重试'; exit 1; }
     _stop_wait=0
     while pid_record_alive "$PIDFILE" rdoc-agent.sh; do
-      _stop_wait=$((_stop_wait+1)); [ "$_stop_wait" -lt 100 ] || exit 1; sleep 0.1
+      _stop_wait=$((_stop_wait+1)); [ "$_stop_wait" -lt 300 ] || { echo '代理停止未完成，已保留 PID 和管理状态，请检查后重试'; exit 1; }; sleep 0.1
     done
   fi
   exit 0
@@ -29,14 +31,24 @@ exec 9>"$DATADIR/agent.lock" || exit 1
 lock_fd 9 || exit 0
 write_pid "$PIDFILE" || exit 1
 _child=''; _child_start=''
+run_script() {
+  _run_request=$1; shift
+  RDOC_REQUEST_ID="$_run_request" sh "$SCRIPT" "$@" 9>&- &
+  _child=$!; _child_start=$(process_start "$_child")
+  wait "$_child"; _run_code=$?
+  _child=; _child_start=
+  return "$_run_code"
+}
 cleanup() {
-  if [ -n "$_child" ]; then stop_process_tree "$_child" "$_child_start"; fi
+  . "$MODDIR/bin/rdoc-target.sh"
+  target_stop
+  if [ -n "$_child" ]; then stop_process_tree "$_child" "$_child_start"; wait "$_child" 2>/dev/null; fi
   [ "$(awk '{print $1}' "$PIDFILE" 2>/dev/null)" != "$$" ] || rm -f "$PIDFILE"
 }
 trap 'cleanup' EXIT
 trap 'exit 130' INT TERM
 log 'started API 4'
-[ "$ONCE" = 1 ] || sh "$SCRIPT" capture sync 9>&- >/dev/null 2>&1
+[ "$ONCE" = 1 ] || run_script '' capture sync >/dev/null 2>&1
 _tick=0
 while :; do
   [ ! -f "$DATADIR/stopping" ] || exit 0
@@ -59,10 +71,8 @@ while :; do
       if { [ "$protocol" = 4 ] && [ "$_valid_id" = true ]; } || { [ "$protocol" = 0 ] && [ "$cmd" = status ]; }; then
         case "$cmd" in shell) out='通用 Root shell 已移除，请使用专用命令'; code=64 ;;
         *)
-          log "request $cmd id=${request_id:-discovery}"
-          sh "$SCRIPT" "$@" 9>&- > "$DATADIR/request-output.$$" 2>&1 &
-          _child=$!; _child_start=$(process_start "$_child")
-          wait "$_child"; code=$?; _child=; _child_start=
+          log "request $cmd operation=${2:-none} id=${request_id:-discovery}"
+          run_script "$request_id" "$@" > "$DATADIR/request-output.$$" 2>&1; code=$?
           out=$(cat "$DATADIR/request-output.$$"); rm -f "$DATADIR/request-output.$$" ;;
         esac
       fi
@@ -84,8 +94,8 @@ while :; do
   _tick=$((_tick+1))
   if [ "$_tick" -ge 50 ]; then
     _tick=0
-    sh "$SCRIPT" capture cleanup 9>&- >/dev/null 2>&1
-    if sh "$SCRIPT" collect quick 9>&- > "$DATADIR/collect.pending" 2>&1; then
+    run_script '' capture cleanup >/dev/null 2>&1
+    if run_script '' collect quick > "$DATADIR/collect.pending" 2>&1; then
       [ ! -s "$DATADIR/collect.pending" ] || cat "$DATADIR/collect.pending" >> "$DATADIR/collect.log"
     fi
     rm -f "$DATADIR/collect.pending"

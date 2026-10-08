@@ -153,3 +153,14 @@ test('timeout never reissues a mutation and late callback is ignored', async()=>
   a.respond(a.requests.shift(),snapshot(true)); await op;
   a.respond(original,{code:0,output:'late'}); assert.equal(a.requests.length,0);
 });
+
+
+test('capture binds cached session and a failed session never falls back to global trigger', async()=>{
+  const initial={...snapshot(true), target_control:{state:'connected',session:'chosen-session'}};
+  const a=await app(initial);const operation=a.element('capture').onclick();await tick();
+  assert(a.requests[0].command.includes("'target' 'trigger' 'chosen-session' '1'"));
+  a.respond(a.requests.shift(),'stale session',1);await tick();
+  assert.equal(a.requests.length,1);assert(a.requests[0].command.endsWith("'overview'"));
+  a.respond(a.requests.shift(),snapshot());await operation;
+  assert(a.element('output').textContent.includes('失败'));
+});

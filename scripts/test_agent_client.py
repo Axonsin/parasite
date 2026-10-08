@@ -9,6 +9,7 @@ CONTEXT='package android.content\nopen class Context(val filesDir: java.io.File)
 CLOCK='package android.os\nobject SystemClock { fun elapsedRealtime() = System.nanoTime()/1000000 }\n'
 JSON=r'''package org.json
 class JSONObject(private val body: String) {
+ fun optBoolean(key: String): Boolean = Regex("\\\""+key+"\\\"\\s*:\\s*true").containsMatchIn(body)
  fun optInt(key: String): Int = optLong(key,0).toInt()
  fun optLong(key: String, default: Long): Long = Regex("\""+key+"\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)?.toLong() ?: default
  fun optString(key: String, default: String): String = Regex("\""+key+"\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1) ?: default
@@ -50,6 +51,7 @@ fun main(args: Array<String>) {
  }
  try {
   when(mode) {
+   "old-api4" -> { check(AgentClient.exec(ctx,"target list",1000).code == -5); check(commands.toList()==listOf("status")) }
    "old" -> { check(AgentClient.exec(ctx,"arm",1000).code == -5); check(commands.toList()==listOf("status")) }
    "timeout" -> {
     check(AgentClient.exec(ctx,"arm",1000).code == -2)
@@ -86,6 +88,7 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
  def run_case(self,name):
   result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'AgentHarnessKt',name],capture_output=True,text=True,timeout=12)
   self.assertEqual(result.returncode,0,result.stderr); self.assertIn('PASS '+name,result.stdout)
+ def test_old_api4_disables_only_new_target_commands(self): self.run_case('old-api4')
  def test_old_module_rejects_mutations(self): self.run_case('old')
  def test_timeout_needs_readonly_reprobe_and_never_retries_mutation(self): self.run_case('timeout')
  def test_bridge_and_agent_queue_use_one_deadline(self): self.run_case('queue')

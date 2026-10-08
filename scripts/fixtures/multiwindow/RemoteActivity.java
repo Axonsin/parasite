@@ -1,0 +1,1 @@
+package com.rdcparasite.fixture.multiwindow; public class RemoteActivity extends MainActivity {}

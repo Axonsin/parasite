@@ -227,7 +227,8 @@ class CaptureFile {
     this.origin = 'media',
     this.path = '',
   });
-  String get identity => captureId.isNotEmpty ? captureId : '$package/$origin/$name/$mtime/$size';
+  String get identity =>
+      captureId.isNotEmpty ? captureId : '$package/$origin/$name/$mtime/$size';
   Map<String, dynamic> get arguments => {
     'capture_id': captureId,
     'storage_name': storageName,
@@ -462,7 +463,15 @@ class Parasite {
   static const int supportedApi = 4;
   static int triggerWait = 90;
   static String triggerMode = 'auto';
-  static int captureTimeout(String? mode) => (triggerWait + 30 + ((mode ?? triggerMode) == 'auto' ? triggerWait.clamp(0, 30) : 0)) * 1000;
+  static bool liveSession = false;
+  static String liveSessionId = '';
+  static int captureTimeout(String? mode) =>
+      (triggerWait +
+          30 +
+          (!liveSession && (mode ?? triggerMode) == 'auto'
+              ? triggerWait.clamp(0, 30)
+              : 0)) *
+      1000;
 
   static Future<ExecResult> _run(String args, {int timeoutMs = 30000}) =>
       Bridge.module(args, timeoutMs: timeoutMs);
@@ -477,11 +486,16 @@ class Parasite {
       return null;
     }
     try {
-      final state = ParasiteState.fromJson((jsonDecode(r.stdout) as Map).cast<String, dynamic>());
+      final state = ParasiteState.fromJson(
+        (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
+      );
       if (!r.ok || state.api != supportedApi) {
         statusError = '需要同步升级 App 和模块至 API 4（当前 API ${state.api}）';
         return null;
       }
+      final connection = state.snapshot['target_control'] as Map?;
+      liveSession = connection?['state'] == 'connected';
+      liveSessionId = liveSession ? '${connection?['session'] ?? ''}' : '';
       triggerWait = state.triggerWait.clamp(1, 600);
       triggerMode = state.triggerMode;
       statusError = '';
@@ -548,9 +562,20 @@ class Parasite {
 
   /// Waits for the capture to be written, so the timeout has to cover a ~600 MB file.
   static Future<ExecResult> trigger({int frames = 1, String? mode}) =>
-      _run('trigger $frames${mode == null ? '' : ' $mode'}', timeoutMs: captureTimeout(mode));
+      liveSessionId.isNotEmpty
+      ? Bridge.moduleArgs([
+          'target',
+          'trigger',
+          liveSessionId,
+          '$frames',
+        ], timeoutMs: captureTimeout('socket'))
+      : _run(
+          'trigger $frames${mode == null ? '' : ' $mode'}',
+          timeoutMs: captureTimeout(mode),
+        );
 
-  static Future<ExecResult> deleteAll() => Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);
+  static Future<ExecResult> deleteAll() =>
+      Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);
   static Future<ExecResult> syncCaptures() => _run('capture sync');
 }
 

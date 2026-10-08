@@ -74,7 +74,7 @@ def restore(device,before):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--device',default='HA29QMVJ'); parser.add_argument('--adb')
-    parser.add_argument('--output',default=str(ROOT/'local/repair-v0.7.0/device-validation.json'))
+    parser.add_argument('--output',default=str(ROOT/'local'/('repair-'+release_spec()['module_version'])/'device-validation.json'))
     parser.add_argument('--exercise',action='store_true'); parser.add_argument('--real-capture',action='store_true')
     args=parser.parse_args(argv)
     device=Device(args.device,args.adb); expected=release_spec()
@@ -152,7 +152,7 @@ def main(argv=None):
             current=device.status()
             new=[c for c in current['captures'] if c['capture_id'] not in original_ids|fixture_ids]
             fixture_ids.update(c['capture_id'] for c in new)
-            check('physical new frame from current target',bool(new) and 'CAPTURE ' in report['trigger'],report['trigger'])
+            check('physical new frame from current target',bool(new) and ('CAPTURE ' in report['trigger'] or '"code":0,' in report['trigger']),report['trigger'])
             report['real_captures']=new
             device.run('disarm',before['status']['config']['active_target'])
         report['complete']=True

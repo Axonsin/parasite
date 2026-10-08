@@ -58,7 +58,7 @@ class AboutTests(unittest.TestCase):
         data = self.command('about')
         self.assertEqual(data['status']['layer']['sha256'], self.sha)
         self.assertTrue(data['status']['capabilities']['about'])
-        self.assertEqual(data['module_details']['version_code'], '7')
+        self.assertEqual(data['module_details']['version_code'], dict(line.split('=',1) for line in (ROOT/'module/module.prop').read_text().splitlines() if '=' in line)['versionCode'])
         self.assertEqual(data['environment']['gles'], 'GLES: Vendor, GPU, Driver')
         self.assertEqual(data['build_record_state'], 'present')
         after = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}

@@ -19,5 +19,6 @@ app/**/*.bat text eol=crlf
 *.so   binary
 *.rdc  binary
 module/bin/rdoc-trigger binary
+module/bin/rdoc-control binary
 module/bin/rdoc-capture binary
 app/android/keystore/rdoc-release.jks binary

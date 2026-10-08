@@ -185,7 +185,7 @@ function showPage(maintenance, push = true) {
 }
 function captureTimeout(mode) {
   const wait = Math.max(1, Math.min(600, Number(STATE?.config?.trigger_wait || 90)));
-  return (wait + 30 + ((mode || STATE?.config?.trigger_mode || 'auto') === 'auto' ? Math.min(wait,30) : 0)) * 1000;
+  return (wait + 30 + (STATE?.target_control?.state !== 'connected' && (mode || STATE?.config?.trigger_mode || 'auto') === 'auto' ? Math.min(wait,30) : 0)) * 1000;
 }
 async function mutate(args, label, sequence) {
   if (BUSY) return;
@@ -196,7 +196,9 @@ async function mutate(args, label, sequence) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     let result;
     for (const command of sequence || [args]) {
-      result = await moduleCall(command, command[0] === 'trigger' ? captureTimeout(command[2]) : 100000);
+      const bound = command[0] === 'trigger' && STATE?.target_control?.state === 'connected' && STATE?.target_control?.session;
+      const routed = bound ? ['target', 'trigger', STATE.target_control.session, command[1] || '1'] : command;
+      result = await moduleCall(routed, command[0] === 'trigger' ? captureTimeout(bound ? 'socket' : command[2]) : 100000);
       checked(result);
     }
     let message = result.stdout.trim();

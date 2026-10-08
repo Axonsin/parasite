@@ -3,7 +3,7 @@ import datetime, hashlib, json, re, shlex, time, zipfile
 from pathlib import Path
 from validate_release import Device, APP, SH, snapshot
 from release_spec import ROOT, release_spec
-WORK=ROOT/'local/repair-v0.7.0'
+WORK=ROOT/'local'/('repair-'+release_spec()['module_version'])
 
 def quiesce_upgrade(d):
  # The App is force-stopped and admission/agent are stopped before this function.
@@ -47,6 +47,7 @@ def quiesce_upgrade(d):
   d.root('chown '+owner+' '+shlex.quote(path)+' && chmod 660 '+shlex.quote(path)+' && chcon '+context+' '+shlex.quote(path))
 
 def main():
+ WORK.mkdir(parents=True,exist_ok=True)
  d=Device(); spec=release_spec(); bundle=ROOT/'local'/spec['module_zip']
  stage=WORK/'module-stage'; stage.mkdir(exist_ok=True)
  hashes={}

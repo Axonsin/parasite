@@ -1,5 +1,7 @@
 package com.rdcparasite.console
 
+import android.app.AlertDialog
+import org.json.JSONObject
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -93,6 +95,18 @@ class OverlayService : Service() {
     private var commandMessage = "—"
     private lateinit var logView: TextView
     private var busy = false
+    private var leaseOwner = ""
+    private var liveStatus = JSONObject()
+    private var controlVersion = 0L
+    private var fullStatusAt = 0L
+    private var candidates = listOf<JSONObject>()
+    private var attemptedCandidate = ""
+    private var selectedCandidate: JSONObject? = null
+    private var autoConnect = true
+    private var dialog: AlertDialog? = null
+    private var captureButton: Button? = null
+    private var cycleButton: Button? = null
+
     private val statusPending = AtomicBoolean(false)
     private var logThread: Thread? = null
     private val logLines = ArrayDeque<String>()
@@ -106,6 +120,9 @@ class OverlayService : Service() {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         startForeground(NOTIF_ID, buildNotification())
         if (!addBubble()) return
+        OverlayBridge.liveTargetJson = ""
+        leaseOwner = TargetLease.start(this)
+        refreshStatus()
         startLogStream()
         handler.postDelayed(poller, POLL_MS)
         running = true
@@ -121,7 +138,10 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        TargetLease.stop(this, leaseOwner)
+        dialog?.dismiss(); dialog = null
         destroyed = true; generation++
+        OverlayBridge.liveTargetJson = ""
         running = false
         handler.removeCallbacksAndMessages(null)
         removeDisarmNotice()
@@ -323,17 +343,37 @@ class OverlayService : Service() {
         row1.addView(button("武装") { runCmd("武装", "arm") }, rowParams())
         row1.addView(button("解除") { runCmd("解除", "disarm") }, rowParams())
         row1.addView(button("启动") { runCmd("启动", "launch") }, rowParams())
-        row1.addView(button("截帧") { runCmd("截帧", "trigger 1") }, rowParams())
+        captureButton = button("截帧") {
+            val session = liveStatus.optString("session")
+            if (canCapture()) runCmd("截帧", "target trigger $session 1")
+            else setCommandMessage("请先连接可捕获的进程")
+        }
+        row1.addView(captureButton, rowParams())
+        val rowConnection = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowConnection.addView(button("连接/进程") { chooseConnection() }, rowParams())
+        rowConnection.addView(button("断开") {
+            autoConnect = false
+            val session = liveStatus.optString("session")
+            if (session.isNotEmpty()) runCmd("断开", "target release $session")
+        }, rowParams())
+        cycleButton = button("下一个窗口") { runCmd("轮换", "target cycle ${liveStatus.optString("session")}") }
+        cycleButton?.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            setPadding(dp(4), dp(4), dp(4), dp(4)); maxLines = 1
+        }
+        rowConnection.addView(cycleButton, rowParams())
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row2.addView(button("收起") { hidePanel() }, rowParams())
         row2.addView(button("隐藏") { stopSelf() }, rowParams())
-        row2.addView(button("刷新") { refreshStatus() }, rowParams())
+        row2.addView(button("刷新") { OverlayBridge.lastStatusJson = ""; refreshStatus() }, rowParams())
 
         root.addView(statusView)
         root.addView(captureView)
         root.addView(row1)
+        root.addView(rowConnection)
         root.addView(row2)
+        updateControlButtons()
         root.addView(logView)
 
         val p = baseParams(dp(272), WindowManager.LayoutParams.WRAP_CONTENT, 0)
@@ -377,10 +417,10 @@ class OverlayService : Service() {
         for (r in 0 until root.childCount) {
             val row = root.getChildAt(r) as? LinearLayout ?: continue
             for (i in 0 until row.childCount) {
-                val child = row.getChildAt(i) as Button
+                val child = row.getChildAt(i) as? Button ?: continue
                 child.getLocationOnScreen(location)
                 rect.set(location[0], location[1], location[0] + child.width, location[1] + child.height)
-                Log.i("ParasiteOverlay", "button=${child.text} bounds=$rect")
+                Log.i("ParasiteOverlay", "button=${child.text} bounds=$rect enabled=${child.isEnabled}")
             }
         }
     }
@@ -409,6 +449,8 @@ class OverlayService : Service() {
     private fun runCmd(label: String, args: String) {
         if (destroyed || busy) return
         busy = true
+        controlVersion++
+        updateControlButtons()
         if (args == "disarm") {
             warnBeforeDisarm(label, args)
             return
@@ -484,16 +526,26 @@ class OverlayService : Service() {
         Log.i("ParasiteOverlay", "execute=$args")
         val requestStarted = SystemClock.elapsedRealtime()
         submit {
-            val timeout = if (args.startsWith("trigger")) AgentClient.captureTimeout() else 90000L
-            val text = AgentClient.exec(this, args, timeout, requestStarted).text
+            val timeout = if (args.startsWith("target trigger")) AgentClient.captureTimeout("socket") else if (args.startsWith("trigger")) AgentClient.captureTimeout() else 90000L
+            val reply = AgentClient.exec(this, args, timeout, requestStarted)
+            val text = reply.text
             post {
                 busy = false
-                setCommandMessage(if (text.isEmpty()) "$label：无输出" else text.lines().last())
+                controlVersion++
+                if (!args.startsWith("target")) OverlayBridge.lastStatusJson = ""
+                val result = runCatching { JSONObject(text) }.getOrNull()
+                if (args.startsWith("target connect") && result?.has("state") == true) applyLiveControl(result)
+                else if (args.startsWith("target") && !reply.ok)
+                    applyLiveControl(JSONObject().put("state", "error").put("message", text))
+                else if (args.startsWith("target release"))
+                    applyLiveControl(JSONObject().put("state", "disconnected").put("windows", JSONObject.NULL))
+                setCommandMessage(result?.optString("message")?.takeIf { it.isNotEmpty() } ?: if (text.isEmpty()) "$label：无输出" else text.lines().last())
+                updateControlButtons()
                 logLines.addFirst("$label: ${text.lines().last()}")
                 refreshStatus()
             }
             // a capture just landed: give the user a moment to read the result, then get out of the way
-            if (args.startsWith("trigger")) {
+            if (args.startsWith("trigger") || args.startsWith("target trigger")) {
                 handler.postDelayed({
                     if (!destroyed && panel != null) hidePanel()
                 }, AUTO_HIDE_MS)
@@ -502,29 +554,129 @@ class OverlayService : Service() {
     }
 
     private fun setCommandMessage(message: String) {
+        Log.i("ParasiteOverlay", "result=$message")
         commandMessage = message
         if (::captureView.isInitialized) captureView.text = message
     }
 
+    private fun canCapture(): Boolean {
+        val apis = liveStatus.optJSONArray("apis")
+        return !busy && !AgentClient.statusProbeRequired && liveStatus.optString("state") == "connected" && !liveStatus.optBoolean("capturing") &&
+            liveStatus.optInt("windows", 0) > 0 && (0 until (apis?.length() ?: 0)).any {
+                apis!!.getJSONObject(it).let { api -> api.optBoolean("presenting") && api.optBoolean("supported") }
+            }
+    }
+
+    private fun updateControlButtons() {
+        captureButton?.isEnabled = canCapture()
+        captureButton?.alpha = if (captureButton?.isEnabled == true) 1f else 0.4f
+        cycleButton?.isEnabled = !busy && !AgentClient.statusProbeRequired && liveStatus.optString("state") == "connected" &&
+            !liveStatus.optBoolean("capturing") && liveStatus.optInt("windows", 0) > 1
+        cycleButton?.alpha = if (cycleButton?.isEnabled == true) 1f else 0.4f
+    }
+
+    private fun chooseConnection() {
+        if (busy || destroyed) return
+        if (!AgentClient.liveTargetControl) { setCommandMessage("请同步升级到 v0.8.0 模块"); return }
+        if (liveStatus.optString("state") == "busy" && selectedCandidate != null) {
+            val candidate = selectedCandidate!!
+            showDialog(AlertDialog.Builder(this).setTitle("接管连接")
+                .setMessage("上次连接检测到 ${liveStatus.optString("client", "其他客户端")} 占用该进程。接管会断开它的连接，是否继续？")
+                .setNeutralButton("选择其他进程") { _, _ -> showConnectionChoices() }
+                .setNegativeButton("取消", null).setPositiveButton("接管") { _, _ -> connectCandidate(candidate, true) }.create())
+            return
+        }
+        busy = true; updateControlButtons()
+        submit {
+            val result = AgentClient.exec(this, "target list", 15000)
+            post {
+                busy = false
+                if (!result.ok) { setCommandMessage(result.text); updateControlButtons(); return@post }
+                val items = runCatching { JSONObject(result.stdout).optJSONArray("candidates") }.getOrNull()
+                candidates = (0 until (items?.length() ?: 0)).map { items!!.getJSONObject(it) }
+                showConnectionChoices()
+            }
+        }
+    }
+
+    private fun showConnectionChoices() {
+        if (candidates.isEmpty()) { setCommandMessage("等待目标进程启动并建立 RenderDoc socket"); attemptedCandidate = ""; refreshStatus(); return }
+        if (candidates.size == 1) { connectCandidate(candidates.first()); return }
+        val labels = candidates.map { "${it.optString("process")} · PID ${it.optInt("pid")} · ${it.optInt("port")}" }.toTypedArray()
+        showDialog(AlertDialog.Builder(this).setTitle("选择 RenderDoc 进程 (${candidates.size})")
+            .setItems(labels) { _, which -> connectCandidate(candidates[which]) }.setNegativeButton("取消", null).create())
+    }
+
+    private fun showDialog(value: AlertDialog) {
+        dialog?.dismiss(); dialog = value
+        value.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        try { value.show() } catch (e: Exception) { setCommandMessage("无法显示选择窗口：${e.message}"); dialog = null }
+    }
+
+    private fun connectCandidate(candidate: JSONObject, force: Boolean = false) {
+        if (busy || destroyed || liveStatus.optBoolean("capturing")) return
+        selectedCandidate = candidate
+        attemptedCandidate = "${candidate.optInt("pid")}:${candidate.optString("start_time")}:${candidate.optInt("port")}"
+        autoConnect = true
+        val command = "target connect ${candidate.optInt("pid")} ${candidate.optString("start_time")} ${candidate.optInt("port")} $leaseOwner ${if (force) 1 else 0}"
+        if (liveStatus.optString("state") == "connected") {
+            busy = true; controlVersion++; updateControlButtons()
+            val session = liveStatus.optString("session")
+            submit {
+                val released = AgentClient.exec(this, "target release $session", 15000)
+                post { busy = false; controlVersion++; if (released.ok) runCmd("连接", command) else { setCommandMessage(released.text); refreshStatus() } }
+            }
+        } else runCmd("连接", command)
+    }
+
+    private fun applyLiveControl(control: JSONObject) {
+        liveStatus = control
+        OverlayBridge.liveTargetJson = control.toString()
+        if (panel != null) statusView.text = OverlayBridge.stateSummary()
+    }
+
     private fun refreshStatus() {
         if (destroyed || busy || !statusPending.compareAndSet(false, true)) return
+        val expectedControlVersion = controlVersion
         submit {
             try {
-                val body = AgentClient.exec(this, "status", 25000).stdout
+                // Capability discovery remains compatible with older API 4 modules.
+                val needFull = AgentClient.statusProbeRequired || !AgentClient.liveTargetControl || OverlayBridge.lastStatusJson.isEmpty() || SystemClock.elapsedRealtime() - fullStatusAt > 15000
+                val fullResult = if (needFull) AgentClient.exec(this, "status", 25000) else null
+                val body = if (fullResult?.ok == true) fullResult.stdout else OverlayBridge.lastStatusJson
+                val controlResult = if (AgentClient.liveTargetControl) AgentClient.exec(this, "target status", 15000) else null
+                val control = if (controlResult != null && !controlResult.ok)
+                    JSONObject().put("state", "error").put("message", controlResult.text)
+                else runCatching { JSONObject(controlResult?.stdout ?: "{}") }.getOrDefault(JSONObject().put("state", "error"))
+                val list = if (AgentClient.liveTargetControl && control.optString("state") != "connected")
+                    AgentClient.exec(this, "target list", 15000).stdout else ""
                 post {
-                    OverlayBridge.lastStatusJson = body
+                    if (expectedControlVersion != controlVersion) return@post
+                    if (fullResult?.ok == true) fullStatusAt = SystemClock.elapsedRealtime()
+                    applyLiveControl(control)
+                    if (list.isNotEmpty()) {
+                        val items = runCatching { JSONObject(list).optJSONArray("candidates") }.getOrNull()
+                        candidates = (0 until (items?.length() ?: 0)).map { items!!.getJSONObject(it) }
+                    }
+                    val status = runCatching { JSONObject(body) }.getOrDefault(JSONObject())
+                    status.put("target_control", control)
+                    OverlayBridge.lastStatusJson = status.toString()
                     if (panel != null) statusView.text = OverlayBridge.stateSummary()
+                    updateControlButtons()
+                    if (autoConnect && control.optString("state") !in listOf("connected", "connecting", "busy") && candidates.size == 1) {
+                        val candidate = candidates.first()
+                        val identity = "${candidate.optInt("pid")}:${candidate.optString("start_time")}:${candidate.optInt("port")}"
+                        if (identity != attemptedCandidate) connectCandidate(candidate)
+                    }
                 }
-            } finally {
-                statusPending.set(false)
-            }
+            } finally { statusPending.set(false) }
         }
     }
 
     private val poller = object : Runnable {
         override fun run() {
             if (destroyed) return
-            if (panel != null) refreshStatus()
+            refreshStatus()
             handler.postDelayed(this, POLL_MS)
         }
     }
