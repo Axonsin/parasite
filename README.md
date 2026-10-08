@@ -11,3 +11,5 @@ Parasite 的全称为 RDC Parasite，是通过 KernelSU 模块配合 Android App
 - [交接与后续事项](docs/TODO.md)
 
 安装升级保留配置和 App 数据；特权操作通过 root agent。现有 Android 包 ID 和已导出文件目录用于兼容已有安装，名称调整不影响捕获功能。
+
+捕获层来源支持 bundled／extended，参见 [来源切换与能力矩阵](docs/LAYER_SOURCES.md)。

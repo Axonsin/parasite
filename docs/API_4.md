@@ -42,3 +42,7 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 `scripts/backup_captures.py` 不调用旧 status，独立枚举全部 media/data/归集文件，按身份分别保存，检查清单数量和两端哈希，遗漏/变化/校验失败退出失败，空目录报告 BACKUP_EMPTY。
 
 发布验证读取 `module.prop`、`pubspec.yaml` 和实际 API；旧验证脚本保留在 `scripts/archive/v0.5.0/`。当前入口为 `scripts/validate_release.py --exercise --real-capture`。回滚入口 `scripts/rollback_release.py --check` / `--apply`，使用相同 versionCode 3 的基线同签名 APK。设备、原始文件和 archive 必须保持可访问。
+
+## 捕获层来源
+
+v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除武装；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。

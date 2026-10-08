@@ -139,6 +139,7 @@ class _PreviewBackend {
     'api': 4,
     'capabilities': {
       'fast_control': true,
+      'layer_sources': true,
       'about': true,
       'launch_profiles': true,
     },
@@ -147,6 +148,7 @@ class _PreviewBackend {
       ...config,
       'launch_activity': launchProfiles[config['active_target']] ?? '',
     },
+    'layer_selection': {'source': config['layer_source'] ?? 'bundled', 'package': config['layer_package'] ?? '', 'available': true, 'locked': armed, 'features': {'prop_trigger': (config['layer_source'] ?? 'bundled') == 'bundled', 'overlay_control': (config['layer_source'] ?? 'bundled') == 'bundled', 'short_hook': (config['layer_source'] ?? 'bundled') == 'bundled'}, 'effective_trigger_mode': (config['layer_source'] ?? 'bundled') == 'bundled' ? config['trigger_mode'] : 'socket', 'deployments': <Map<String,dynamic>>[]},
     'armed': armed,
     'port': 38920,
     'layer': {
@@ -439,6 +441,10 @@ class _PreviewBackend {
           captures.removeWhere((c) => ids.contains(c['capture_id']));
           return reply({'deleted': ids, 'failed': <String>[]});
         }
+      case 'layer':
+        if (args[1] == 'scan') return reply({'candidates': [{'package': 'org.renderdoc.renderdoccmd.arm64', 'version': '1.46', 'size': 27679208, 'input': '/data/app/RenderDocCmd/lib/arm64/libVkLayer_GLES_RenderDoc.so', 'sha256': 'preview', 'valid': true}]});
+        if (args[1] == 'select') { config['layer_source'] = args[2]; config['layer_package'] = args.length > 3 ? args[3] : 'org.renderdoc.renderdoccmd.arm64'; }
+        return reply(snapshot()['layer_selection']);
       case 'scan-layers':
         return reply({'layers': ['/sdcard/Download/libVkLayer_preview.so']});
       case 'import-layer':

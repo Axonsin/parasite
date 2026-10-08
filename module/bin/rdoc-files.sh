@@ -149,19 +149,8 @@ cmd_collect() {
 }
 
 cmd_import_layer() {
-  armed_any && { echo '请先解除武装再导入'; return 1; }
-  [ -f "$1" ] || { echo '层文件不存在'; return 1; }
-  _tool=$MODDIR/bin/rdoc-capture
-  [ -x "$_tool" ] || { echo '缺少 rdoc-capture，请更新模块'; return 1; }
-  _dest=$(so_path)
-  cp "$1" "$_dest.import" || return 1
-  if ! LD_LIBRARY_PATH="$MODDIR/tools" "$_tool" check-layer "$_dest.import"; then
-    rm -f "$_dest.import"; return 1
-  fi
-  chmod 644 "$_dest.import"
-  cp -p "$_dest" "$_dest.backup" || { rm -f "$_dest.import"; return 1; }
-  mv -f "$_dest.import" "$_dest" || return 1
-  sha256sum "$_dest"
+  echo '通用 SO 导入已停用，请使用 layer select bundled|extended'
+  return 64
 }
 cmd_diagnostics() {
   _diag_summary=""

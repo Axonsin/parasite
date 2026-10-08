@@ -60,3 +60,8 @@ file_identity() {
   [ ! -d "$(dirname "$_identity_lower")" ] || set -- "$_identity_lower"
   stat -c '%d:%i:%s:%y' "$1" 2>/dev/null
 }
+
+# Include exact package and package:child, never a similarly named package.
+package_pids() {
+  ps -A -o PID,ARGS 2>/dev/null | awk -v pkg="$1" '$2 == pkg || index($2,pkg ":") == 1 {print $1}'
+}

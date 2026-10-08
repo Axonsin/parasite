@@ -61,6 +61,7 @@ def main():
  d.adb('shell','am','force-stop',APP)
  d.root('touch /data/adb/parasite/stopping')
  d.run('agent','stop')
+ d.run('disarm')
  quiesce_upgrade(d)
  d.root('rm -f /data/user/0/'+APP+'/files/parasite_req /data/user/0/'+APP+'/files/parasite_res /data/user/0/'+APP+'/files/parasite_res.tmp')
  d.root('test ! -e '+remote)
@@ -71,6 +72,7 @@ def main():
  (WORK/'deployment.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
  d.adb('install','-r',str(ROOT/'app/build/app/outputs/flutter-apk/app-release.apk'),timeout=180)
  d.root('chmod 755 '+remote+'/*.sh '+remote+'/bin/* && mv /data/adb/modules/parasite '+previous+' && mv '+remote+' /data/adb/modules/parasite && rm -f /data/adb/parasite/stopping')
+ d.root('LAYER_LEGACY_MODULE='+shlex.quote(previous)+' sh '+SH+' layer migrate')
  d.run('capture','migrate')
  d.run('agent','start')
  state=d.status(); assert state['api']==spec['api'] and state['module']['version']==spec['module_version']

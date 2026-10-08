@@ -28,8 +28,8 @@ deployment_rollback() {
   for _rb_target in "$1/targets"/*; do
     [ -d "$_rb_target" ] || continue
     _rb_pkg=$(basename "$_rb_target")
-    if [ -n "$(pidof "$_rb_pkg")" ]; then
-      am force-stop "$_rb_pkg" && [ -z "$(pidof "$_rb_pkg")" ] || { _rollback_fail=1; continue; }
+    if [ -n "$(package_pids "$_rb_pkg")" ]; then
+      am force-stop "$_rb_pkg" && [ -z "$(package_pids "$_rb_pkg")" ] || { _rollback_fail=1; continue; }
     fi
     _rb_lib=$(cat "$_rb_target/libdir")
     remove_deployed_layer "$_rb_lib" || _rollback_fail=1
@@ -44,7 +44,7 @@ deployment_rollback() {
 }
 cmd_arm() {
   _arm_pkgs=$*; [ -n "$_arm_pkgs" ] || _arm_pkgs=$(first_target)
-  [ -f "$(so_path)" ] || { echo 'ERROR: layer not found'; return 1; }
+  layer_prepare || return 1
   _arm_tx=$DATADIR/deployment-transaction
   recover_deployment || return 1
   mkdir -p "$_arm_tx/targets" || return 1
@@ -58,13 +58,13 @@ cmd_arm() {
     mkdir -p "$_arm_backup/files" || return 1
     printf '%s\n' "$_arm_lib" > "$_arm_backup/libdir"
     _arm_existing=$(deployed_layer "$_arm_lib")
-    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-compat.conf" "$_arm_lib/$SO_FILE" "$_arm_lib/libVkLayer_Parasite.so"; do
+    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" "$_arm_lib/$SO_FILE" "$_arm_lib/libVkLayer_Parasite.so"; do
       [ ! -f "$_arm_file" ] || cp -p "$_arm_file" "$_arm_backup/files/" || return 1
     done
   done
   for _arm_pkg in $_arm_pkgs; do
-    if [ -n "$(pidof "$_arm_pkg")" ]; then
-      am force-stop "$_arm_pkg" && [ -z "$(pidof "$_arm_pkg")" ] || { echo "ERROR: $_arm_pkg stop failed"; return 1; }
+    if [ -n "$(package_pids "$_arm_pkg")" ]; then
+      am force-stop "$_arm_pkg" && [ -z "$(package_pids "$_arm_pkg")" ] || { echo "ERROR: $_arm_pkg stop failed"; return 1; }
     fi
   done
   touch "$_arm_tx/committing" || return 1
@@ -83,8 +83,8 @@ cmd_disarm() {
   _disarm_pkgs=$*; [ -n "$_disarm_pkgs" ] || _disarm_pkgs=$TARGETS
   _disarm_fail=0
   for _disarm_pkg in $_disarm_pkgs; do
-    if [ -n "$(pidof "$_disarm_pkg")" ]; then
-      if ! am force-stop "$_disarm_pkg" || [ -n "$(pidof "$_disarm_pkg")" ]; then
+    if [ -n "$(package_pids "$_disarm_pkg")" ]; then
+      if ! am force-stop "$_disarm_pkg" || [ -n "$(package_pids "$_disarm_pkg")" ]; then
         echo "ERROR: $_disarm_pkg stop failed"; _disarm_fail=1; continue
       fi
     fi

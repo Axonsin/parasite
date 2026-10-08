@@ -9,6 +9,7 @@ ui_print "- 配置/状态: /data/adb/parasite (升级模块不会重置)"
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/rdoc.sh" 0 0 0755
+set_perm "$MODPATH/bin/rdoc-layer" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-trigger" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-agent.sh" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-files.sh" 0 0 0755
@@ -32,6 +33,8 @@ force_debuggable=1
 # so_file: which file from tools/ to deploy
 # The stock SO is deployed into apps as libVkLayer_Parasite.so; the tools filename stays unchanged.
 so_file=libVkLayer_GLES_RenderDoc.so
+layer_source=bundled
+layer_package=
 # trigger_wait: seconds a trigger waits for a capture to be written
 trigger_wait=90
 # trigger_mode: auto (property when the layer supports it, else socket) | socket | prop
@@ -51,6 +54,7 @@ EOF
 fi
 
 # Bind the old global launch override before the user can switch targets.
+sh "$MODPATH/bin/rdoc.sh" layer migrate || abort '捕获层来源迁移失败'
 sh "$MODPATH/bin/rdoc.sh" launch-migrate || abort '启动入口配置迁移失败'
 
 # Boot only starts the configured agent; layer deployment remains an explicit action.

@@ -22,7 +22,8 @@ void main() {
     snapshot = {
       'api': 4,
       'armed': false,
-      'capabilities': {'compatibility': true},
+      'capabilities': {'compatibility': true, 'layer_sources': true},
+      'layer_selection': {'source':'bundled','available':true,'features':{'prop_trigger':true,'overlay_control':true,'short_hook':true},'deployments':<dynamic>[]},
       'config': {
         'active_target': 'com.example.very_long_game_package_name',
         'trigger_wait': 90,
@@ -51,9 +52,9 @@ void main() {
           final arguments = call.arguments as Map;
           final args = arguments['args'] as List?;
           if (args != null) commands.add(args);
-          if (args?.first == 'scan-layers') {
+          if (args?.first == 'layer' && args?[1] == 'scan') {
             if (failScan) throw PlatformException(code: 'IO', message: 'scan unavailable');
-            return {'code': 0, 'stdout': jsonEncode({'layers': <String>[]}), 'stderr': ''};
+            return {'code': 0, 'stdout': jsonEncode({'candidates': <dynamic>[]}), 'stderr': ''};
           }
           if (args?.first == 'set') {
             if (failWrite) {
@@ -251,13 +252,8 @@ void main() {
       expect(find.text('目标应用兼容'), findsNothing);
       await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
       await tester.pumpAndSettle();
-      await reach(tester, find.text('扫描层文件'));
-      expect(
-        tester
-            .widget<TextButton>(find.widgetWithText(TextButton, '扫描层文件'))
-            .onPressed,
-        isNull,
-      );
+      await reach(tester, find.text('来源选择需要升级模块'));
+      expect(find.text('来源选择需要升级模块'), findsOneWidget);
       appState.state = null;
       await tester.pumpWidget(const SizedBox());
       await show(tester);
@@ -315,17 +311,60 @@ void main() {
   });
   testWidgets('layer scan failure is retryable and always resets the spinner', (tester) async {
     failScan = true;
+    (snapshot['layer_selection'] as Map)['source'] = 'extended';
+    appState.state = ParasiteState.fromJson(snapshot);
     await show(tester);
-    await reach(tester, find.text('扫描层文件'));
-    await Scrollable.ensureVisible(tester.element(find.text('扫描层文件')), alignment: 0.5);
+    await reach(tester, find.text('扫描 RenderDocCmd'));
+    await Scrollable.ensureVisible(tester.element(find.text('扫描 RenderDocCmd')), alignment: 0.5);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('扫描层文件')); await tester.pumpAndSettle();
+    await tester.tap(find.text('扫描 RenderDocCmd')); await tester.pumpAndSettle();
     expect(find.textContaining('扫描失败，可重试'), findsOneWidget);
     expect(find.text('扫描中…'), findsNothing);
     failScan = false;
-    await tester.tap(find.text('扫描层文件')); await tester.pumpAndSettle();
-    expect(commands.where((c) => c.first == 'scan-layers').length, 2);
+    await tester.tap(find.text('扫描 RenderDocCmd')); await tester.pumpAndSettle();
+    expect(commands.where((c) => c.first == 'layer' && c[1] == 'scan').length, 2);
     expect(find.textContaining('扫描失败，可重试'), findsNothing);
+  });
+
+  testWidgets('extended disables fork controls while preserving configured preferences', (tester) async {
+    snapshot['layer_selection'] = {'source': 'extended', 'available': true,
+      'features': {'prop_trigger': false, 'overlay_control': false, 'short_hook': false},
+      'effective_trigger_mode': 'socket', 'deployments': <dynamic>[]};
+    (snapshot['config'] as Map)['trigger_mode'] = 'prop';
+    (snapshot['config'] as Map)['overlay'] = '0';
+    appState.state = ParasiteState.fromJson(snapshot);
+    await show(tester);
+    final choices = tester.widgetList<SettingsChoice>(find.byType(SettingsChoice));
+    final trigger = choices.firstWhere((w) => w.label == '触发方式');
+    expect(trigger.value, 'prop'); expect(trigger.disabledValues, contains('prop'));
+    final overlay = choices.firstWhere((w) => w.label == '层内文字显示');
+    expect(overlay.value, '0'); expect(overlay.enabled, isFalse);
+    expect(appState.state!.effectiveTriggerMode, 'socket');
+    expect(commands, isEmpty);
+  });
+
+  testWidgets('armed source choice is disabled and actual deployment is displayed', (tester) async {
+    snapshot['armed'] = true;
+    (snapshot['layer_selection'] as Map)['deployments'] = [{'target':'com.example.game',
+      'source':'bundled','package':'','version':'fork','sha256':'actual-hash'}];
+    appState.state = ParasiteState.fromJson(snapshot);
+    await show(tester);
+    await reach(tester, find.text('捕获层来源'));
+    final source = tester.widgetList<SettingsChoice>(find.byType(SettingsChoice)).firstWhere((w) => w.label == '捕获层来源');
+    expect(source.enabled, isFalse);
+    await reach(tester, find.text('实际已投送 · com.example.game'));
+    expect(find.textContaining('actual-hash'), findsOneWidget);
+    expect(commands, isEmpty);
+  });
+
+  testWidgets('external missing warning allows retry without enabling unsupported features', (tester) async {
+    snapshot['layer_selection'] = {'source':'extended','available':false,'reason':'所选 RenderDocCmd 未安装',
+      'features':<String,bool>{},'deployments':<dynamic>[]};
+    appState.state = ParasiteState.fromJson(snapshot);
+    await show(tester);
+    await reach(tester, find.text('未扫描到可使用的 SO'));
+    expect(find.text('所选 RenderDocCmd 未安装'), findsOneWidget);
+    expect(appState.state!.layerFeature('short_hook'), isFalse);
   });
 
 }

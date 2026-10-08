@@ -765,10 +765,11 @@ class SettingsPage extends StatelessWidget {
               ),
               SettingsChoice(
                 label: '触发方式',
+                disabledValues: s.layerFeature('prop_trigger') ? const {} : const {'prop'},
                 value: s.triggerMode,
                 enabled: !appState.busy,
                 options: const {
-                  'auto': '自动（层支持就先用属性）',
+                  'auto': '自动（不支持属性时使用 socket）',
                   'prop': '属性（debug.rdoc.capturenow）',
                   'socket': 'socket（模块里的 rdoc-trigger）',
                 },
@@ -777,6 +778,7 @@ class SettingsPage extends StatelessWidget {
                   () => Parasite.setKey('trigger_mode', v),
                 ),
               ),
+              SettingsRow(title: '实际触发方式', subtitle: '${s.effectiveTriggerMode}${s.layerFeature('prop_trigger') ? '' : ' · 属性截帧不可用，需要 bundled 扩展'}', enabled: s.layerFeature('prop_trigger')),
               SettingsNumber(
                 key: const ValueKey('trigger_wait'),
                 label: '写入等待时间上限',
@@ -790,13 +792,14 @@ class SettingsPage extends StatelessWidget {
               SettingsChoice(
                 label: '层内文字显示',
                 value: s.configuredOverlay,
-                enabled: !appState.busy,
+                enabled: !appState.busy && s.layerFeature('overlay_control'),
                 options: const {'unset': '默认（显示）', '1': '强制显示', '0': '隐藏'},
                 onChanged: (v) =>
                     appState.run('overlay = $v', () => Parasite.overlay(v)),
               ),
             ],
           ),
+          if (!s.layerFeature('overlay_control')) const SettingsRow(title: '层内文字开关不可用', subtitle: '当前捕获层需要 bundled 扩展，原设置已保留', enabled: false),
           if ((s.snapshot['capabilities'] as Map?)?['compatibility'] == true)
             CompatibilitySettings(
               state:
@@ -805,6 +808,7 @@ class SettingsPage extends StatelessWidget {
                   {},
               disabled: appState.busy,
               armed: s.armed,
+              shortHookSupported: s.layerFeature('short_hook'),
               pending: appState.compatPending(s.activeTarget),
               onChanged: (key, value) {
                 appState.run(
@@ -824,7 +828,7 @@ class SettingsPage extends StatelessWidget {
                 title: '属性触发支持',
                 subtitle: s.layerPropTrigger ? '支持' : '不支持（使用 socket）',
               ),
-              const _SoImportTile(),
+              const _LayerSourceTile(),
             ],
           ),
           SettingsSection(
@@ -912,89 +916,58 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
-/// Import a layer .so from the phone into the module, so a new build can be deployed without a PC.
-class _SoImportTile extends StatefulWidget {
-  const _SoImportTile();
-
+class _LayerSourceTile extends StatefulWidget {
+  const _LayerSourceTile();
   @override
-  State<_SoImportTile> createState() => _SoImportTileState();
+  State<_LayerSourceTile> createState() => _LayerSourceTileState();
 }
-
-class _SoImportTileState extends State<_SoImportTile> {
-  List<String> _found = const [];
+class _LayerSourceTileState extends State<_LayerSourceTile> {
+  List<Map<String, dynamic>> _found = const [];
   bool _scanning = false;
-
-  String _scanError = '';
+  String _error = '';
   Future<void> _scan() async {
-    setState(() { _scanning = true; _scanError = ''; });
+    if (_scanning) return;
+    setState(() { _scanning = true; _error = ''; });
     try {
-      final result = await Bridge.moduleArgs(['scan-layers']);
+      final result = await Bridge.moduleArgs(['layer', 'scan'], timeoutMs: 60000);
       if (!result.ok) throw StateError(result.text);
-      final files = (jsonDecode(result.stdout) as Map)['layers'] as List;
-      if (mounted) setState(() => _found = files.cast<String>().toSet().toList());
+      final items = (jsonDecode(result.stdout) as Map)['candidates'] as List;
+      if (mounted) setState(() => _found = items.map((e) => (e as Map).cast<String, dynamic>()).toList());
     } catch (e) {
-      if (mounted) setState(() => _scanError = '扫描失败，可重试：$e');
+      if (mounted) setState(() => _error = '扫描失败，可重试：$e');
     } finally { if (mounted) setState(() => _scanning = false); }
   }
-
-  Future<void> _import(String path) async {
-    await appState.run(
-      '导入层 $path',
-      () => Bridge.moduleArgs(['import-layer', path], timeoutMs: 120000),
-    );
-  }
-
+  Future<void> _select(String source, [String? package]) => appState.run(
+    '切换捕获层来源',
+    () => Bridge.moduleArgs(['layer', 'select', source, ?package], timeoutMs: 60000),
+  );
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SettingsRow(
-          title: '导入捕获层',
-          subtitle: '从 Download 与模块目录扫描 arm64 的 libVkLayer_*.so，校验入口后备份并替换；先解除武装，导入后重新武装生效',
-          trailing: TextButton.icon(
-            icon: _scanning
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.search),
-            label: Text(_scanning ? '扫描中…' : '扫描层文件'),
-            onPressed:
-                _scanning || appState.busy || (appState.state?.api ?? 0) < 4
-                ? null
-                : _scan,
-          ),
-        ),
-        if (_scanError.isNotEmpty) Text(_scanError),
-        for (final f in _found)
-          SettingsRow(
-            title: f.split('/').last,
-            subtitle: f,
-            leading: const Icon(Icons.memory),
-            trailing: TextButton(
-              onPressed:
-                  appState.busy ||
-                      (appState.state?.armed ?? false) ||
-                      (appState.state?.api ?? 0) < 4
-                  ? null
-                  : () => _import(f),
-              child: const Text('导入'),
-            ),
-          ),
-        if (_found.isEmpty && !_scanning)
-          Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text(
-              (appState.state?.api ?? 0) < 4
-                  ? '安全导入和诊断导出需要升级至模块 API 4'
-                  : '点击“扫描层文件”查找可导入的 .so 文件',
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
+    final s = appState.state!;
+    final selected = s.layerSelection;
+    final locked = appState.busy || s.armed || selected['locked'] == true || !s.layerSources || _scanning;
+    final deployments = selected['deployments'] as List? ?? [];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SettingsChoice(label: '捕获层来源', value: selected['source'] as String? ?? 'bundled', enabled: !locked,
+        options: const {'bundled': '内置 bundled · fork，随包分发', 'extended': '外部 extended · RenderDocCmd'},
+        onChanged: (value) => _select(value)),
+      if (!s.layerSources) const SettingsRow(title: '来源选择需要升级模块', subtitle: '请升级至支持捕获层来源的模块', enabled: false),
+      if (s.armed || selected['locked'] == true) const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标武装并断开连接'),
+      if (selected['source'] == 'extended') ...[
+        SettingsRow(title: '所选 RenderDocCmd', subtitle: '${selected['package'] ?? '未选择'}\n${selected['version'] ?? ''}'),
+        if (selected['available'] != true) SettingsRow(title: '未扫描到可使用的 SO', subtitle: '${selected['reason'] ?? '请重新扫描'}'),
+        SettingsRow(title: '重新扫描外部来源', subtitle: '每次注入前重新获取，不使用旧副本替代。协议 9 在连接时验证。',
+          trailing: TextButton(onPressed: _scanning || appState.busy ? null : _scan, child: Text(_scanning ? '扫描中…' : '扫描 RenderDocCmd'))),
+        if (_error.isNotEmpty) Text(_error),
+        for (final item in _found) SettingsRow(title: '${item['package']}',
+          subtitle: '${item['version']} · ${item['size']} 字节\n${item['input']}\n${item['sha256']}\n${item['valid'] == true ? '入口校验通过；协议待握手验证' : item['reason']}',
+          trailing: TextButton(onPressed: locked || item['valid'] != true ? null : () => _select('extended', item['package'] as String), child: const Text('选择'))),
       ],
-    );
+      SettingsRow(title: '所选 SO', subtitle: '${selected['input'] ?? s.layerPath}\n${selected['sha256'] ?? s.layerSha}'),
+      for (final item in deployments) SettingsRow(title: '实际已投送 · ${(item as Map)['target']}',
+        subtitle: '${item['source']} · ${item['package']}\n${item['version']}\n${item['sha256']}'),
+      if ((selected['migration_notice'] ?? '').toString().isNotEmpty) SettingsRow(title: '升级提示', subtitle: '${selected['migration_notice']}'),
+    ]);
   }
 }
 

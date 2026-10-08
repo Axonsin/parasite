@@ -10,6 +10,7 @@ compat_value() {
 
 cmd_compat_set() {
   _cp=$1; _ck=$2; _cv=$3
+  [ "$_ck" != hook_policy ] || layer_has short_hook || { echo '当前捕获层未确认短入口 Hook 扩展，需要 bundled'; return 1; }
   valid_package "$_cp" || return 1
   case " $TARGETS " in *" $_cp "*) ;; *) echo 'target not configured'; return 1 ;; esac
   case "$_ck:$_cv" in
@@ -66,8 +67,10 @@ $_cs_result
 EOF
     fi
   fi
-  printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","graphics_api":"%s","pid":"%s"}' \
+  _cs_effective=$(compat_value "$_cs_pkg" hook_policy)
+  if ! layer_has short_hook; then _cs_effective=unsupported; _cs_policy=unsupported; _cs_hook=unsupported; fi
+  printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","graphics_api":"%s","pid":"%s","effective_hook_policy":"%s"}' \
     "$(json_escape "$_cs_pkg")" "$(compat_value "$_cs_pkg" hook_policy)" \
     "$(compat_value "$_cs_pkg" deployment_name)" "$(json_escape "${_cs_path##*/}")" \
-    "$_cs_policy" "$_cs_hook" "$_cs_capture" "$_cs_api" "$_cs_pid"
+    "$_cs_policy" "$_cs_hook" "$_cs_capture" "$_cs_api" "$_cs_pid" "$_cs_effective"
 }

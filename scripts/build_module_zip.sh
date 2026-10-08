@@ -42,11 +42,12 @@ for file in module.prop customize.sh service.sh action.sh uninstall.sh; do
   cp "$REPO/module/$file" "$STAGE/$file"
 done
 mkdir -p "$STAGE/bin" "$STAGE/webroot"
-cp "$REPO/module/bin/"*.sh "$REPO/module/bin/rdoc-trigger" "$REPO/module/bin/rdoc-capture" "$REPO/module/bin/rdoc-control" "$STAGE/bin/"
+cp "$REPO/module/bin/"*.sh "$REPO/module/bin/rdoc-trigger" "$REPO/module/bin/rdoc-capture" "$REPO/module/bin/rdoc-control" "$REPO/module/bin/rdoc-layer" "$STAGE/bin/"
 cp "$REPO/module/webroot/index.html" "$STAGE/webroot/index.html"
 mkdir -p "$STAGE/tools"
 # deploy name is what rdoc.sh looks for; the repo keeps the "_patched" suffix
 cp "$REPO/tools/libVkLayer_GLES_RenderDoc_patched.so" "$STAGE/tools/libVkLayer_GLES_RenderDoc.so"
+sha256sum "$STAGE/tools/libVkLayer_GLES_RenderDoc.so" | cut -d' ' -f1 > "$STAGE/tools/BUNDLED_SHA256"
 # Bind provenance to the actual selected variant, not its distribution filename.
 "$PYTHON" "$REPO/scripts/stage_build_info.py" "$REPO/tools/BUILD_INFO.json" \
   "$STAGE/tools/libVkLayer_GLES_RenderDoc.so" "$STAGE/tools/BUILD_INFO.json"

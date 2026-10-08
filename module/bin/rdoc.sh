@@ -115,12 +115,9 @@ newest_capture() {
   echo "$_newest"
 }
 
-# 1 if the deployed layer build knows debug.rdoc.capturenow (fork builds from 2026-09-30 onwards).
-# A grep is enough: the property name is a string literal in the layer.
+# Capabilities require an exact match with the packaged build's content hash.
 layer_supports_prop() {
-  _so=$(so_path)
-  [ -f "$_so" ] || return 1
-  grep -qa "debug.rdoc.capturenow" "$_so" 2>/dev/null
+  layer_has prop_trigger
 }
 
 # app native lib dir: pm path -> /data/app/~~hash/pkg-hash/base.apk -> .../lib/arm64
@@ -130,7 +127,7 @@ app_libdir() {
   echo "$(dirname "$_p")/lib/arm64"
 }
 
-so_path() { echo "$MODDIR/tools/$SO_FILE"; }
+so_path() { if [ -n "$LP_PATH" ]; then echo "$LP_PATH"; elif [ "${layer_source:-bundled}" = extended ]; then echo "$DATADIR/layers/unprepared.so"; else echo "$MODDIR/tools/libVkLayer_GLES_RenderDoc.so"; fi; }
 
 # Keep the packaged filename/SONAME for replay helper linkage, but deploy the stock
 # layer under the module's name. ZZZ exits when the legacy basename stays mapped.
@@ -168,7 +165,7 @@ deployed_layer() {
 remove_deployed_layer() {
   [ -n "$1" ] || return 1
   _dn=$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)
-  rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf" || return 1
+  rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf" "$1/parasite-layer.conf" || return 1
   if [ -n "$_dn" ]; then rm -f "$1/$_dn"; fi
 }
 
@@ -242,18 +239,20 @@ cmd_overview() {
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"layer_sources":true},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
 "target_control":$(target_status),
+"layer_selection":$(layer_overview),
 "app":{"installed":$_ov_app}}
 EOF
 }
 
 cmd_status() {
   _so=$(so_path)
+  if [ "$LAYER_SOURCE" = extended ]; then _so=$(deployed_layer "$(app_libdir "$ACTIVE_TARGET")"); fi
   _sosha=$(file_sha "$_so")
   _sosize=$( [ -f "$_so" ] && stat -c %s "$_so" 2>/dev/null || echo 0 )
   _armed=0
@@ -279,9 +278,10 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
+"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"layer_sources":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
+"layer_selection":$(layer_status),
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
@@ -310,7 +310,8 @@ cmd_control_state() {
     _control_targets="$_control_targets{\"package\":\"$pkg\",\"installed\":$_control_installed,\"libdir\":\"$(json_escape "$_control_lib")\",\"deployed\":$_control_deployed,\"pid\":\"$(pidof "$pkg" 2>/dev/null | tr -d '\r')\"}"
   done
   cat <<EOF
-{"armed":$_control_armed,"targets":[$_control_targets],"compatibility":$(compat_status),
+{"armed":$_control_armed,"targets":[$_control_targets],"layer_selection":$(layer_status),
+"compatibility":$(compat_status),
 "props":{"force_debuggable":"$(json_escape "$(getprop ro.force.debuggable | tr -d '\r')")","enable_gpu_debug_layers":"$(json_escape "$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')")","gpu_debug_app":"$(json_escape "$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')")","rdoc_capturenow":"$(json_escape "$(getprop debug.rdoc.capturenow | tr -d '\r')")","rdoc_overlay":"$(json_escape "$(getprop debug.rdoc.overlay | tr -d '\r')")","gles_layers":"$(json_escape "$(getprop debug.gles.layers | tr -d '\r')")"}}
 EOF
 }
@@ -392,7 +393,7 @@ _cmd_arm_impl() {
     # record disguise aliases (khronos / random) so removal finds them; the legacy
     # name pair is covered by remove_deployed_layer's fixed list
     if ! {
-      printf 'hook_policy=%s\n' "$(compat_value "$pkg" hook_policy)"
+      printf 'hook_policy=%s\n' "$(if layer_has short_hook; then compat_value "$pkg" hook_policy; else echo auto; fi)"
       [ "$_deploy_file" = libVkLayer_Parasite.so ] ||
         [ "$_deploy_file" = "$SO_FILE" ] ||
         printf 'deployed_name=%s\n' "$_deploy_file"
@@ -401,6 +402,9 @@ _cmd_arm_impl() {
       echo "  $pkg: profile write failed"
       return 1
     fi
+    layer_deployed_record > "$_libdir/parasite-layer.conf" || return 1
+    chmod 644 "$_libdir/parasite-layer.conf"
+    chcon u:object_r:apk_data_file:s0 "$_libdir/parasite-layer.conf" 2>/dev/null
     chmod 644 "$_libdir/parasite-compat.conf"
     chcon u:object_r:apk_data_file:s0 "$_libdir/parasite-compat.conf" 2>/dev/null
     _state=$(ls -laZ "$_libdir/$_deploy_file" 2>/dev/null)
@@ -440,7 +444,13 @@ _cmd_arm_impl() {
   # launches next, which is surprising if you did not ask for it
   prop_set debug.rdoc.capturenow "" || return 1
   case "$OVERLAY" in
-    0|1) prop_set debug.rdoc.overlay "$OVERLAY" || return 1; echo "  debug.rdoc.overlay=$OVERLAY" ;;
+    0|1)
+      if layer_has overlay_control; then
+        prop_set debug.rdoc.overlay "$OVERLAY" || return 1
+        echo "  debug.rdoc.overlay=$OVERLAY"
+      else
+        echo '  当前捕获层不支持文字控制；已保留偏好，未应用'
+      fi ;;
   esac
 
   [ "$_ok" = 1 ] || { echo 'ERROR: no layer deployed'; return 1; }
@@ -476,13 +486,15 @@ cmd_trigger() {
   _frames=${1:-1}
   case "$_frames" in ''|*[!0-9]*) echo 'frames must be 1..10'; return 1 ;; esac
   [ "$_frames" -ge 1 ] && [ "$_frames" -le 10 ] || return 1
+  if [ "${2:-}" = prop ] && ! layer_has prop_trigger; then echo '当前捕获层不支持属性截帧，请使用 socket'; return 1; fi
   if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control; then
     _active_session=$(sed -n 's/.*"session":"\([^"]*\)".*/\1/p' "$TARGETDIR/status.json")
     target_command trigger "$_active_session" "$_frames" "$TRIGGER_WAIT"; _session_rc=$?
     [ "$_session_rc" != 0 ] || collect_pending full 10
     return "$_session_rc"
   fi
-  _mode=${2:-$TRIGGER_MODE}
+  _mode=${2:-$(layer_effective_mode)}
+  if [ "$_mode" = prop ] && ! layer_has prop_trigger; then echo '当前捕获层不支持属性截帧，请使用 socket'; return 1; fi
 
   if [ -z "$(_first_target_pid)" ]; then
     echo "ERROR: $(first_target) is not running - start it first"
@@ -586,6 +598,7 @@ cmd_overlay() {
     unset|clear|"") _overlay=unset ;;
     *) echo "usage: rdoc.sh overlay <on|off|unset>"; return 1 ;;
   esac
+  layer_has overlay_control || { echo '当前捕获层不支持文字开关，需要 bundled 扩展'; return 1; }
   cmd_set overlay "$_overlay" || return 1
   if [ "$_overlay" = unset ]; then prop_set debug.rdoc.overlay ""; else prop_set debug.rdoc.overlay "$_overlay"; fi
 }
@@ -664,14 +677,13 @@ cmd_set() {
     settings_gate|force_debuggable)
       case "$_v" in 0|1) ;; *) echo 'value must be 0|1'; return 1 ;; esac
       [ "$_k" = settings_gate ] && SETTINGS_GATE=$_v || FORCE_DEBUGGABLE=$_v ;;
-    so_file)
-      case "$_v" in */*|*..*|'') echo 'invalid layer name'; return 1 ;; esac
-      SO_FILE=$_v ;;
+    so_file) echo '请使用 layer select bundled|extended，手动 SO 配置已停用'; return 1 ;;
     trigger_wait)
       case "$_v" in ''|*[!0-9]*) echo 'wait must be an integer'; return 1 ;; esac
       [ "$_v" -ge 1 ] && [ "$_v" -le 600 ] || return 1
       TRIGGER_WAIT=$_v ;;
     trigger_mode)
+      [ "$_v" != prop ] || layer_has prop_trigger || { echo '当前捕获层不支持属性截帧'; return 1; }
       case "$_v" in
         socket|prop|auto) TRIGGER_MODE=$_v ;;
         *) echo "trigger_mode must be socket|prop|auto"; return 1 ;;
@@ -690,6 +702,7 @@ cmd_set() {
       esac
       ;;
     overlay)
+      layer_has overlay_control || { echo '当前捕获层不支持文字开关'; return 1; }
       case "$_v" in
         0|1|unset) OVERLAY=$_v ;;
         *) echo "overlay must be 0|1|unset"; return 1 ;;
@@ -721,6 +734,7 @@ cmd_action() {
 }
 
 . "$MODDIR/bin/rdoc-compat.sh"
+. "$MODDIR/bin/rdoc-layer.sh"
 . "$MODDIR/bin/rdoc-files.sh"
 . "$MODDIR/bin/rdoc-catalog.sh"
 . "$MODDIR/bin/rdoc-about.sh"
@@ -747,6 +761,7 @@ case "$1" in
   arm) shift; cmd_arm "$@" ;;
   disarm) shift; cmd_disarm "$@" ;;
   trigger) shift; cmd_trigger "$@" ;;
+  layer) shift; cmd_layer "$@" ;;
   scan-layers) cmd_scan_layers ;;
   captures) shift; cmd_captures "$@" ;;
   delete) shift; cmd_delete "$@" ;;

@@ -164,3 +164,22 @@ test('capture binds cached session and a failed session never falls back to glob
   a.respond(a.requests.shift(),snapshot());await operation;
   assert(a.element('output').textContent.includes('失败'));
 });
+
+test('layer sources are capability gated and cannot arm missing external source', async()=>{
+  const state=snapshot();state.capabilities.layer_sources=true;
+  state.layer_selection={source:'extended',available:false,reason:'未扫描到可使用的 SO',features:{},effective_trigger_mode:'socket'};
+  const a=await app(state);
+  assert(a.element('arm').disabled);assert(!a.element('layerScan').disabled);
+  assert(a.element('layerInfo').textContent.includes('socket'));
+  assert(a.element('layerInfo').textContent.includes('未扫描到'));
+  state.armed=true;a.run('STATE.armed=true; render()');assert(a.element('layerBundled').disabled);
+});
+test('source mutation is never replayed on timeout', async()=>{
+  const state=snapshot();state.capabilities.layer_sources=true;
+  const a=await app(state);const op=a.element('layerExtended').onclick();await tick();
+  const request=a.requests.shift();assert(request.command.includes("'layer' 'select' 'extended'"));
+  [...a.timers.values()][0]();await tick();
+  assert.equal(a.requests.length,1);assert(a.requests[0].command.endsWith("'overview'"));
+  a.respond(a.requests.shift(),state);await op;
+  assert(a.element('output').textContent.includes('请求超时'));
+});

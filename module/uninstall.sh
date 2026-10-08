@@ -48,15 +48,15 @@ done
 operation_lock || { echo 'Operation still running; recovery state retained'; exit 1; }
 failed=0
 for pkg in $TARGETS; do
-  if [ -n "$(pidof "$pkg" 2>/dev/null)" ]; then
-    am force-stop "$pkg" && [ -z "$(pidof "$pkg" 2>/dev/null)" ] || { failed=1; continue; }
+  if [ -n "$(package_pids "$pkg")" ]; then
+    am force-stop "$pkg" && [ -z "$(package_pids "$pkg")" ] || { failed=1; continue; }
   fi
   apk=$(pm path "$pkg" 2>/dev/null | tr -d '\r' | head -1 | sed 's/^package://')
   [ -n "$apk" ] || continue
   libdir="$(dirname "$apk")/lib/arm64"
   dn=$(sed -n 's/^deployed_name=//p' "$libdir/parasite-compat.conf" 2>/dev/null | tail -1)
   case "$dn" in ''|libVkLayer_*.so) ;; *) echo 'Invalid deployment alias; recovery state retained'; failed=1; continue ;; esac
-  for name in libVkLayer_Parasite.so "$SO_FILE" "$dn" parasite-compat.conf; do
+  for name in libVkLayer_Parasite.so "$SO_FILE" "$dn" parasite-compat.conf parasite-layer.conf; do
     [ -n "$name" ] || continue
     rm -f "$libdir/$name" && [ ! -e "$libdir/$name" ] || failed=1
   done

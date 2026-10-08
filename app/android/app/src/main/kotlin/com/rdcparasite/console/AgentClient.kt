@@ -69,7 +69,7 @@ object AgentClient {
             liveTargetControl = status.optJSONObject("capabilities")?.optBoolean("live_target_control") == true
             val cfg = status.optJSONObject("config") ?: return
             triggerWait = cfg.optLong("trigger_wait",90).coerceIn(1,600)
-            triggerMode = cfg.optString("trigger_mode","auto")
+            triggerMode = status.optJSONObject("layer_selection")?.optString("effective_trigger_mode", cfg.optString("trigger_mode","auto")) ?: cfg.optString("trigger_mode","auto")
         }
     }
     private fun request(ctx: Context, args: List<String>, deadline: Long, v4: Boolean): Result {

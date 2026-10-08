@@ -6,6 +6,7 @@ class CompatibilitySettings extends StatelessWidget {
   final Map<String, dynamic> state;
   final bool disabled;
   final bool armed;
+  final bool shortHookSupported;
 
   /// True once the user edited this target's policy while disarmed; the module
   /// only applies the file at the next arm, so show a pending warning until then.
@@ -19,6 +20,7 @@ class CompatibilitySettings extends StatelessWidget {
     required this.armed,
     required this.onChanged,
     this.pending = false,
+    this.shortHookSupported = true,
   });
 
   /// Engine-capture evidence; graphics_api says which side proved it (Vulkan
@@ -37,7 +39,7 @@ class CompatibilitySettings extends StatelessWidget {
         label: title,
         value: state[key] as String? ?? options.keys.first,
         options: options,
-        enabled: !disabled && !armed,
+        enabled: !disabled && !armed && (key != 'hook_policy' || shortHookSupported),
         onChanged: (value) => onChanged(key, value),
       );
     }
@@ -57,6 +59,7 @@ class CompatibilitySettings extends StatelessWidget {
           'auto': '自动（推荐）',
           'legacy': '不使用短入口修复',
         }),
+        if (!shortHookSupported) const SettingsRow(title: '短入口 Hook 扩展未确认', subtitle: '当前捕获层不支持此设置，需要 bundled 扩展', enabled: false),
         // 文件名选项仅影响默认捕获层，自定义 SO 保留原名。khronos 冒用系统
         // 自带校验层名；random 每次 arm 换一个随机后缀，不留稳定特征。
         choice('deployment_name', '投送文件名', const {
@@ -93,8 +96,9 @@ class CompatibilitySettings extends StatelessWidget {
         ),
         SettingsRow(
           title: '实际运行策略',
+          enabled: shortHookSupported,
           subtitle:
-              const {
+              !shortHookSupported ? '当前捕获层未确认此扩展' : const {
                 'auto': '自动',
                 'legacy': '不使用短入口修复',
               }[state['runtime_policy']] ??
@@ -102,7 +106,8 @@ class CompatibilitySettings extends StatelessWidget {
         ),
         SettingsRow(
           title: 'Hook 运行状态',
-          subtitle: hooks[state['runtime_hook']] ?? hooks['unknown'],
+          enabled: shortHookSupported,
+          subtitle: shortHookSupported ? hooks[state['runtime_hook']] ?? hooks['unknown'] : '当前捕获层未确认此扩展',
         ),
         SettingsRow(title: '引擎捕获层', subtitle: captureText),
       ],

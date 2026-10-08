@@ -69,7 +69,11 @@ object OverlayBridge {
                 "${api.optString("name")} ($state)" + api.optString("supportMessage").let { msg -> if (msg.isEmpty()) "" else ": $msg" }
             }.ifEmpty { "等待 API 上报" }
             val count = if (control == null || control.isNull("windows")) "等待上报" else control.optInt("windows").toString()
-            val summary = "${if (armed) "已武装" else "未武装"}  $pkg\n$connection · 可捕获窗口 $count\n$apiText\n产物 $caps"
+            val selection = j.optJSONObject("layer_selection")
+            val deployments = selection?.optJSONArray("deployments")
+            val actual = (0 until (deployments?.length() ?: 0)).map { deployments!!.getJSONObject(it) }.firstOrNull { it.optString("target") == pkg }
+            val source = actual?.optString("source") ?: selection?.optString("source", "来源未知") ?: "来源未知"
+            val summary = "捕获层 $source\n${if (armed) "已武装" else "未武装"}  $pkg\n$connection · 可捕获窗口 $count\n$apiText\n产物 $caps"
             statusWithDot(summary, Color.parseColor(if (connected) "#69DB8C" else "#FFCA70"))
         } catch (e: Exception) {
             statusWithDot("状态解析失败", Color.LTGRAY)

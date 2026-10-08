@@ -389,6 +389,7 @@ class ParasiteState {
       ...snapshot,
       'armed': control['armed'],
       'targets': control['targets'],
+      if (control['layer_selection'] is Map) 'layer_selection': control['layer_selection'],
       if (control['compatibility'] is Map)
         'compatibility': control['compatibility'],
       'props': {
@@ -397,6 +398,15 @@ class ParasiteState {
       },
     });
   }
+
+  bool get layerSources => (snapshot['capabilities'] as Map?)?['layer_sources'] == true;
+  Map<String, dynamic> get layerSelection => (snapshot['layer_selection'] as Map?)?.cast<String, dynamic>() ?? {};
+  bool layerFeature(String feature) {
+    if (!layerSources) return feature == 'prop_trigger' ? layerPropTrigger : true;
+    final features = layerSelection['features'] as Map? ?? {};
+    return features[feature] == true;
+  }
+  String get effectiveTriggerMode => layerSelection['effective_trigger_mode'] as String? ?? triggerMode;
 
   bool get launchProfiles =>
       (snapshot['capabilities'] as Map?)?['launch_profiles'] == true;
@@ -497,7 +507,7 @@ class Parasite {
       liveSession = connection?['state'] == 'connected';
       liveSessionId = liveSession ? '${connection?['session'] ?? ''}' : '';
       triggerWait = state.triggerWait.clamp(1, 600);
-      triggerMode = state.triggerMode;
+      triggerMode = state.effectiveTriggerMode;
       statusError = '';
       return state;
     } catch (e) {

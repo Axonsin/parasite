@@ -10,7 +10,7 @@ SOURCE = ROOT / 'module/bin/rdoc-compat.sh'
 
 
 class CompatibilityStatusTests(unittest.TestCase):
-    def status(self, records, pid='42'):
+    def status(self, records, pid='42', fork=True):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'session.log'
             log.write_text(records)
@@ -25,11 +25,13 @@ _first_target_pid() { echo "$TEST_PID"; }
 ls() { echo "$TEST_LOG"; }
 json_escape() { printf '%s' "$1"; }
 compat_value() { echo auto; }
+layer_has() { [ "$TEST_FORK" = 1 ]; }
 TEST_LOG=$2
 TEST_PID=$3
+TEST_FORK=$4
 compat_status
 '''
-            result = subprocess.run(['sh', '-c', script, 'test', str(SOURCE), str(log), pid],
+            result = subprocess.run(['sh', '-c', script, 'test', str(SOURCE), str(log), pid, '1' if fork else '0'],
                                     text=True, capture_output=True, timeout=10, check=True)
             self.assertEqual(result.stderr, '')
             return json.loads(result.stdout)
@@ -68,6 +70,12 @@ compat_status
         self.assertEqual(self.status('')['runtime_hook'], 'unknown')
         self.assertEqual(self.status('RDOC 000042: PARASITE_COMPAT policy=auto vulkan=short\n',
                                      pid='')['runtime_hook'], 'unknown')
+
+    def test_unconfirmed_external_cannot_report_fork_hook_support(self):
+        state = self.status('RDOC 000042: PARASITE_COMPAT policy=auto vulkan=short\n', fork=False)
+        self.assertEqual(state['runtime_hook'], 'unsupported')
+        self.assertEqual(state['runtime_policy'], 'unsupported')
+        self.assertEqual(state['effective_hook_policy'], 'unsupported')
 
 
 if __name__ == '__main__':

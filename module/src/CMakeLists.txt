@@ -9,6 +9,8 @@ project(rdoc_trigger C CXX)
 #   cmake --build /tmp/rdoc-trigger-build
 # then copy the binary to module/bin/rdoc-trigger.
 if(ANDROID)
+  add_executable(rdoc-layer rdoc_layer.c)
+  target_link_libraries(rdoc-layer PRIVATE z)
   set(CMAKE_C_FLAGS_RELEASE "-O2 -s")
   add_executable(rdoc-control rdoc_control.c)
   target_link_options(rdoc-control PRIVATE -static)

@@ -151,6 +151,10 @@ class IdentityRegressions(fixtures.CollectTests):
         library=self.root/'app/lib/arm64'; library.mkdir(parents=True)
         tools=self.module/'tools'; tools.mkdir(exist_ok=True)
         (tools/fixtures.SOURCE).write_bytes(b'new-library')
+        (tools/'BUNDLED_SHA256').write_text('fixedhash\n')
+        checker=self.module/'bin/rdoc-layer'
+        checker.write_text("#!/bin/sh\n[ \"$1\" != prepare ] || /bin/cp \"$2\" \"$3\"\necho '{}'\n")
+        checker.chmod(0o755)
         (library/'libVkLayer_Parasite.so').write_bytes(b'previous-library')
         (library/'parasite-compat.conf').write_text('hook_policy=old\n')
         return library
@@ -158,7 +162,7 @@ class IdentityRegressions(fixtures.CollectTests):
     def test_deployment_partial_copy_rolls_back_old_layer(self):
         library=self.prepare_deployment()
         command=self.bin/'cp'
-        command.write_text('#!/bin/sh\ncase "$*" in *tools/*) printf truncated > "${3}"; exit 0 ;; esac\nexec /bin/cp "$@"\n')
+        command.write_text('#!/bin/sh\ncase "$*" in *layers/*) printf truncated > "${3}"; exit 0 ;; esac\nexec /bin/cp "$@"\n')
         command.chmod(0o755)
         result=self.run_script('arm',fixtures.GAME,check=False)
         self.assertNotEqual(result.returncode,0,result.stdout)
@@ -175,7 +179,8 @@ class IdentityRegressions(fixtures.CollectTests):
 
     def test_deployment_stop_failure_changes_no_files(self):
         library=self.prepare_deployment()
-        (self.bin/'pidof').write_text('#!/bin/sh\necho 123\n')
+        (self.bin/'ps').write_text('#!/bin/sh\necho \"123 com.example.game:child\"\n')
+        (self.bin/'ps').chmod(0o755)
         (self.bin/'am').write_text('#!/bin/sh\nexit 1\n')
         self.assertNotEqual(self.run_script('arm',fixtures.GAME,check=False).returncode,0)
         self.assertEqual((library/'libVkLayer_Parasite.so').read_bytes(),b'previous-library')

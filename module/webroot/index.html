@@ -68,6 +68,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:au
       <div class="grid" style="margin-top:16px"><button id="arm">武装</button><button id="disarm" class="danger">解除武装</button><button id="launch">启动应用</button><button id="capture">截取 1 帧</button></div>
       <small>解除武装会立即结束目标进程并清理部署的层文件。</small>
     </div>
+    <div class="card"><h2>捕获层来源</h2><p id="layerInfo"></p><div class="grid"><button id="layerBundled">内置 bundled</button><button id="layerExtended">外部 extended</button><button id="layerScan">扫描 RenderDocCmd</button></div><p id="layerCandidates"></p><small>请先解除全部目标武装再切换。外部 SO 每次注入前重新获取，缺失时禁止注入。</small></div>
     <div class="card"><h2>代理维护</h2><p id="agentDetail" class="muted">状态未知，仍可尝试启动代理。</p><div class="grid"><button id="agentStart">启动代理</button><button id="agentStop">停止代理</button></div><label><input id="agentBoot" type="checkbox" />开机启动代理</label></div>
     <details id="diagnostics" class="card"><summary>诊断详情</summary><button id="refreshDiagnostics">刷新诊断</button><h2>详细状态</h2><pre id="detailState">展开后读取</pre><h2>最近 120 行日志</h2><pre id="detailLog">展开后读取</pre></details>
   </section>
@@ -110,6 +111,17 @@ function checked(result) {
 function output(text) { $('outputCard').hidden = !text; $('output').textContent = text; }
 function badge(text, color = '') { return '<span class="dot ' + color + '"></span>' + esc(text); }
 function ready() { return !!STATE && STATE.api === 4 && !ERROR && !LOADING; }
+async function scanLayerSources() {
+  if (BUSY) return;
+  BUSY = true; render();
+  try {
+    const result = JSON.parse(checked(await moduleCall(['layer', 'scan'], 60000)));
+    const items = result.candidates || [];
+    $('layerCandidates').innerHTML = items.length ? items.map(item => `<p>${esc(item.package)} · ${esc(item.version)}<br>${esc(item.sha256)}<br>${esc(item.valid ? '入口通过，协议待握手' : item.reason)} <button ${STATE?.armed || !item.valid ? 'disabled' : ''} data-layer-package="${esc(item.package)}">选择</button></p>`).join('') : '未扫描到可使用的 SO';
+    $('layerCandidates').querySelectorAll('button').forEach(button => button.onclick = () => mutate(['layer','select','extended',button.dataset.layerPackage], '切换捕获层来源'));
+  } catch (error) { output('扫描失败，可重试：' + error.message); }
+  finally { BUSY = false; render(); }
+}
 function render() {
   const s = STATE, t = s?.target, pkg = t?.package || '';
   const fresh = ready(), locked = BUSY || !fresh;
@@ -138,7 +150,12 @@ function render() {
   $('agentHint').hidden = !fresh || s.agent.running;
   $('chooseTarget').disabled = locked || s?.armed === true;
   $('switchHint').hidden = !s?.armed;
-  $('arm').disabled = locked || !t?.installed || s?.armed === true;
+  $('arm').disabled = locked || !t?.installed || s?.armed === true || s?.layer_selection?.available === false;
+  const layer = s?.layer_selection;
+  $('layerInfo').textContent = layer ? `${layer.source} · ${layer.package || '随包 fork'}\n${layer.reason || ''}\n实际触发 ${layer.effective_trigger_mode || '待确认'} · 扩展 ${layer.features?.prop_trigger ? '已确认' : '未确认，需要 bundled'}` : '来源选择需要升级模块';
+  if (layer?.deployments?.length) $('layerInfo').textContent += layer.deployments.map(item => `\n实际投送 ${item.target} · ${item.source} · ${item.package || '随包 fork'}\n${item.version || ''}\n${item.sha256}`).join('');
+  $('layerBundled').disabled = $('layerExtended').disabled = locked || !!s?.armed || s?.capabilities?.layer_sources !== true;
+  $('layerScan').disabled = BUSY || s?.capabilities?.layer_sources !== true;
   $('disarm').disabled = locked || s?.armed !== true;
   $('launch').disabled = $('capture').disabled = locked || !t?.installed;
   $('agentStart').disabled = BUSY || (fresh && s.agent.running);
@@ -185,7 +202,7 @@ function showPage(maintenance, push = true) {
 }
 function captureTimeout(mode) {
   const wait = Math.max(1, Math.min(600, Number(STATE?.config?.trigger_wait || 90)));
-  return (wait + 30 + (STATE?.target_control?.state !== 'connected' && (mode || STATE?.config?.trigger_mode || 'auto') === 'auto' ? Math.min(wait,30) : 0)) * 1000;
+  return (wait + 30 + (STATE?.target_control?.state !== 'connected' && (mode || STATE?.layer_selection?.effective_trigger_mode || STATE?.config?.trigger_mode || 'auto') === 'auto' ? Math.min(wait,30) : 0)) * 1000;
 }
 async function mutate(args, label, sequence) {
   if (BUSY) return;
@@ -275,6 +292,9 @@ async function loadDiagnostics() {
     if (request === diagnosticGeneration && version === revision && $('diagnostics').open) $(id).textContent = text;
   }));
 }
+$('layerBundled').onclick = () => mutate(['layer','select','bundled'], '切换为 bundled');
+$('layerExtended').onclick = () => mutate(['layer','select','extended'], '切换为 extended');
+$('layerScan').onclick = scanLayerSources;
 $('refresh').onclick = $('retry').onclick = refresh;
 $('maintenanceEntry').onclick = () => showPage(true);
 $('back').onclick = () => history.back();

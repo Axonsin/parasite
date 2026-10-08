@@ -125,6 +125,7 @@ class SettingsChoice extends StatelessWidget {
   final Map<String, String> options;
   final bool enabled;
   final ValueChanged<String> onChanged;
+  final Set<String> disabledValues;
 
   const SettingsChoice({
     super.key,
@@ -133,10 +134,11 @@ class SettingsChoice extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.enabled = true,
+    this.disabledValues = const {},
   });
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
+  Widget build(BuildContext context) => Semantics(container: true, child: PopupMenuButton<String>(
     tooltip: '选择 $label',
     enabled: enabled,
     initialValue: options.containsKey(value) ? value : null,
@@ -150,7 +152,8 @@ class SettingsChoice extends StatelessWidget {
         CheckedPopupMenuItem<String>(
           value: option.key,
           checked: option.key == value,
-          child: Text(option.value),
+          enabled: !disabledValues.contains(option.key),
+          child: Text(option.value, style: disabledValues.contains(option.key) ? TextStyle(color: Theme.of(context).disabledColor) : null),
         ),
     ],
     child: SettingsRow(
@@ -163,7 +166,7 @@ class SettingsChoice extends StatelessWidget {
       compactTrailing: true,
       enabled: enabled,
     ),
-  );
+  ));
 }
 
 class SettingsToggle extends StatelessWidget {

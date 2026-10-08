@@ -162,3 +162,7 @@ LD_LIBRARY_PATH=/data/adb/modules/parasite/tools \
 打包脚本使用 Python 3.6+，若 `tools/BUILD_INFO.json` 存在则核验实际打包 SO 的 SHA-256，拒绝过期记录；不存在时保留旧构建的打包兼容性。分发重命名不影响校验，`deployment` 记录源 artifact 与分发文件的对应关系。SO 导入保留原记录，但 App 根据新文件的实际哈希重新判断，不沿用旧版本信息。
 
 Lima 构建在编译前记录 RenderDic 实际提交、源码修改状态、版本宏、源状态摘要和 CMake/NDK 输入，编译后检查源码未变化，再为导出的完整、stripped SO 和辅助工具记录哈希及 ELF Build ID。增量构建重新配置 Git 构建标识，并同样导出、检查、生成记录；打包使用导出目录内与这些二进制对应的记录。没有修改 RenderDic 捕获逻辑。
+
+## 捕获层来源
+
+v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除武装；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。

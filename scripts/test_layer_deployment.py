@@ -1,4 +1,5 @@
 """Exercise deployment-name migration through the real shell control API."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,11 +29,18 @@ class DeploymentTests(unittest.TestCase):
         self.tools = self.module / 'tools'
         self.tools.mkdir()
         (self.tools / SOURCE).write_bytes(b'capture layer fixture')
+        (self.tools / 'BUNDLED_SHA256').write_text(hashlib.sha256((self.tools / SOURCE).read_bytes()).hexdigest()+'\n')
+        checker=self.module/'bin/rdoc-layer'
+        checker.write_text('''#!/bin/sh
+[ "$1" != prepare ] || cp "$2" "$3"
+printf '{"valid":true,"size":21}\\n'
+''')
+        checker.chmod(0o755)
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         for command, body in {
             'pm': f"echo package:{self.root}/app/base.apk",
-            'pidof': 'exit 0', 'getprop': 'exit 0', 'logcat': 'exit 0',
+            'ps': 'exit 0', 'pidof': 'exit 0', 'getprop': 'exit 0', 'logcat': 'exit 0',
             'settings': 'echo "$*" >> "$TEST_SETTINGS"',
             'setprop': 'echo "$@" >> "$TEST_PROPS"',
             'resetprop': 'echo "$@" >> "$TEST_PROPS"',
@@ -90,14 +98,11 @@ class DeploymentTests(unittest.TestCase):
         self.control('disarm')
         self.assertEqual(list(self.lib.iterdir()), [])
 
-    def test_custom_filename_keeps_its_identity(self):
-        self.run_script('set', 'so_file', 'libVkLayer_Custom.so')
-        (self.tools / 'libVkLayer_Custom.so').write_bytes(b'custom')
-        self.control('arm')
-        self.assertEqual((self.lib / 'libVkLayer_Custom.so').read_bytes(), b'custom')
-        self.assertFalse((self.lib / DEPLOYED).exists())
-        self.control('disarm')
-        self.assertEqual(list(self.lib.iterdir()), [])
+    def test_custom_filename_is_retired_without_changing_config(self):
+        before=self.config.read_bytes()
+        self.assertNotEqual(self.run_script('set', 'so_file', 'libVkLayer_Custom.so', check=False).returncode,0)
+        self.assertNotEqual(self.run_script('import-layer', '/sdcard/Download/custom.so', check=False).returncode,0)
+        self.assertEqual(self.config.read_bytes(),before)
 
     def test_missing_source_does_not_destroy_existing_deployment(self):
         (self.lib / SOURCE).write_bytes(b'legacy')
@@ -108,7 +113,7 @@ class DeploymentTests(unittest.TestCase):
 
     def test_failed_stop_does_not_replace_a_running_apps_layer(self):
         (self.lib / SOURCE).write_bytes(b'currently mapped')
-        (self.bin / 'pidof').write_text('#!/bin/sh\necho 1234\n')
+        (self.bin / 'ps').write_text('#!/bin/sh\necho "1234 com.example.game:child"\n')
         (self.bin / 'am').write_text('#!/bin/sh\nexit 1\n')
         result = self.run_script('control', 'arm', check=False)
         self.assertNotEqual(result.returncode, 0)
