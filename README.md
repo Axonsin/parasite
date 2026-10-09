@@ -1,15 +1,92 @@
-# Parasite
+# RDC-Parasite
 
-Parasite 的全称为 RDC Parasite，是通过 KernelSU 模块配合 Android App，在手机上部署 RenderDoc 捕获层、截帧、查看缩略图和导出 RDC 的工具。
+<p align="center">
+  <strong>Parasite是一个帮助解除移动端RenderDoc限制的KernelSU模块。</strong>
+</p>
 
-界面和安装后的应用名使用 **Parasite**，APK 文件名为 `parasite.apk`；模块 WebUI 标题不附加 emoji。
 
-- [App 使用与构建](docs/APP.md)
-- [模块接口与原生工具](docs/MODULE.md)
-- [实时连接、进程选择与窗口轮换（v0.8.0）](docs/LIVE_TARGET_CONTROL.md)
-- [P0–P4 验证报告](docs/VALIDATION_0.5.0.md)
-- [交接与后续事项](docs/TODO.md)
+<p align="center">
+  <img src="https://img.shields.io/badge/Release-v0.9.0-blue.svg" alt="Release" />
+  <img src="https://img.shields.io/badge/Android-8.0+_(API_26+)-brightgreen.svg" alt="Android" />
+  <img src="https://img.shields.io/badge/Architecture-ARM64--v8a-orange.svg" alt="Architecture" />
+  <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-red.svg" alt="Root Solution" />
+  <img src="https://img.shields.io/badge/RenderDoc-Protocol_9_(v1.44~v1.46+)-blueviolet.svg" alt="RenderDoc Protocol" />
+  <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="License" />
+</p>
 
-安装升级保留配置和 App 数据；特权操作通过 root agent。现有 Android 包 ID 和已导出文件目录用于兼容已有安装，名称调整不影响捕获功能。
+---
 
-捕获层来源支持 bundled／extended，参见 [来源切换与能力矩阵](docs/LAYER_SOURCES.md)。
+## 项目简介
+
+**Parasite**结合 **KernelSU 模块** 与 **Android Flutter 宿主 App**，通过在模块间通信以及使用su权限调配renderdoc.so，热部署至目标应用 native library ，并能在不连接电脑端的情况下完成截帧。
+
+尤其适合release的裁剪后无插桩包体执行debug操作，便于复现发布包反馈的渲染问题做对比。
+
+---
+
+## 核心特性
+
+- 双端控制体系
+  - **Flutter 主客户端**：提供直观的应用选择器、状态明细展开、捕获时间线管理、细粒度兼容性配置与系统级诊断。
+- **实时目标控制**
+  - C/C++ 实现 RenderDoc Target Control **协议 9** 抽象 Unix Socket 握手。
+  - 自动发现目标进程与子进程监听端口，支持会话租约管理、多窗口设备配对轮换与占用安全接管
+-  **捕获层多源管理**
+  - **Extended（外部官方层）**：扫描并验证系统已安装的 `RenderDocCmd` APK / 原生库，支持一键无缝热切换
+-  **全生命周期产物管理**
+  - 设备端本地解析与生成 RDC 帧捕获的 JPEG 缩略图，直观预览截帧效果。
+
+---
+
+
+
+##  环境要求
+
+| 维度 | 要求说明 |
+| :--- | :--- |
+| **设备架构** | `AArch64 (ARM64-v8a)` |
+| **Android 版本** | Android 15 |
+| **Root 运行环境** | KernelSU/ SukiSU-Ultra |
+| **必要系统支持** | 设备需具备 `resetprop` 工具支持（用于只读属性修改） |
+| **PC 回放环境** | RenderDoc 官方 v1.46+ |
+
+---
+
+## ⚙进阶配置与核心机制
+
+### 1. 命令行交互 (CLI)
+通过 ADB Shell 或终端执行 `rdoc.sh` 可完全脱离 GUI 执行所有操作：
+```sh
+# 查看当前状态与概览
+sh /data/adb/modules/parasite/bin/rdoc.sh overview
+
+# 目标管理与武装
+sh /data/adb/modules/parasite/bin/rdoc.sh select-target com.example.game
+sh /data/adb/modules/parasite/bin/rdoc.sh arm
+sh /data/adb/modules/parasite/bin/rdoc.sh launch
+
+# 实时目标探测与截帧 (1 帧)
+sh /data/adb/modules/parasite/bin/rdoc.sh trigger 1 auto
+
+# 解除武装
+sh /data/adb/modules/parasite/bin/rdoc.sh disarm
+```
+
+---
+
+## 详细设计文档
+
+- [Flutter App 设计与生命周期规范](docs/APP.md)
+- [模块架构、原生工具与特权接口](docs/MODULE.md)
+- [API 4 文件规范与协议定义](docs/API_4.md)
+- [实时连接、多进程选择与窗口轮换机制](docs/LIVE_TARGET_CONTROL.md)
+- [捕获层多源管理与能力矩阵](docs/LAYER_SOURCES.md)
+- [OpenGL ES 层加载修复机制与实测记录](docs/GLES_LAYERS_FIX_2026-10-04.md)
+- [实机验证报告与基线数据](docs/VALIDATION_0.5.0.md)
+
+---
+
+## 许可
+
+- 本项目核心代码基于 [MIT License](LICENSE) 开源。
+- 捕获层组件基于 [RenderDoc](https://github.com/baldurk/renderdoc)（GPL v3 / MIT 商业豁免许可）进行定制扩展，详细许可声明见 [renderdoc-license.txt](app/assets/renderdoc-license.txt)。
