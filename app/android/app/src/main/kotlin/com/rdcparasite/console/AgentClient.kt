@@ -24,15 +24,41 @@ object AgentClient {
     @Volatile private var liveSession = false
     @Volatile var liveTargetControl = false
         private set
+    @Volatile var realtimeControl = false
+        private set
     fun captureTimeout(mode: String? = null): Long =
         (triggerWait + 30 + if (!liveSession && (mode ?: triggerMode) == "auto") minOf(triggerWait, 30) else 0) * 1000
-    fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime()): Result =
-        exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs, startedAt)
-    fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime()): Result {
+    fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime(), onSent: (() -> Unit)? = null): Result =
+        exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs, startedAt, onSent)
+    fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime(), onSent: (() -> Unit)? = null): Result {
         if (args.isEmpty() || args.any { '\n' in it || '\r' in it }) return Result(-1,"","请求参数不能含换行")
         val budget = if (args.take(2) == listOf("target", "trigger")) maxOf(timeoutMs, captureTimeout("socket")) else if (args.first() == "trigger") maxOf(timeoutMs, captureTimeout(args.getOrNull(2))) else timeoutMs
         val started = startedAt
         var deadline = started + budget.coerceAtLeast(1000)
+        if (RealtimeClient.eligible(args)) {
+            val marker = RealtimeClient.marker(ctx)
+            if (marker != null) {
+                sessionReady = true // Keep the prepared token when slow commands follow realtime reads.
+                protocolReady = true // The root marker has already verified API 4; no legacy token-rotating probe.
+                realtimeControl = true
+                liveTargetControl = true
+                val fast = RealtimeClient.exec(ctx, args, deadline, marker, onSent)
+                if (args == listOf("status") && fast.ok) {
+                    protocolReady = true
+                    needsStatus = false
+                    updateConfig(fast.stdout)
+                    val control = RealtimeClient.exec(ctx, listOf("target", "status"), SystemClock.elapsedRealtime() + 2000, marker)
+                    val status = JSONObject(fast.stdout)
+                    if (control.ok) status.put("target_control", JSONObject(control.stdout))
+                    val index = RealtimeClient.exec(ctx, listOf("capture", "index"), SystemClock.elapsedRealtime() + 2000, marker)
+                    if (index.ok) status.put("captures", org.json.JSONArray(index.stdout))
+                    return Result(0, status.toString(), "")
+                }
+                if (args.take(2) == listOf("target", "status") && fast.ok)
+                    liveSession = runCatching { JSONObject(fast.stdout).optString("state", "") == "connected" }.getOrDefault(false)
+                if (args != listOf("status") || fast.code != 3) return fast
+            } else if (realtimeControl) return Result(-7,"","实时控制服务暂未就绪；未提交操作，请刷新或稍后重试")
+        }
         try {
             val remaining = deadline - SystemClock.elapsedRealtime()
             if (remaining <= 0 || !queue.tryLock(remaining, TimeUnit.MILLISECONDS)) return Result(-2,"","等待请求队列超时，尚未提交操作")
@@ -40,7 +66,8 @@ object AgentClient {
             Thread.currentThread().interrupt(); return Result(-4,"","等待已中断，尚未提交操作")
         }
         try {
-            if (needsStatus && args != listOf("status")) return Result(-6,"","上次请求未确认，请先刷新状态；不会重发操作")
+            val readOnly = args.first() in listOf("status", "log", "about", "overview") || args.take(2) in listOf(listOf("target", "status"), listOf("target", "list"))
+            if (needsStatus && !readOnly) return Result(-6,"","上次操作未确认，请先刷新状态；不会重发操作")
             if (!protocolReady) {
                 val probe = request(ctx,listOf("status"),deadline,false)
                 if (!probe.ok) return probe
@@ -51,14 +78,14 @@ object AgentClient {
                 updateConfig(probe.stdout)
                 if (args.take(2) == listOf("target", "trigger")) deadline = started + maxOf(timeoutMs, captureTimeout("socket"))
                 if (args.first() == "trigger") deadline = started + maxOf(timeoutMs, captureTimeout(args.getOrNull(2)))
-                if (args == listOf("status")) { needsStatus = false; return probe }
+                if (args.first() == "status") { needsStatus = false; return probe }
             }
             if (args.first() == "target" && !liveTargetControl) return Result(-5,"","连接控制需要 v0.8.0 模块，请同步升级")
             val response = request(ctx,args,deadline,true)
             if (response.ok && args.first() == "status") updateConfig(response.stdout)
             if (args.take(2) == listOf("target", "status") && response.ok) liveSession = runCatching { JSONObject(response.stdout).optString("state", "") == "connected" }.getOrDefault(false)
-            if (response.code < 0) { protocolReady = false; needsStatus = true }
-            else if (args == listOf("status") && response.ok) needsStatus = false
+            if (response.code < 0 && !readOnly) { protocolReady = false; needsStatus = true }
+            else if (args.first() == "status" && response.ok) needsStatus = false
             return response
         } finally { queue.unlock() }
     }
@@ -67,6 +94,7 @@ object AgentClient {
             val status = JSONObject(body)
             liveSession = status.optJSONObject("target_control")?.optString("state", "") == "connected"
             liveTargetControl = status.optJSONObject("capabilities")?.optBoolean("live_target_control") == true
+            realtimeControl = status.optJSONObject("capabilities")?.optBoolean("realtime_control") == true || realtimeControl
             val cfg = status.optJSONObject("config") ?: return
             triggerWait = cfg.optLong("trigger_wait",90).coerceIn(1,600)
             triggerMode = status.optJSONObject("layer_selection")?.optString("effective_trigger_mode", cfg.optString("trigger_mode","auto")) ?: cfg.optString("trigger_mode","auto")

@@ -6,6 +6,10 @@ import android.content.Intent
 
 class MainActivity : FlutterActivity() {
     private var module: ModuleChannel? = null
+    override fun onResume() {
+        super.onResume()
+        TargetLease.renew(this)
+    }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         module = ModuleChannel(flutterEngine, this).also { it.register() }

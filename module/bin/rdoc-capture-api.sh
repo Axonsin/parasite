@@ -17,6 +17,9 @@ $_sl_real"
 cmd_capture() {
   _op=$1; shift
   case "$_op" in
+    sync-start|sync-status|index)
+      "$MODDIR/bin/rdoc-control" --call "$DATADIR" capture "$_op" "$@" ;;
+    list) catalog_json ;;
     cleanup)
       _cleanup_now=$(date +%s)
       for _cleanup_dir in "$DATADIR/export-jobs"/*; do
@@ -29,7 +32,23 @@ cmd_capture() {
         if [ -f "$_cleanup_app" ] && ! grep -Eq '"state"[[:space:]]*:[[:space:]]*"(done|error|cancelled)"' "$_cleanup_app"; then continue; fi
         rm -rf "$_cleanup_dir" || return 1
       done ;;
-    sync|migrate) catalog_sync ;;
+    sync|migrate)
+      if [ "$RDOC_BACKGROUND_MAINTENANCE" != 1 ] && pid_record_alive "$DATADIR/realtime.pid" rdoc-control; then
+        _sync_start=$("$MODDIR/bin/rdoc-control" --call "$DATADIR" capture sync-start) || return 1
+        _sync_task=$(printf '%s' "$_sync_start" | sed -n 's/.*"request_id":"\([a-zA-Z0-9-]*\)".*/\1/p')
+        [ -n "$_sync_task" ] || { printf '%s\n' "$_sync_start"; return 1; }
+        _sync_wait=0
+        while [ "$_sync_wait" -lt 3000 ]; do
+          _sync_result=$("$MODDIR/bin/rdoc-control" --call "$DATADIR" capture sync-status "$_sync_task")
+          case "$_sync_result" in
+            *'"state":"done"'*) return 0 ;;
+            *'"state":"error"'*) printf '%s\n' "$_sync_result"; return 1 ;;
+          esac
+          _sync_wait=$((_sync_wait+1)); sleep 0.2
+        done
+        printf '后台同步结果未确认，请查询 capture sync-status %s；未重复提交\n' "$_sync_task"; return 1
+      fi
+      catalog_sync ;;
     delete-all)
       case "$1" in --all) _delpkg= ;; *) valid_package "$1" || return 1; _delpkg=$1 ;; esac
       catalog_sync || return 1

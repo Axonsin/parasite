@@ -22,24 +22,38 @@ catalog_write() {
 catalog_register() {
   _cr_path=$1; _cr_pkg=$2; _cr_origin=$3; _cr_location=$4
   _cr_sig=$(capture_signature "$_cr_path") || return 1
-  for _cr_meta in "$INDEX"/*.meta; do
-    [ -f "$_cr_meta" ] || continue
-    catalog_read "$(basename "$_cr_meta" .meta)" || continue
-    if [ "$CPATH" = "$_cr_path" ] && [ "$CSIG" = "$_cr_sig" ]; then return 0; fi
-  done
+  _cr_key=$(printf '%s' "$_cr_path" | sha256sum); _cr_key=${_cr_key%% *}
+  _cr_lookup=$INDEX/lookup-$_cr_key
+  if [ -f "$_cr_lookup" ] && catalog_read "$(cat "$_cr_lookup")" && [ "$CPATH" = "$_cr_path" ] && [ "$CSIG" = "$_cr_sig" ]; then return 0; fi
+  # A completed sync has mapped every existing metadata path under catalog.lock.
+  # New notifications need no repeated full metadata scan; a damaged lookup still uses recovery.
+  if [ ! -f "$INDEX/.lookup-ready" ] || [ -f "$_cr_lookup" ]; then
+    for _cr_meta in "$INDEX"/*.meta; do
+      [ -f "$_cr_meta" ] || continue
+      catalog_read "$(basename "$_cr_meta" .meta)" || continue
+      if [ "$CPATH" = "$_cr_path" ] && [ "$CSIG" = "$_cr_sig" ]; then printf '%s' "$CID" > "$_cr_lookup"; return 0; fi
+    done
+  fi
   CID=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
   CPKG=$_cr_pkg; CORIGIN=$_cr_origin; CNAME=$(basename "$_cr_path")
   CPATH=$_cr_path; CSIG=$_cr_sig; CLOCATION=$_cr_location; CTARGET=
-  catalog_write
+  catalog_write && printf '%s' "$CID" > "$_cr_lookup"
+}
+catalog_progress() {
+  printf '{"phase":"%s","processed":%s,"updated_at":%s}\n' "$1" "${_cs_processed:-0}" "$(date +%s)" > "$DATADIR/scan-progress.tmp.$$" && mv "$DATADIR/scan-progress.tmp.$$" "$DATADIR/scan-progress.json"
 }
 catalog_sync() {
   mkdir -p "$INDEX" "$DATADIR/capture-locks" || return 1
   exec 6>"$DATADIR/catalog.lock" || return 1
   lock_fd 6 || { exec 6>&-; return 1; }
+  _cs_processed=0; catalog_progress journal
   # Finish a rename interrupted between the journal write and the metadata commit.
   for _cs_meta in "$INDEX"/*.meta; do
     [ -f "$_cs_meta" ] || continue
+    _cs_processed=$((_cs_processed+1)); [ "$((_cs_processed%16))" != 0 ] || catalog_progress journal
     catalog_read "$(basename "$_cs_meta" .meta)" || continue
+    _cs_key=$(printf '%s' "$CPATH" | sha256sum); _cs_key=${_cs_key%% *}
+    printf '%s' "$CID" > "$INDEX/lookup-$_cs_key"
     if [ "$CLOCATION" = moving ]; then
       if [ -f "$CTARGET" ] && ! capture_signature "$CPATH" >/dev/null && [ "$(capture_signature "$CTARGET")" = "$CSIG" ]; then
         CPATH=$CTARGET; CTARGET=; CLOCATION=collected; catalog_write || return 1
@@ -48,6 +62,7 @@ catalog_sync() {
     fi
   done
   for _cs_origin in media data; do
+    catalog_progress "source-$_cs_origin"
     for _cs_dir in /sdcard/Android/$_cs_origin/*/files/RenderDoc; do
       [ -d "$_cs_dir" ] || continue
       _cs_pkg=$(printf '%s' "$_cs_dir" | sed -n 's|.*/Android/[^/]*/\([^/]*\)/files/RenderDoc$|\1|p')
@@ -56,13 +71,17 @@ catalog_sync() {
       for _cs_file in "$_cs_dir"/*.rdc; do
         [ -f "$_cs_file" ] && [ ! -L "$_cs_file" ] || continue
         catalog_register "$_cs_file" "$_cs_pkg" "$_cs_origin" source || return 1
+        _cs_processed=$((_cs_processed+1)); [ "$((_cs_processed%16))" != 0 ] || catalog_progress "source-$_cs_origin"
       done
     done
   done
+  catalog_progress collected
   for _cs_file in "$COLLECT_DIR"/*.rdc; do
     [ -f "$_cs_file" ] && [ ! -L "$_cs_file" ] || continue
     catalog_register "$_cs_file" "$(parse_capture_pkg "$(basename "$_cs_file")")" legacy collected || return 1
   done
+  touch "$INDEX/.lookup-ready"
+  catalog_progress done
   exec 6>&-
 }
 capture_resolve() {

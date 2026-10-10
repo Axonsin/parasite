@@ -5,16 +5,18 @@ import subprocess
 import unittest
 from test_android_lifecycle import AndroidLifecycleTests, ROOT
 
-CONTEXT='package android.content\nopen class Context(val filesDir: java.io.File)\n'
-CLOCK='package android.os\nobject SystemClock { fun elapsedRealtime() = System.nanoTime()/1000000 }\n'
+CONTEXT='package android.content\nopen class Context(val filesDir: java.io.File) { val applicationContext: Context get() = this }\n'
+CLOCK='package android.os\nobject SystemClock { private val begin = System.nanoTime(); fun elapsedRealtime() = 100000L + (System.nanoTime()-begin)/1000000 }\n'
 JSON=r'''package org.json
 class JSONObject(private val body: String) {
+ fun put(key: String, value: Any): JSONObject = this
  fun optBoolean(key: String): Boolean = Regex("\\\""+key+"\\\"\\s*:\\s*true").containsMatchIn(body)
  fun optInt(key: String): Int = optLong(key,0).toInt()
  fun optLong(key: String, default: Long): Long = Regex("\""+key+"\"\\s*:\\s*(\\d+)").find(body)?.groupValues?.get(1)?.toLong() ?: default
  fun optString(key: String, default: String): String = Regex("\""+key+"\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1) ?: default
  fun optJSONObject(key: String): JSONObject? = if (body.contains("\""+key+"\"")) this else null
 }
+class JSONArray(val body: String)
 '''
 HARNESS=r'''import android.content.Context
 import com.rdcparasite.console.AgentClient
@@ -83,7 +85,7 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
   extra=[]
   for name,source in [('Context.kt',CONTEXT),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AgentHarness.kt',HARNESS)]:
    path=folder/name; path.write_text(source,encoding='utf-8'); extra.append(str(path))
-  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt')]+extra,capture_output=True,text=True,timeout=60)
+  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt')]+extra,capture_output=True,text=True,timeout=60)
   if result.returncode: raise RuntimeError(result.stdout+result.stderr)
  def run_case(self,name):
   result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'AgentHarnessKt',name],capture_output=True,text=True,timeout=12)

@@ -4,8 +4,41 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/inotify.h>
+#include <sys/wait.h>
+#include <sys/xattr.h>
+static double boot_ms(void) { struct timespec t; clock_gettime(CLOCK_BOOTTIME,&t); return t.tv_sec*1000.0+t.tv_nsec/1000000.0; }
+static unsigned long long status_version;
+static char controller_instance[128];
+static double command_sent_ms,completed_ms;
+static double command_sent_unix_ms,completed_unix_ms;
+static double unix_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME,&t); return t.tv_sec*1000.0+t.tv_nsec/1000000.0; }
 static volatile sig_atomic_t stopping;
 static unsigned selected_port;
+static int target_frozen(unsigned pid) {
+  char path[4096],line[4096];
+  snprintf(path,sizeof(path),"/proc/%u/cgroup",pid);
+  FILE *f=fopen(path,"r");
+  if(f) {
+    while(fgets(line,sizeof(line),f)) {
+      if(strncmp(line,"0::/",4))continue;
+      line[strcspn(line,"\r\n")]=0;
+      if(strstr(line+3,"/../"))continue;
+      snprintf(path,sizeof(path),"/sys/fs/cgroup%.*s/cgroup.events",4000,line+3);
+      FILE *events=fopen(path,"r");
+      if(events) {
+        char state[128];
+        while(fgets(state,sizeof(state),events))if(!strncmp(state,"frozen 1",8)){fclose(events);fclose(f);return 1;}
+        fclose(events);
+      }
+    }
+    fclose(f);
+  }
+  snprintf(path,sizeof(path),"/proc/%u/wchan",pid);
+  f=fopen(path,"r");if(!f)return 0;
+  line[0]=0;fgets(line,sizeof(line),f);fclose(f);
+  return strstr(line,"freezer")!=NULL;
+}
 static void stop_signal(int sig) { (void)sig; stopping=1; }
 static void json_string(FILE *f,const char *s) {
   fputc('"',f); for(;*s;s++) { unsigned char c=(unsigned char)*s;
@@ -35,7 +68,9 @@ static void response(const char *dir,const char *id,int code,const char *msg,con
   char path[4096],temp[4096]; snprintf(path,sizeof(path),"%s/%s.reply",dir,id);
   snprintf(temp,sizeof(temp),"%s/%s.tmp",dir,id); FILE *f=fopen(temp,"w"); if(!f) return;
   fprintf(f,"{\"code\":%d,\"message\":",code);json_string(f,msg);
-  fprintf(f,",\"capture\":");json_string(f,capture);fprintf(f,"}\n");fclose(f);rename(temp,path);
+  fprintf(f,",\"capture\":");json_string(f,capture);
+  fprintf(f,",\"request_id\":");json_string(f,id);
+  fprintf(f,",\"status_version\":%llu,\"sent_elapsed_ms\":%.3f,\"completed_elapsed_ms\":%.3f,\"sent_unix_ms\":%.3f,\"completed_unix_ms\":%.3f}\n",status_version,command_sent_ms,completed_ms,command_sent_unix_ms,completed_unix_ms);fclose(f);rename(temp,path);
 }
 static int snapshot(const char *dir,const char *state,const char *session,const char *pkg,
  unsigned pid,unsigned long long start,struct stream *s,int capturing,const char *message,const char *owner) {
@@ -44,6 +79,8 @@ static int snapshot(const char *dir,const char *state,const char *session,const 
   fprintf(f,"{\"state\":");json_string(f,state);fprintf(f,",\"session\":");json_string(f,session);
   fprintf(f,",\"package\":");json_string(f,pkg);fprintf(f,",\"pid\":%u,\"start_time\":\"%llu\",\"owner\":",pid,start);json_string(f,owner);
   fprintf(f,",\"port\":%u",selected_port);
+  fprintf(f,",\"instance\":");json_string(f,controller_instance);
+  fprintf(f,",\"version\":%llu,\"updated_elapsed_ms\":%.0f",++status_version,boot_ms());
   fprintf(f,",\"updated_at\":%lld,\"capturing\":%s,\"client\":",(long long)time(NULL),capturing?"true":"false");json_string(f,s->client);
   fprintf(f,",\"message\":");json_string(f,message);fprintf(f,",\"windows\":");
   if(s->windows_known)fprintf(f,"%u",s->windows);else fprintf(f,"null");
@@ -54,11 +91,13 @@ static int snapshot(const char *dir,const char *state,const char *session,const 
   } fprintf(f,"]}\n");int failed=ferror(f);if(fclose(f))failed=1;return !failed&&!rename(temp,path);
 }
 static int lease_alive(const char *file,const char *session) {
-  FILE *f=fopen(file,"r");if(!f)return 0;char value[128]={0};fgets(value,sizeof(value),f);fclose(f);
+  FILE *f=fopen(file,"r");if(!f)return 0;char value[128]={0};fgets(value,sizeof(value),f);double renewed=0;int monotonic=fscanf(f,"%lf",&renewed)==1;fclose(f);
   value[strcspn(value,"\r\n")]=0;struct stat st;
+  if(monotonic) return !strcmp(value,session)&&boot_ms()>=renewed&&boot_ms()-renewed<15000;
+  // Compatibility with old API 4 clients; new clients always include BOOTTIME.
   return !strcmp(value,session)&&!stat(file,&st)&&time(NULL)-st.st_mtime<15&&time(NULL)>=st.st_mtime;
 }
-int main(int argc,char **argv) {
+static int connection_main(int argc,char **argv) {
   if(argc!=10) return 2;
   const char *dir=argv[1],*pkg=argv[5],*session=argv[6],*lease=argv[8];
   unsigned port=(unsigned)strtoul(argv[2],NULL,10),pid=(unsigned)strtoul(argv[3],NULL,10);
@@ -73,8 +112,11 @@ int main(int argc,char **argv) {
   if(fclose(pf)||written<=0)return 1;
   char pid_path[4096];snprintf(pid_path,sizeof(pid_path),"%s/worker.pid",dir);if(rename(file,pid_path))return 1;
   struct stream s={0};char path[PATH_LIMIT]={0};unsigned remaining_frames=0; uint64_t capture_after=0; int fd=-1,capturing=0,release=0,lease_seen=0;char pending[128]={0};
-  const char *state="connecting",*message="正在连接";double deadline=now_ms()+30000,last_publish=0,capture_end=0;
+  const char *state="connecting",*message="正在连接",*release_reason=NULL;double deadline=now_ms()+30000,last_publish=0,capture_end=0;
   const char *owner=*lease?"overlay":"manual";
+  snprintf(controller_instance,sizeof(controller_instance),"%u-%llu",(unsigned)getpid(),proc_start((unsigned)getpid()));
+  int events=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
+  if(events>=0)inotify_add_watch(events,dir,IN_MOVED_TO|IN_CLOSE_WRITE);
   if(!snapshot(dir,state,session,pkg,pid,start,&s,0,message,owner)){message="无法发布连接状态";goto done;}
   fd=socket(AF_UNIX,SOCK_STREAM,0);struct sockaddr_un addr={0};addr.sun_family=AF_UNIX;
   snprintf(addr.sun_path+1,sizeof(addr.sun_path)-1,"renderdoc_%u",port);
@@ -96,48 +138,71 @@ int main(int argc,char **argv) {
     if(!identity(pid,start,pkg)){message="目标进程已退出或身份变化";break;}
     if(s.handshake&&s.pid!=pid){message="握手 PID 不匹配";break;}
     int initial=strcmp(state,"connected")!=0;
-    int r=receive(fd,&s,initial||!capturing,path,100);
+    struct pollfd watches[2]={{fd,POLLIN,0},{events,POLLIN,0}};
+    if(!s.len)poll(watches,events>=0?2:1,50);
+    if(events>=0){char changes[4096];while(read(events,changes,sizeof(changes))>0){}}
+    int r=receive(fd,&s,initial||!capturing,path,0);
     if(r<0){message=s.busy?"连接被其他客户端占用":"连接断开或协议消息无效";break;}
-    if(!initial&&!capturing&&now_ms()-s.last_packet>10000){message="目标控制连接无心跳，请重新连接";break;}
+    if(!initial&&!capturing&&now_ms()-s.last_packet>10000){message=target_frozen(pid)?"目标进程被系统冻结，恢复前台后将重新连接":"目标控制连接无心跳，请重新连接";break;}
     if(initial) {
       if(now_ms()>deadline){message="初始同步超时";break;}
       if(s.handshake&&s.noop&&!s.len&&now_ms()-s.activity>750){state="connected";message="已连接";}
     }
     if(capturing&&path[0]) {
       struct stat captured_file;
-      if(s.capture_time>=capture_after && (stat(path,&captured_file)||!S_ISREG(captured_file.st_mode)||captured_file.st_size<=0||(uint64_t)captured_file.st_size!=s.capture_bytes)) {
+      int validated=s.capture_time>=capture_after&&!stat(path,&captured_file)&&S_ISREG(captured_file.st_mode)&&captured_file.st_size>0&&(uint64_t)captured_file.st_size==s.capture_bytes;
+      if(s.capture_time>=capture_after && !validated) {
         response(dir,pending,1,"捕获产物缺失、为空或大小不匹配","");capturing=0;pending[0]=0;release=1;message="捕获文件校验失败";
       } else if(s.capture_time>=capture_after && --remaining_frames==0) {
-        response(dir,pending,0,"捕获完成",path);capturing=0;pending[0]=0;message="捕获完成";
+        completed_ms=boot_ms();completed_unix_ms=unix_ms();
+        capturing=0;message="捕获完成";
+        // Publish completion before the final receipt. A new status read must never regress to busy.
+        snapshot(dir,state,session,pkg,pid,start,&s,0,message,owner);last_publish=now_ms();
+        response(dir,pending,0,"捕获完成",path);pending[0]=0;
+      }
+      if(validated&&!strchr(path,'\n')) {
+        char queue[4096],event[8192];snprintf(queue,sizeof(queue),"%s/../capture-events",dir);mkdir(queue,0700);
+        snprintf(event,sizeof(event),"%s/%.0f-%u.event",queue,boot_ms(),remaining_frames);FILE *notify=fopen(event,"w");
+        if(notify){fprintf(notify,"%s\n%s\n",pkg,path);fclose(notify);}
       }
       path[0]=0;
     }
     if(capturing&&now_ms()>=capture_end){response(dir,pending,1,"捕获超时，未重发，请检查状态","");capturing=0;pending[0]=0;message="捕获超时";release=1;}
     // Overlay lease renewal is independent of the serialized shell agent and capture wait.
-    if(*lease) { if(lease_alive(lease,argv[9])) lease_seen=1; else if(lease_seen||now_ms()>deadline-15000) release=1; }
+    if(*lease) { if(lease_alive(lease,argv[9])) lease_seen=1; else if(lease_seen||now_ms()>deadline-15000) { release=1; if(!release_reason)release_reason="悬浮窗租约失效，连接已释放"; } }
     snprintf(file,sizeof(file),"%s/request",dir);FILE *q=fopen(file,"r");
+    if(!q){DIR *requests=opendir(dir);struct dirent *entry;
+      if(requests){while((entry=readdir(requests))) {size_t length=strlen(entry->d_name);
+        if(length>8&&!strcmp(entry->d_name+length-8,".request")){snprintf(file,sizeof(file),"%s/%s",dir,entry->d_name);q=fopen(file,"r");if(q)break;}}
+        closedir(requests);}}
     if(q){char id[128]={0},expected[128]={0},op[32]={0};unsigned value=0,budget=0;
-      int fields=fscanf(q,"%127s %127s %31s %u %u",id,expected,op,&value,&budget);fclose(q);unlink(file);
+      double submit_deadline=0;int fields=fscanf(q,"%127s %127s %31s %u %u %lf",id,expected,op,&value,&budget,&submit_deadline);fclose(q);unlink(file);
       if(fields>=3&&strspn(id,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")==strlen(id)) {
-        if(strcmp(expected,session))response(dir,id,1,"会话已变化，请刷新状态","");
-        else if(!strcmp(op,"release")){release=1;response(dir,id,0,capturing?"捕获完成后释放":"连接已释放","");}
+        char existing[4096];snprintf(existing,sizeof(existing),"%s/%s.reply",dir,id);
+        if(!access(existing,F_OK)||!strcmp(pending,id)) { /* idempotent: never resend */ }
+        else if(fields==6&&boot_ms()>submit_deadline)response(dir,id,1,"提交已过期，未执行操作","");
+        else if(strcmp(expected,session))response(dir,id,1,"会话已变化，请刷新状态","");
+        else if(!strcmp(op,"release")){release=1;release_reason="主动断开，连接已释放";response(dir,id,0,capturing?"捕获完成后释放":"连接已释放","");}
         else if(capturing)response(dir,id,1,"捕获进行中，不能切换或重复截帧","");
+        else if(target_frozen(pid))response(dir,id,1,"目标进程被系统冻结，请先恢复目标前台","");
         else if(initial)response(dir,id,1,"尚未完成连接同步","");
         else if(!strcmp(op,"cycle")) {
           if(!s.windows_known||s.windows<2)response(dir,id,1,"没有多个可轮换窗口","");
           else if(send_block(fd,12,0)){message="切换发送失败";break;}
           else {message="切换命令已发送";response(dir,id,0,message,"");}
         } else if(!strcmp(op,"trigger")&&s.len)response(dir,id,1,"仍在同步捕获通知，请稍后操作","");
-        else if(!strcmp(op,"trigger")&&fields==5&&value>=1&&value<=10&&budget>=1&&budget<=600) {
+        else if(!strcmp(op,"trigger")&&fields>=5&&value>=1&&value<=10&&budget>=1&&budget<=600) {
           int supported=0;for(size_t i=0;i<s.api_count;i++)if(s.apis[i].supported&&s.apis[i].presenting)supported=1;
           if(!s.windows_known||!s.windows||!supported)response(dir,id,1,"等待可捕获窗口和受支持的 Presenting API","");
           else if(send_block(fd,6,value)){message="捕获命令发送失败";break;}
-          else {capturing=1;last_publish=0;remaining_frames=value;capture_after=(uint64_t)time(NULL);snprintf(pending,sizeof(pending),"%s",id);capture_end=now_ms()+budget*1000;message="正在截帧";}
+          else {command_sent_ms=boot_ms();command_sent_unix_ms=unix_ms();completed_ms=0;completed_unix_ms=0;capturing=1;last_publish=0;remaining_frames=value;capture_after=(uint64_t)time(NULL);snprintf(pending,sizeof(pending),"%s",id);capture_end=now_ms()+budget*1000;message="正在截帧";
+            char receipt[4096];snprintf(receipt,sizeof(receipt),"%s/%s.sent",dir,id);FILE *f=fopen(receipt,"w");
+            if(f){fprintf(f,"{\"request_id\":\"%s\",\"sent_elapsed_ms\":%.3f,\"message\":\"命令已发送\"}\n",id,command_sent_ms);fclose(f);}}
         } else response(dir,id,1,"无效控制请求","");
       }
     }
-    if(now_ms()-last_publish>250){if(!snapshot(dir,state,session,pkg,pid,start,&s,capturing,message,owner)&&!capturing){message="无法发布连接状态";break;}last_publish=now_ms();}
-    if(release&&!capturing){message="连接已释放";break;}
+    if(now_ms()-last_publish>50){if(!snapshot(dir,state,session,pkg,pid,start,&s,capturing,message,owner)&&!capturing){message="无法发布连接状态";break;}last_publish=now_ms();}
+    if(release&&!capturing){if(release_reason)message=release_reason;break;}
   }
 done:
   if(stopping)message="控制服务已停止";
@@ -145,5 +210,13 @@ done:
   if(fd>=0)close(fd);
   state=s.busy?"busy":"disconnected";s.api_count=0;s.windows_known=0;
   snapshot(dir,state,session,pkg,pid,start,&s,0,message,owner);
+  if(events>=0)close(events);
   free(s.data);free(s.known);snprintf(file,sizeof(file),"%s/worker.pid",dir);unlink(file);close(lock);return 0;
+}
+#include "rdoc_realtime.c"
+int main(int argc,char **argv) {
+  if(argc>1&&!strcmp(argv[1],"--serve"))return realtime_main(argc,argv);
+  if(argc>1&&!strcmp(argv[1],"--call"))return realtime_call(argc,argv);
+  if(argc>1&&!strcmp(argv[1],"--log-stream"))return runtime_log_main(argc,argv);
+  return connection_main(argc,argv);
 }

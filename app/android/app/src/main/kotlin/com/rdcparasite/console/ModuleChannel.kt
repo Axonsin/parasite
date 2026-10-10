@@ -46,6 +46,8 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     private val methodChannel = MethodChannel(engine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
     private val overlayChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/overlay")
     private val logChannel = EventChannel(engine.dartExecutor.binaryMessenger, LOG_CHANNEL)
+    private val progressChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/progress")
+    private var progressListener: ((String, String) -> Unit)? = null
     private class OnceResult(val owner: ModuleChannel, val raw: MethodChannel.Result) : MethodChannel.Result {
         private val complete = AtomicBoolean(false)
         private fun finish(action: () -> Unit) {
@@ -75,6 +77,8 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         pool.shutdownNow()
         methodChannel.setMethodCallHandler(null)
         overlayChannel.setStreamHandler(null); logChannel.setStreamHandler(null)
+        progressListener?.let { RealtimeClient.progressListeners.remove(it) }; progressListener = null
+        progressChannel.setStreamHandler(null)
     }
     private val activeThumbs = ConcurrentHashMap.newKeySet<String>()
     private fun pruneThumbs(folder: File) = trimThumbnailCache(folder, activeThumbs)
@@ -92,6 +96,18 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
 
     fun register() {
+        RealtimeClient.prepare(activity)
+        progressChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                progressListener?.let { RealtimeClient.progressListeners.remove(it) }
+                progressListener = { id: String, message: String -> activity.runOnUiThread {
+                    if (!disposed) sink.success(mapOf("request_id" to id, "message" to message))
+                } }.also { RealtimeClient.progressListeners.add(it) }
+            }
+            override fun onCancel(arguments: Any?) {
+                progressListener?.let { RealtimeClient.progressListeners.remove(it) }; progressListener = null
+            }
+        })
         methodChannel.setMethodCallHandler { call, rawResult ->
             val requestStarted = android.os.SystemClock.elapsedRealtime()
             val result = OnceResult(this, rawResult)
@@ -115,7 +131,8 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     val timeout = (call.argument<Int>("timeoutMs") ?: 15000).toLong()
                     submit(result) {
                         val args = call.argument<List<String>>("args")
-                        val r = if (args != null) AgentClient.exec(activity, args, timeout, requestStarted)
+                        val r = if (call.argument<Boolean>("fresh") == true && (args == listOf("status") || cmd == "status")) AgentClient.exec(activity, listOf("status", "fresh"), timeout, requestStarted)
+                            else if (args != null) AgentClient.exec(activity, args, timeout, requestStarted)
                             else AgentClient.exec(activity, cmd, timeout, requestStarted)
                         if (r.ok && (args == listOf("status") || cmd == "status")) {
                             val captures = JSONObject(r.stdout).optJSONArray("captures")
@@ -234,7 +251,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 "openFolder" -> try {
                     openCaptureFolder(call.argument<String>("path") ?: "")
                     result.success(null)
-                } catch (e: Exception) { result.error("OPEN_FOLDER", e.message, null) }
+                } catch (e: Exception) { result.error("OPEN_FOLDER", e.message, runCatching { mapOf("directory" to captureFile(call.argument<String>("path") ?: "", false).parentFile!!.canonicalPath) }.getOrNull()) }
                 "requestOverlayPermission" -> {
                     requestOverlayPermission()
                     result.success(null)
@@ -303,9 +320,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
      *  root lookup see the real /storage/emulated/N location. The package segment covers the
      *  target games' own folders and the collection folder the module moves finished captures
      *  into (Android/media/com.rdcparasite.console/files/RenderDoc), which matches as-is. */
-    private fun captureFile(path: String): File {
+    private fun captureFile(path: String, requireReadable: Boolean = true): File {
         val f = File(path)
-        require(f.isFile) { "产物不存在或已删除" }
+        require(!requireReadable || f.isFile) { "产物不存在、已移动或文件访问受系统限制，可复制目录路径后打开" }
         val real = f.canonicalFile
         require(real.absolutePath.matches(
             Regex("/storage/emulated/\\d+/Android/(media|data)/[A-Za-z0-9_.]+/files/RenderDoc/[^/]+"))) {
@@ -335,14 +352,20 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         require(document.isNotEmpty()) { "无法定位目录" }
         val uri = android.provider.DocumentsContract.buildDocumentUri(
             "com.android.externalstorage.documents", "primary:$document")
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        } catch (e: Exception) {
-            activity.startActivity(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .putExtra("android.provider.extra.INITIAL_URI", uri))
+        val browse = Intent(Intent.ACTION_VIEW).setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+        @Suppress("DEPRECATION")
+        val choices = activity.packageManager.queryIntentActivities(browse, PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.activityInfo.exported && !it.activityInfo.name.contains("picker", ignoreCase = true) }
+            .sortedByDescending { it.activityInfo.name.endsWith(".files.FilesActivity") &&
+                (it.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 }
+        val errors = mutableListOf<String>()
+        for (choice in choices) {
+            try {
+                activity.startActivity(Intent(browse).setClassName(choice.activityInfo.packageName, choice.activityInfo.name))
+                return
+            } catch (e: Exception) { errors.add(e.javaClass.simpleName) }
         }
+        throw IllegalStateException("无法浏览该目录，可复制路径后在文件管理器中打开${if (errors.isEmpty()) "" else "：${errors.joinToString()}"}")
     }
 
     fun saveResult(code: Int, data: Intent?): Boolean {
@@ -437,30 +460,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
     private fun startLog(lines: Int) {
         stopLog()
-        logThread = Thread {
-            val seen = LinkedHashSet<String>()
-            while (!disposed && !Thread.currentThread().isInterrupted) {
-                val r = AgentClient.exec(activity, "log $lines", 15000)
-                val body = r.stdout.trim()
-                if (body.isNotEmpty()) {
-                    body.split('\n').forEach { l ->
-                        if (seen.add(l)) activity.runOnUiThread { if (!disposed) logSink?.success(l) }
-                    }
-                    while (seen.size > 4000) seen.remove(seen.first())
-                } else if (!r.ok) {
-                    // synthetic status lines (agent timeouts and the like) carry no logcat
-                    // timestamp of their own; give them the same bracketed shape so the
-                    // log tab reads uniformly
-                    activity.runOnUiThread { if (!disposed) logSink?.success("${logStamp()} ${r.text}") }
-                }
-                try {
-                    Thread.sleep(2000)
-                } catch (e: InterruptedException) {
-                    break
-                }
-            }
+        RuntimeLogs.subscribe(activity, this) { line ->
+            activity.runOnUiThread { if (!disposed) logSink?.success(line) }
         }
-        logThread?.start()
     }
 
     /** `[MM-DD HH:MM:SS.mmm]` in device local time, matching the module's log line stamps. */
@@ -477,7 +479,6 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     }
 
     private fun stopLog() {
-        logThread?.interrupt()
-        logThread = null
+        RuntimeLogs.unsubscribe(this)
     }
 }

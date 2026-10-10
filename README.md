@@ -6,7 +6,7 @@
 
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v0.9.0-blue.svg" alt="Release" />
+  <img src="https://img.shields.io/badge/Release-v0.10.0-blue.svg" alt="Release" />
   <img src="https://img.shields.io/badge/Android-8.0+_(API_26+)-brightgreen.svg" alt="Android" />
   <img src="https://img.shields.io/badge/Architecture-ARM64--v8a-orange.svg" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-red.svg" alt="Root Solution" />
@@ -80,6 +80,8 @@ sh /data/adb/modules/parasite/bin/rdoc.sh disarm
 - [模块架构、原生工具与特权接口](docs/MODULE.md)
 - [API 4 文件规范与协议定义](docs/API_4.md)
 - [实时连接、多进程选择与窗口轮换机制](docs/LIVE_TARGET_CONTROL.md)
+- [v0.10.0 实时请求、后台收集、日志与构建环境](docs/REALTIME_CONTROL.md)
+- [v0.10.0 实机时序、交互与产物保全验收](docs/VALIDATION_0.10.0.md)
 - [捕获层多源管理与能力矩阵](docs/LAYER_SOURCES.md)
 - [OpenGL ES 层加载修复机制与实测记录](docs/GLES_LAYERS_FIX_2026-10-04.md)
 - [实机验证报告与基线数据](docs/VALIDATION_0.5.0.md)

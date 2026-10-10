@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
 class Bridge {
+  static final Stream<Map<String, dynamic>> operationProgress = const EventChannel(
+    'com.rdcparasite.console/progress',
+  ).receiveBroadcastStream().map((event) => (event as Map).cast<String, dynamic>());
   static Future<Map<String, dynamic>> environmentInfo() async =>
       ((await _ch.invokeMethod('environmentInfo')) as Map)
           .cast<String, dynamic>();
@@ -18,10 +21,11 @@ class Bridge {
   );
 
   /// Runs a module command line, e.g. "status" or "trigger 1 prop".
-  static Future<ExecResult> module(String cmd, {int timeoutMs = 15000}) async {
+  static Future<ExecResult> module(String cmd, {int timeoutMs = 15000, bool fresh = false}) async {
     final r = await _ch.invokeMethod('exec', {
       'cmd': cmd,
       'timeoutMs': timeoutMs,
+      if (fresh) 'fresh': true,
     });
     final m = (r as Map).cast<String, dynamic>();
     return ExecResult(
@@ -489,8 +493,8 @@ class Parasite {
   /// null when the module is not installed / not usable, with [statusError] explaining why.
   static String statusError = '';
 
-  static Future<ParasiteState?> status() async {
-    final r = await _run('status', timeoutMs: 25000);
+  static Future<ParasiteState?> status({bool fresh = false}) async {
+    final r = await Bridge.module('status', timeoutMs: 25000, fresh: fresh);
     if (r.stdout.trim().isEmpty) {
       statusError = '读不到模块状态：${r.text.isEmpty ? '无输出' : r.text}';
       return null;
@@ -586,7 +590,8 @@ class Parasite {
 
   static Future<ExecResult> deleteAll() =>
       Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);
-  static Future<ExecResult> syncCaptures() => _run('capture sync');
+  static Future<ExecResult> syncCaptures({bool realtime = false}) => _run(realtime ? 'capture sync-start' : 'capture sync');
+  static Future<ExecResult> syncStatus([String? requestId]) => Bridge.moduleArgs(['capture', 'sync-status', ?requestId]);
 }
 
 /// Paths that must match ModuleChannel.kt.

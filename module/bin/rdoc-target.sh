@@ -3,6 +3,9 @@
 TARGETDIR=$DATADIR/target-control
 _target_empty() { printf '{"state":"disconnected","session":"","apis":[],"windows":null,"capturing":false,"message":"尚未连接"}\n'; }
 target_status() {
+  if pid_record_alive "$DATADIR/realtime.pid" rdoc-control; then
+    "$MODDIR/bin/rdoc-control" --call "$DATADIR" target status; return $?
+  fi
   if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control && [ -s "$TARGETDIR/status.json" ]; then
     cat "$TARGETDIR/status.json"
   elif [ -s "$TARGETDIR/status.json" ] && grep -q '"state":"busy"' "$TARGETDIR/status.json"; then
@@ -24,6 +27,9 @@ target_stop() {
   fi
 }
 target_list() {
+  if pid_record_alive "$DATADIR/realtime.pid" rdoc-control; then
+    "$MODDIR/bin/rdoc-control" --call "$DATADIR" target list; return $?
+  fi
   _tl_json=''; _tl_sockets=$(awk '$4 == "00010000" && $5 == "0001" && $8 ~ /^@renderdoc_3892[0-7]$/ {print $7, substr($8,12)}' /proc/net/unix)
   [ -n "$_tl_sockets" ] || { echo '{"candidates":[]}'; return 0; }
   _tl_ps=$(ps -A -o PID,ARGS 2>/dev/null || ps -A -o pid,args 2>/dev/null) || { echo '无法枚举目标进程'; return 1; }
@@ -50,6 +56,9 @@ EOF
   printf '{"candidates":[%s]}\n' "$_tl_json"
 }
 target_connect() {
+  if pid_record_alive "$DATADIR/realtime.pid" rdoc-control; then
+    "$MODDIR/bin/rdoc-control" --call "$DATADIR" target connect "$@"; return $?
+  fi
   _tc_pid=$1; _tc_start=$2; _tc_port=$3; _tc_owner=${4:-manual}; _tc_force=${5:-0}
   case "$_tc_pid:$_tc_start:$_tc_port" in *[!0-9:]*|'') echo 'invalid target identity'; return 1 ;; esac
   case "$_tc_owner" in manual) ;; *[!a-zA-Z0-9-]*|'') echo 'invalid owner'; return 1 ;; esac
@@ -76,6 +85,9 @@ target_connect() {
   echo '连接同步超时，未重试'; return 1
 }
 target_command() {
+  if pid_record_alive "$DATADIR/realtime.pid" rdoc-control; then
+    "$MODDIR/bin/rdoc-control" --call "$DATADIR" target "$1" "$2" "${3:-1}"; return $?
+  fi
   _tq_op=$1; _tq_session=$2; _tq_frames=${3:-0}; _tq_budget=${4:-0}
   case "$_tq_session" in ''|*[!a-zA-Z0-9-]*) echo 'invalid session'; return 1 ;; esac
   pid_record_alive "$TARGETDIR/worker.pid" rdoc-control || { echo '没有有效连接，请重新连接'; return 1; }
@@ -102,14 +114,14 @@ cmd_target() {
   case "$1" in
     list) target_list ;;
     status) target_status ;;
-    connect) shift; operation_lock || return 1; target_connect "$@" ;;
-    release|cycle) _target_op=$1; shift; operation_lock || return 1; target_command "$_target_op" "$1" ;;
+    query) "$MODDIR/bin/rdoc-control" --call "$DATADIR" target query "$2" ;;
+    connect) shift; target_connect "$@" ;;
+    release|cycle) _target_op=$1; shift; target_command "$_target_op" "$1" ;;
     trigger)
-      shift; operation_lock || return 1
+      shift
       case "${2:-1}" in ''|*[!0-9]*) return 1 ;; esac
       [ "${2:-1}" -ge 1 ] && [ "${2:-1}" -le 10 ] || return 1
       target_command trigger "$1" "${2:-1}" "$TRIGGER_WAIT"; _target_rc=$?
-      [ "$_target_rc" != 0 ] || collect_pending full 10
       return "$_target_rc" ;;
     *) echo 'usage: target list|status|connect <pid> <start> <port> [owner] [takeover=0|1]|release <session>|cycle <session>|trigger <session> [frames]'; return 1 ;;
   esac

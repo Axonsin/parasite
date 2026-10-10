@@ -28,7 +28,7 @@ fi
 
 # the Flutter SDK is not on PATH in a fresh shell; use the one this repo was set up with.
 # note: -x is not usable here, flutter.bat is not marked executable for bash
-FLUTTER="${FLUTTER:-D:/flutter/bin/flutter.bat}"
+FLUTTER="${FLUTTER:-$REPO/local/toolchain/flutter/bin/flutter.bat}"
 if [ ! -f "$FLUTTER" ]; then
   if command -v flutter >/dev/null 2>&1; then
     FLUTTER=flutter

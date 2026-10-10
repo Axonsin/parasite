@@ -92,15 +92,16 @@ class IdentityRegressions(fixtures.CollectTests):
 
     def test_empty_legacy_lock_is_recovered_and_crashed_owner_releases_fd(self):
         (self.data / 'operation.lock').mkdir()
-        self.run_script('capture', 'sync')
+        self.run_script('capture', 'delete-all', '--all')
         lock = self.data / 'operation.lock'
         self.assertTrue(lock.is_file())
         child = subprocess.Popen(['python3', '-c', 'import fcntl,sys,time; f=open(sys.argv[1],"w"); fcntl.flock(f,fcntl.LOCK_EX); print("locked",flush=True); time.sleep(30)', str(lock)], stdout=subprocess.PIPE, text=True)
         self.assertEqual(child.stdout.readline().strip(), 'locked')
         try:
-            self.assertNotEqual(self.run_script('capture', 'sync', check=False).returncode, 0)
+            self.assertEqual(self.run_script('capture', 'sync', check=False).returncode, 0)
+            self.assertNotEqual(self.run_script('capture', 'delete-all', '--all', check=False).returncode, 0)
         finally: child.kill(); child.wait(); child.stdout.close()
-        self.run_script('capture', 'sync')
+        self.run_script('capture', 'delete-all', '--all')
 
     def test_binder_am_uses_pipe_and_preserves_failure_code(self):
         tool=self.bin/'am'
@@ -207,7 +208,7 @@ class IdentityRegressions(fixtures.CollectTests):
     def test_legacy_directory_lock_with_reused_pid_does_not_block(self):
         folder=self.data/'operation.lock';folder.mkdir()
         (folder/'pid').write_text(str(os.getpid()))
-        self.run_script('capture','sync')
+        self.run_script('capture','delete-all','--all')
         self.assertTrue(folder.is_file())
 
     def test_worker_rejects_source_replacement_after_copy(self):

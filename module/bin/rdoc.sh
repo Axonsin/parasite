@@ -36,11 +36,17 @@ _operation=$1
 [ "$1" != control ] || _operation=$2
 case "$_operation" in
   agent) ;;
-  launch|launch-migrate|launch-set|compat-set|arm|disarm|trigger|set|select-target|target-add|target-remove|import-layer|overlay|action|capture|collect)
+  trigger)
+    # The broker owns admission for a live session. Do not hold its admission lock while waiting.
+    if ! pid_record_alive "$DATADIR/realtime.pid" rdoc-control || ! pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control; then operation_lock || exit 1; fi ;;
+  launch|launch-migrate|launch-set|compat-set|arm|disarm|set|select-target|target-add|target-remove|import-layer|overlay|action)
+    if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json"; then echo '正在截帧，完成后请重新操作'; exit 1; fi
     [ ! -f "$DATADIR/stopping" ] || [ "$_operation" = disarm ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
     operation_lock || exit 1
     _lock=$DATADIR/operation.lock ;;
 esac
+# File readers and export jobs use per-capture pins; they must never gate a live socket command.
+case "$_operation:$2" in capture:delete|capture:delete-all) operation_lock || exit 1 ;; esac
 
 # ---- defaults, overridden by config.sh -------------------------------------------------------
 # config.sh uses lowercase keys (they are what the WebUI writes); the rest of the script works with
@@ -239,7 +245,7 @@ cmd_overview() {
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"layer_sources":true},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
@@ -278,7 +284,7 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"layer_sources":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
+"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "layer_selection":$(layer_status),
@@ -490,7 +496,7 @@ cmd_trigger() {
   if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control; then
     _active_session=$(sed -n 's/.*"session":"\([^"]*\)".*/\1/p' "$TARGETDIR/status.json")
     target_command trigger "$_active_session" "$_frames" "$TRIGGER_WAIT"; _session_rc=$?
-    [ "$_session_rc" != 0 ] || collect_pending full 10
+    [ "$_session_rc" != 0 ] || echo '捕获已完成；产物收集在后台执行' >&2
     return "$_session_rc"
   fi
   _mode=${2:-$(layer_effective_mode)}
@@ -651,12 +657,9 @@ cmd_packages() {
 
 cmd_log() {
   _n=${1:-60}
-  logcat -d -t 40000 2>/dev/null |
-    grep -aE "RenderDoc|VKINJECT|HANDLE-GUARD|Listening for target control|capture|Compressed from|Written to disk" |
-    # bracket the leading logcat timestamp so log lines read [10-04 02:53:29.420] ...;
-    # module-side messages without one (agent errors) pass through untouched
-    sed 's/^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\.[0-9][0-9][0-9]/[&]/' |
-    tail -"$_n"
+  case "$_n" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$_n" -le 2000 ] || _n=2000
+  tail -n "$_n" "$DATADIR/logs/runtime-$(date +%Y-%m-%d).log" 2>/dev/null || true
 }
 
 cmd_set() {

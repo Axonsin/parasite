@@ -5,13 +5,13 @@ DATADIR=${DATADIR:-/data/adb/parasite}
 MODDIR=$(cd "$(dirname "$0")/.." && pwd)
 SCRIPT=${RDOC_SCRIPT:-$MODDIR/bin/rdoc.sh}
 . "$MODDIR/bin/rdoc-locks.sh"
+. "$MODDIR/bin/rdoc-logs.sh"
 REQ=$APPDIR/parasite_req; RES=$APPDIR/parasite_res; TOK=$APPDIR/parasite_token
-PIDFILE=$DATADIR/agent.pid; LOG=$DATADIR/agent.log
+PIDFILE=$DATADIR/agent.pid
 ONCE=0
 [ "$1" != --once ] || ONCE=1
 log() {
-  [ ! -f "$LOG" ] || [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -lt 5242880 ] || mv -f "$LOG" "$LOG.1"
-  printf '%s rdoc-agent: %s\n' "$(date +%H:%M:%S)" "$*" >> "$LOG"
+  daily_log agent "rdoc-agent: $*"
 }
 if [ "$1" = --stop ]; then
   . "$MODDIR/bin/rdoc-target.sh"
@@ -30,7 +30,29 @@ prepare_lock_file "$DATADIR/agent.lock" || exit 1
 exec 9>"$DATADIR/agent.lock" || exit 1
 lock_fd 9 || exit 0
 write_pid "$PIDFILE" || exit 1
+archive_old_logs || exit 1
 _child=''; _child_start=''
+_realtime=''; _logger=''; _maintenance=''
+start_background() {
+  [ "$ONCE" != 1 ] || return
+  if [ -z "$_realtime" ] || ! process_matches "$_realtime" "$_realtime_start" rdoc-realtime-worker.sh; then
+    [ -z "$_realtime" ] || wait "$_realtime" 2>/dev/null
+    sh "$MODDIR/bin/rdoc-realtime-worker.sh" "$MODDIR" "$DATADIR" "$APPDIR" 9>&- >/dev/null 2>&1 &
+    _realtime=$!; _realtime_start=$(process_start "$_realtime")
+  fi
+  if [ -z "$_logger" ] || ! process_matches "$_logger" "$_logger_start" rdoc-log-worker.sh; then
+    sh "$MODDIR/bin/rdoc-log-worker.sh" "$MODDIR" "$DATADIR" 9>&- >/dev/null 2>&1 &
+    _logger=$!; _logger_start=$(process_start "$_logger")
+  fi
+}
+start_maintenance() {
+  [ "$ONCE" != 1 ] || return
+  if [ -z "$_maintenance" ] || ! process_matches "$_maintenance" "$_maintenance_start" rdoc-maintenance.sh; then
+    [ -z "$_maintenance" ] || wait "$_maintenance" 2>/dev/null
+    sh "$MODDIR/bin/rdoc-maintenance.sh" "$MODDIR" "$DATADIR" 9>&- >/dev/null 2>&1 &
+    _maintenance=$!; _maintenance_start=$(process_start "$_maintenance")
+  fi
+}
 run_script() {
   _run_request=$1; shift
   RDOC_REQUEST_ID="$_run_request" sh "$SCRIPT" "$@" 9>&- &
@@ -40,6 +62,14 @@ run_script() {
   return "$_run_code"
 }
 cleanup() {
+  for _bg in realtime logger maintenance; do
+    case "$_bg" in
+      realtime) _bg_pid=$_realtime; _bg_start=$_realtime_start ;;
+      logger) _bg_pid=$_logger; _bg_start=$_logger_start ;;
+      maintenance) _bg_pid=$_maintenance; _bg_start=$_maintenance_start ;;
+    esac
+    [ -z "$_bg_pid" ] || { stop_process_tree "$_bg_pid" "$_bg_start"; wait "$_bg_pid" 2>/dev/null; }
+  done
   . "$MODDIR/bin/rdoc-target.sh"
   target_stop
   if [ -n "$_child" ]; then stop_process_tree "$_child" "$_child_start"; wait "$_child" 2>/dev/null; fi
@@ -48,7 +78,8 @@ cleanup() {
 trap 'cleanup' EXIT
 trap 'exit 130' INT TERM
 log 'started API 4'
-[ "$ONCE" = 1 ] || run_script '' capture sync >/dev/null 2>&1
+start_background
+start_maintenance
 _tick=0
 while :; do
   [ ! -f "$DATADIR/stopping" ] || exit 0
@@ -73,6 +104,8 @@ while :; do
         *)
           log "request $cmd operation=${2:-none} id=${request_id:-discovery}"
           run_script "$request_id" "$@" > "$DATADIR/request-output.$$" 2>&1; code=$?
+          if [ "$code" = 0 ] && [ "$cmd" = status ]; then cp "$DATADIR/request-output.$$" "$DATADIR/status-cache.tmp.agent" && mv "$DATADIR/status-cache.tmp.agent" "$DATADIR/status-cache.json"; fi
+          case "$cmd" in control|arm|disarm|set|select-target|target-add|target-remove|launch|layer|compat-set|launch-set) touch "$DATADIR/status-dirty"; rm -f "$DATADIR/status-cache.json" ;; esac
           out=$(cat "$DATADIR/request-output.$$"); rm -f "$DATADIR/request-output.$$" ;;
         esac
       fi
@@ -92,13 +125,10 @@ while :; do
   fi
   [ "$ONCE" != 1 ] || break
   _tick=$((_tick+1))
-  if [ "$_tick" -ge 50 ]; then
+  if [ "$_tick" -ge 3 ]; then
     _tick=0
-    run_script '' capture cleanup >/dev/null 2>&1
-    if run_script '' collect quick > "$DATADIR/collect.pending" 2>&1; then
-      [ ! -s "$DATADIR/collect.pending" ] || cat "$DATADIR/collect.pending" >> "$DATADIR/collect.log"
-    fi
-    rm -f "$DATADIR/collect.pending"
+    start_background
+    start_maintenance
   fi
   sleep 0.3
 done

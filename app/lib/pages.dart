@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'parasite.dart';
 import 'main.dart';
@@ -20,7 +21,66 @@ class CapturesPage extends StatefulWidget {
   State<CapturesPage> createState() => _CapturesPageState();
 }
 
-class _CapturesPageState extends State<CapturesPage> with WidgetsBindingObserver {
+class _CapturesPageState extends State<CapturesPage>
+    with WidgetsBindingObserver {
+  Future<void>? _syncTask;
+  String? _syncSummary;
+  void _showSync(String message) {
+    if (mounted) {
+      setState(() {
+        _syncSummary = message;
+      });
+    }
+  }
+
+  Future<void> _startSync(bool realtime) async {
+    _showSync('正在准备后台同步…');
+    final result = await Parasite.syncCaptures(realtime: realtime);
+    if (!result.ok) {
+      _showSync('后台同步未提交，已保留产物列表');
+      appState.setOutput(result.text);
+      return;
+    }
+    if (realtime) {
+      final accepted = jsonDecode(result.stdout) as Map;
+      final id = accepted['request_id'];
+      _showSync('后台同步已排队，产物列表仍可使用');
+      var complete = false;
+      for (var i = 0; i < 600 && mounted; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (!_foreground || !widget.active) continue;
+        final status = await Parasite.syncStatus(id.toString());
+        if (!status.ok) {
+          _showSync('暂时读不到同步进度，已保留产物列表');
+          continue;
+        }
+        final value = jsonDecode(status.stdout) as Map;
+        if (value['request_id'] != id) continue;
+        final progress = value['progress'] as Map?;
+        final processed = progress?['processed'];
+        _showSync(
+          value['state'] == 'queued'
+              ? '后台同步已排队，产物列表仍可使用'
+              : '正在后台同步${processed is num ? ' · 已处理 $processed 项' : ''}',
+        );
+        if (value['state'] == 'done' || value['state'] == 'error') {
+          final failed = value['state'] == 'error';
+          _showSync(failed ? '后台同步失败，已保留产物列表，可重新刷新' : '后台同步完成');
+          if (failed) appState.setOutput('后台同步失败，可重新刷新');
+          complete = true;
+          break;
+        }
+      }
+      if (!complete) {
+        _showSync('后台同步仍在进行，可刷新查询，已保留产物列表');
+        appState.setOutput('后台同步仍在进行，已保留产物列表');
+      }
+    } else {
+      _showSync('后台同步完成');
+    }
+    await appState.refresh();
+  }
+
   bool _foreground = true;
   bool _polling = false;
   Timer? _timer;
@@ -73,7 +133,21 @@ class _CapturesPageState extends State<CapturesPage> with WidgetsBindingObserver
     final modern = (state?.api ?? 0) == 4;
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     return RefreshIndicator(
-      onRefresh: () async { await Parasite.syncCaptures(); await appState.refresh(); },
+      onRefresh: () async {
+        await appState.refresh();
+        final realtime =
+            (appState.state?.snapshot['capabilities']
+                as Map?)?['realtime_control'] ==
+            true;
+        _syncTask ??= _startSync(realtime)
+            .catchError((Object error) {
+              _showSync('暂时读不到同步结果，已保留产物列表，可刷新查询');
+              appState.setOutput('后台同步失败：$error');
+            })
+            .whenComplete(() {
+              _syncTask = null;
+            });
+      },
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -122,6 +196,14 @@ class _CapturesPageState extends State<CapturesPage> with WidgetsBindingObserver
               ),
             ),
           ),
+          if (_syncSummary != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              child: Text(
+                _syncSummary!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           if (caps.isEmpty && _jobs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -302,8 +384,24 @@ class _CaptureTileState extends State<CaptureTile> {
 
   Future<void> _openFolder() =>
       appState.run('打开 ${widget.capture.name} 所在文件夹', () async {
-        await Bridge.openFolder(widget.capture.path);
-        return const ExecResult(code: 0, stdout: '已调起文件管理器', stderr: '');
+        try {
+          await Bridge.openFolder(widget.capture.path);
+        } on PlatformException catch (e) {
+          final path = (e.details as Map?)?['directory'] as String?;
+          if (mounted && path != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(e.message ?? '无法打开目录'),
+                action: SnackBarAction(
+                  label: '复制目录路径',
+                  onPressed: () => Clipboard.setData(ClipboardData(text: path)),
+                ),
+              ),
+            );
+          }
+          rethrow;
+        }
+        return const ExecResult(code: 0, stdout: '已打开文件管理器', stderr: '');
       }, refreshAfter: false);
 
   Future<void> _showActions() {

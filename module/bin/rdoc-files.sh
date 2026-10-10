@@ -66,6 +66,8 @@ parse_capture_pkg() {
 }
 
 _collect_one() {
+  exec 6>"$DATADIR/catalog.lock" || return 1
+  lock_fd 6 || { exec 6>&-; return 1; }
   _co_src=$1
   _co_origin=media; case "$1" in */Android/data/*) _co_origin=data ;; esac
   catalog_register "$1" "$pkg" "$_co_origin" source || return 1
@@ -129,7 +131,7 @@ collect_pending() {
             continue
           fi
         fi
-        _collect_one "$f" && _cp_moved=$((_cp_moved + 1))
+        ( _collect_one "$f" ) && _cp_moved=$((_cp_moved + 1))
       done
     done
   done
@@ -142,6 +144,20 @@ collect_pending() {
 
 cmd_collect() {
   case "$1" in
+    completed)
+      pkg=$2; valid_package "$pkg" || return 1
+      _completed=$3
+      case "$_completed" in /storage/emulated/0/*) _completed=/sdcard/${_completed#/storage/emulated/0/} ;; esac
+      set -- completed "$pkg" "$_completed"
+      case "$3" in /sdcard/Android/media/"$pkg"/files/RenderDoc/*.rdc|/sdcard/Android/data/"$pkg"/files/RenderDoc/*.rdc) ;; *) return 1 ;; esac
+      [ -f "$3" ] && [ ! -L "$3" ] || return 0
+      if [ "$COLLECT" = 1 ]; then
+        ( _collect_one "$3" ); _completed_rc=$?
+        [ "$_completed_rc" != 0 ] || content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1 || true
+        return "$_completed_rc"
+      fi
+      exec 6>"$DATADIR/catalog.lock" && lock_fd 6 || return 1
+      catalog_register "$3" "$pkg" media source ;;
     ''|full) collect_pending full "${2:-$COLLECT_WAIT}" ;;
     quick) collect_pending quick ;;
     *) echo 'usage: rdoc.sh collect [full|quick] [budget_s]'; return 1 ;;
@@ -169,7 +185,10 @@ cmd_diagnostics() {
     echo '== about =='; cmd_about
     echo '== config =='; cat "$CONF"
     echo '== module =='; cat "$MODDIR/module.prop"
-    echo '== agent =='; tail -100 "$DATADIR/agent.log"
+    echo '== daily logs =='
+    for _diag_kind in agent control collect runtime; do
+      tail -100 "$DATADIR/logs/$_diag_kind-$(date +%Y-%m-%d).log" 2>/dev/null
+    done
     echo '== layer log =='; cmd_log 300
   } > "$_out" || return 1
   echo "$_out"

@@ -47,6 +47,7 @@ class AppState extends ChangeNotifier {
 
   ParasiteState? state;
   String statusError = '';
+  DateTime? statusUpdatedAt;
   String output = '';
   bool busy = false;
   int captureFrames = 1;
@@ -77,13 +78,13 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void>? _refreshTask;
-  Future<void> refresh() =>
-      _refreshTask ??= _refreshOnce().whenComplete(() => _refreshTask = null);
-  Future<void> _refreshOnce() async {
+  Future<void> refresh({bool fresh = false}) =>
+      _refreshTask ??= _refreshOnce(fresh: fresh).whenComplete(() => _refreshTask = null);
+  Future<void> _refreshOnce({bool fresh = false}) async {
     final revision = _statusRevision;
     await refreshOverlayState();
     try {
-      final s = await Parasite.status();
+      final s = await Parasite.status(fresh: fresh);
       if (revision != _statusRevision) return;
       if ((aboutState.loaded || aboutState.loading) &&
           state != null &&
@@ -93,7 +94,11 @@ class AppState extends ChangeNotifier {
         aboutState.invalidate();
       }
       agentReady = s != null;
-      if (s != null || !busy) state = s;
+      if (s != null) {
+        state = s;
+        final generatedAt = (s.snapshot['snapshot_updated_at'] as num?)?.toInt();
+        statusUpdatedAt = generatedAt == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(generatedAt * 1000);
+      }
       statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
       if (revision != _statusRevision) return;
@@ -179,11 +184,11 @@ class AppState extends ChangeNotifier {
     // An older in-flight refresh is discarded by the revision check; never reuse it.
     final previous = _refreshTask;
     if (previous != null) await previous;
-    await refresh();
+    await refresh(fresh: true);
   }
 
   Future<void> setArmed(bool desired) async {
-    if (busy) return;
+    if (busy) { setOutput('正在执行上一操作，完成后请重新操作'); return; }
     final operationState = state;
     final edited = Set<String>.of(_compatEdited);
     _statusRevision++;
@@ -243,7 +248,7 @@ class AppState extends ChangeNotifier {
     Future<ExecResult> Function() action, {
     bool refreshAfter = true,
   }) async {
-    if (busy) return;
+    if (busy) { setOutput('正在执行上一操作，完成后请重新操作'); return; }
     _statusRevision++;
     busy = true;
     output = '$label …';
@@ -254,9 +259,9 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       output = '$label\n执行异常：$e';
     }
-    try {
-      if (refreshAfter) await _refreshAfterMutation();
-    } finally { busy = false; notifyListeners(); }
+    busy = false;
+    notifyListeners();
+    if (refreshAfter) await _refreshAfterMutation();
   }
 }
 
@@ -273,11 +278,15 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _tab = 0;
   StreamSubscription<bool>? _overlaySubscription;
+  StreamSubscription<Map<String, dynamic>>? _progressSubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _progressSubscription = Bridge.operationProgress.listen((event) {
+      if (appState.busy || (event['message']?.toString().startsWith('结果已确认') ?? false)) appState.setOutput('${event['message']}（${event['request_id']}）');
+    }, onError: (Object _) {});
     _overlaySubscription = Bridge.overlayStates.listen(
       appState.updateOverlayRunning,
       onError: (
@@ -300,6 +309,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _overlaySubscription?.cancel();
+    _progressSubscription?.cancel();
     super.dispose();
   }
 
@@ -317,7 +327,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             actions: [
               IconButton(
                 tooltip: '刷新状态',
-                onPressed: appState.busy ? null : appState.refresh,
+                onPressed: appState.refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -353,7 +363,7 @@ class ControlPage extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         children: [
           if (appState.statusError.isNotEmpty)
-            WarningCard(text: appState.statusError),
+            WarningCard(text: '${appState.statusError}${appState.statusUpdatedAt == null ? '' : '\n最近有效状态：${appState.statusUpdatedAt!.toLocal()}'}'),
           if (s != null && s.api < Parasite.supportedApi)
             WarningCard(
               text:
