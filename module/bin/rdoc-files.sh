@@ -186,8 +186,16 @@ cmd_diagnostics() {
     echo '== config =='; cat "$CONF"
     echo '== module =='; cat "$MODDIR/module.prop"
     echo '== daily logs =='
+    _diag_day=$(date +%Y-%m-%d)
+    _diag_main=$(log_dir)
     for _diag_kind in agent control collect runtime; do
-      tail -100 "$DATADIR/logs/$_diag_kind-$(date +%Y-%m-%d).log" 2>/dev/null
+      # A day can be split across the app-visible dir and the legacy root-only dir.
+      for _diag_dir in "$_diag_main" "$DATADIR/logs"; do
+        [ "$_diag_dir" = "$DATADIR/logs" ] && [ "$_diag_main" = "$DATADIR/logs" ] && continue
+        [ -f "$_diag_dir/$_diag_kind-$_diag_day.log" ] || continue
+        echo "-- $_diag_kind ($_diag_dir)"
+        tail -100 "$_diag_dir/$_diag_kind-$_diag_day.log" 2>/dev/null
+      done
     done
     echo '== layer log =='; cmd_log 300
   } > "$_out" || return 1

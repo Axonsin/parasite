@@ -145,6 +145,10 @@ class Bridge {
       _ch.invokeMethod('startLog', {'lines': lines});
 
   static Future<void> stopLog() => _ch.invokeMethod('stopLog');
+
+  /// Opens the module's daily-log folder in a file manager (browses the app
+  /// media tree directly; no agent round trip).
+  static Future<void> openLogFolder() => _ch.invokeMethod('openLogFolder');
 }
 
 class ExecResult {

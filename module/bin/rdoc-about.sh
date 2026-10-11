@@ -21,7 +21,7 @@ cmd_about() {
   _about_status=$(cmd_status) || return 1
   cat <<EOF
 {"schema":1,"status":$_about_status,
-"module_details":{"name":"$(json_escape "$(grep -a '^name=' "$MODDIR/module.prop" | cut -d= -f2-)")","version_code":"$(grep -a '^versionCode=' "$MODDIR/module.prop" | cut -d= -f2)","author":"$(json_escape "$(grep -a '^author=' "$MODDIR/module.prop" | cut -d= -f2-)")","config_dir":"$(json_escape "$DATADIR")"},
+"module_details":{"name":"$(json_escape "$(grep -a '^name=' "$MODDIR/module.prop" | cut -d= -f2-)")","version_code":"$(grep -a '^versionCode=' "$MODDIR/module.prop" | cut -d= -f2)","author":"$(json_escape "$(grep -a '^author=' "$MODDIR/module.prop" | cut -d= -f2-)")","config_dir":"$(json_escape "$DATADIR")","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
 "environment":{"kernel":"$(json_escape "$_about_kernel")","selinux":"$(json_escape "$_about_selinux")","gles":"$(json_escape "$_about_gles")","graphics_source":"SurfaceFlinger 系统报告"},
 "build_record_state":"$_about_record_state","build_info_base64":"$_about_data"}
 EOF

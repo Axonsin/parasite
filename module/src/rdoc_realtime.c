@@ -94,6 +94,16 @@ static time_t log_clock(void) {
   }
   return time(NULL);
 }
+/* Daily logs live in the console app's media tree so the app and file managers
+ * can read them without root (mirrors LOG_DIR in rdoc-logs.sh). RDOC_LOG_DIR
+ * overrides the location for the regression harness. */
+#define RDOC_LOG_DIR_DEFAULT \
+  "/data/media/0/Android/media/com.rdcparasite.console/files/logs"
+static void resolve_logdir(char *out, size_t size) {
+  const char *override = getenv("RDOC_LOG_DIR");
+  snprintf(out, size, "%s",
+           override && *override ? override : RDOC_LOG_DIR_DEFAULT);
+}
 static void daily_line(const char *data, const char *kind, const char *line) {
   char dir[4096], path[8192], day[32], stamp[64];
   time_t current = log_clock();
@@ -101,11 +111,23 @@ static void daily_line(const char *data, const char *kind, const char *line) {
   localtime_r(&current, &local);
   strftime(day, sizeof(day), "%Y-%m-%d", &local);
   strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
-  snprintf(dir, sizeof(dir), "%s/logs", data);
-  mkdir(dir, 0700);
+  resolve_logdir(dir, sizeof(dir));
+  if (mkdir(dir, 0755) == 0)
+    chmod(dir, 0755); /* su sessions can run umask 0027 under the setgid media parent */
   snprintf(path, sizeof(path), "%s/%s-%s.log", dir, kind, day);
   int fd =
-      open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+      open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+  if (fd >= 0)
+    fchmod(fd, 0644);
+  if (fd < 0) {
+    /* Storage-window fallback: keep the record in the legacy root-only dir
+     * instead of dropping it. */
+    snprintf(dir, sizeof(dir), "%s/logs", data);
+    mkdir(dir, 0700);
+    snprintf(path, sizeof(path), "%s/%s-%s.log", dir, kind, day);
+    fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC,
+              0600);
+  }
   if (fd < 0)
     return;
   // A single O_APPEND write keeps concurrent records intact. Credentials never
@@ -393,13 +415,19 @@ static char *rt_snapshot(struct realtime_server *b) {
   return body;
 }
 static char *tail_runtime(const char *data, int lines) {
-  char path[4096], day[32];
+  char dir[4096], path[8192], day[32];
   time_t now = log_clock();
   struct tm local;
   localtime_r(&now, &local);
   strftime(day, sizeof(day), "%Y-%m-%d", &local);
-  snprintf(path, sizeof(path), "%s/logs/runtime-%s.log", data, day);
+  resolve_logdir(dir, sizeof(dir));
+  snprintf(path, sizeof(path), "%s/runtime-%s.log", dir, day);
   int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) {
+    /* Storage-window fallback: same file in the legacy root-only dir. */
+    snprintf(path, sizeof(path), "%s/logs/runtime-%s.log", data, day);
+    fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  }
   char *body = calloc(1, 262145);
   if (!body)
     return NULL;

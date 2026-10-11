@@ -17,7 +17,9 @@ class OverviewTests(unittest.TestCase):
         return json.loads(result.stdout)
 
     def test_metadata_only_even_with_a_large_layer(self):
-        for command in ('sha256sum', 'logcat', 'stat', 'dumpsys', 'ls', 'settings', 'getprop'):
+        # stat is allowed since v0.11: the install probe's cache identity is one cheap
+        # size/mtime stat, not a content scan (documented in API_4.md).
+        for command in ('sha256sum', 'logcat', 'dumpsys', 'ls', 'settings', 'getprop'):
             path = self.bin / command
             path.write_text('#!/bin/sh\necho forbidden:' + command + ' >> "$PROBE_LOG"\nexit 99\n')
             path.chmod(0o755)

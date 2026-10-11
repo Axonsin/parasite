@@ -49,4 +49,8 @@ v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|s
 
 ## 安装修复
 
+v0.12.0 / App 0.7.1+8 将四类日志（agent / collect / control / runtime）的落盘位置迁到 App 可见的 `Android/media/com.rdcparasite.console/files/logs/`（写入走 `/data/media/0` lower 路径，0755/0644，免 root 可读），agent 启动时一次性迁移旧目录并留 `relocated` 标记，存储不可用窗口回退旧目录；status / overview 的 `module` 对象与 about 的 `module_details` 新增 `log_dir`（/sdcard 视图路径）。
+
+## 安装修复
+
 v0.11.0 / App 0.7.0+7 新增 `capabilities.repair_install`、`repair start|status|cancel|cleanup` 命令族，status 的 targets[] 与 overview 的 active target 新增 `install` 探测对象（fs / installer / pairip）；arm 对增量安装目录快速失败并输出 `install_incremental` 错误码。协议、状态机与回滚边界见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。

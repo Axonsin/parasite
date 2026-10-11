@@ -252,6 +252,10 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     openCaptureFolder(call.argument<String>("path") ?: "")
                     result.success(null)
                 } catch (e: Exception) { result.error("OPEN_FOLDER", e.message, runCatching { mapOf("directory" to captureFile(call.argument<String>("path") ?: "", false).parentFile!!.canonicalPath) }.getOrNull()) }
+                "openLogFolder" -> try {
+                    openLogFolder()
+                    result.success(null)
+                } catch (e: Exception) { result.error("OPEN_FOLDER", e.message, mapOf("directory" to logsFolder().absolutePath)) }
                 "requestOverlayPermission" -> {
                     requestOverlayPermission()
                     result.success(null)
@@ -343,10 +347,34 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         activity.startActivity(Intent.createChooser(intent, "分享 RDC"))
     }
 
-    /** Reveals the folder holding a capture: DocumentsUI honours a directory document URI on
+    /** Reveals a directory: DocumentsUI honours a directory document URI on
      *  modern Android; ROMs without that fall back to the tree picker seeded at the folder. */
     private fun openCaptureFolder(path: String) {
-        val dir = captureFile(path).parentFile ?: throw IllegalStateException("无上级目录")
+        browseDirectory(captureFile(path).parentFile ?: throw IllegalStateException("无上级目录"))
+    }
+
+    /** The module's daily logs land in this app's media tree (LOG_DIR in the module's
+     *  rdoc-logs.sh); this is the FUSE view of that dir, browsable without root.
+     *  getExternalMediaDirs is the authoritative base on this device, but its /files
+     *  suffix has drifted across Android versions, so normalize before appending. */
+    private fun logsFolder(): File {
+        val media = activity.getExternalMediaDirs()?.firstOrNull()
+        val base = when {
+            media == null -> File(android.os.Environment.getExternalStorageDirectory(),
+                "Android/media/${activity.packageName}/files")
+            media.name == "files" -> media
+            else -> File(media, "files")
+        }
+        return File(base, "logs")
+    }
+
+    private fun openLogFolder() {
+        val dir = logsFolder()
+        if (!dir.isDirectory) throw IllegalStateException("日志目录尚未生成，请先打开一次层日志")
+        browseDirectory(dir)
+    }
+
+    private fun browseDirectory(dir: File) {
         val storage = dir.absolutePath.removePrefix("/storage/emulated/")
         val document = storage.substringAfter('/', "")
         require(document.isNotEmpty()) { "无法定位目录" }

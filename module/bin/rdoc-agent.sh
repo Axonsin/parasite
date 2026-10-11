@@ -31,6 +31,7 @@ exec 9>"$DATADIR/agent.lock" || exit 1
 lock_fd 9 || exit 0
 write_pid "$PIDFILE" || exit 1
 archive_old_logs || exit 1
+relocate_logs || log "relocate_logs failed; logs stay in $DATADIR/logs for now"
 _child=''; _child_start=''
 _realtime=''; _logger=''; _maintenance=''
 start_background() {

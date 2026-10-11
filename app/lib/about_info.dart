@@ -136,6 +136,7 @@ class AboutSnapshot {
             : '需要升级模块',
         '模块目录': text(s?.moduleDir),
         '配置目录': text(module['config_dir']),
+        '日志目录': text(module['log_dir']),
         '开机代理': s == null ? '未知（代理不可用）' : text(s.agentEnabled),
         '代理连接': s == null ? '不可用' : '已响应',
         '代理运行': text(agent['running']),

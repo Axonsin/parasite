@@ -255,7 +255,7 @@ cmd_overview() {
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
 {"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"repair_install":true},
-"module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
+"module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
 "install":$(install_probe_json "$ACTIVE_TARGET" "$_ov_lib_active"),
@@ -295,7 +295,7 @@ cmd_status() {
   cat <<EOF
 {"api":$API_VERSION,
 "capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"repair_install":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
-"module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
+"module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "layer_selection":$(layer_status),
 "compatibility":$(compat_status),
@@ -680,7 +680,16 @@ cmd_log() {
   _n=${1:-60}
   case "$_n" in ''|*[!0-9]*) return 1 ;; esac
   [ "$_n" -le 2000 ] || _n=2000
-  tail -n "$_n" "$DATADIR/logs/runtime-$(date +%Y-%m-%d).log" 2>/dev/null || true
+  # A day can be split across both dirs (migration day, or lines written to the
+  # legacy dir while the app dir was briefly unavailable): concatenate before tailing.
+  _cl_day=$(date +%Y-%m-%d)
+  _cl_main="$(log_dir)/runtime-$_cl_day.log"
+  _cl_legacy="$DATADIR/logs/runtime-$_cl_day.log"
+  if [ -f "$_cl_main" ] && [ -f "$_cl_legacy" ]; then
+    cat "$_cl_legacy" "$_cl_main" 2>/dev/null | tail -n "$_n"
+  else
+    tail -n "$_n" "$_cl_main" 2>/dev/null || tail -n "$_n" "$_cl_legacy" 2>/dev/null || true
+  fi
 }
 
 cmd_set() {
@@ -758,6 +767,7 @@ cmd_action() {
 }
 
 . "$MODDIR/bin/rdoc-compat.sh"
+. "$MODDIR/bin/rdoc-logs.sh"
 . "$MODDIR/bin/rdoc-layer.sh"
 . "$MODDIR/bin/rdoc-files.sh"
 . "$MODDIR/bin/rdoc-catalog.sh"

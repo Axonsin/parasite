@@ -737,6 +737,27 @@ class _LogPageState extends State<LogPage> {
     if (mounted) setState(() => _running = false);
   }
 
+  /// The module writes its daily logs into this app's media tree, so the folder
+  /// opens directly in a file manager — no root, no export step.
+  Future<void> _openLogFolder() async {
+    try {
+      await Bridge.openLogFolder();
+    } on PlatformException catch (e) {
+      final path = (e.details as Map?)?['directory'] as String?;
+      if (mounted && path != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? '无法打开目录'),
+            action: SnackBarAction(
+              label: '复制目录路径',
+              onPressed: () => Clipboard.setData(ClipboardData(text: path)),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -758,6 +779,11 @@ class _LogPageState extends State<LogPage> {
               TextButton(
                 onPressed: () => setState(_lines.clear),
                 child: const Text('清空日志'),
+              ),
+              TextButton.icon(
+                onPressed: _openLogFolder,
+                icon: const Icon(Icons.folder_open, size: 18),
+                label: const Text('日志文件夹'),
               ),
               Text(
                 '${_lines.length} 行',
@@ -1092,6 +1118,7 @@ class FootprintCard extends StatelessWidget {
               '· 武装：向目标应用的 lib/arm64 写入层 .so；设 ro.force.debuggable=1 与 gpu_debug_* settings\n'
               '· 解除：删掉层、还原属性与 settings，但武装期间的痕迹无法追溯抹除\n'
               '· 截帧：产物归集到 Parasite 自己的 Android/media/<包名>/files/RenderDoc，约 0.6 GB/帧\n'
+              '· 日志：模块按天写在 Android/media/<包名>/files/logs，层日志页「日志文件夹」可直接打开\n'
               '· 悬浮窗：系统悬浮窗与层内 overlay 不是一回事，前者对游戏/反作弊是另一类可见窗口\n'
               '· 导出到 Download/RDCParasite 并支持系统分享；原始 RDC 保留\n'
               '· 本应用不需要存储权限：通过系统下载目录发布文件',

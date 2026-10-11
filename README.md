@@ -86,6 +86,7 @@ sh /data/adb/modules/parasite/bin/rdoc.sh disarm
 - [v0.10.0 实机时序、交互与产物保全验收](docs/VALIDATION_0.10.0.md)
 - [捕获层多源管理与能力矩阵](docs/LAYER_SOURCES.md)
 - [增量安装修复：协议、阶段机与回滚边界](docs/REPAIR_INSTALL.md)
+- [v0.12.0 日志迁移至 App 可见目录](docs/REALTIME_CONTROL.md)
 - [OpenGL ES 层加载修复机制与实测记录](docs/GLES_LAYERS_FIX_2026-10-04.md)
 - [实机验证报告与基线数据](docs/VALIDATION_0.5.0.md)
 
