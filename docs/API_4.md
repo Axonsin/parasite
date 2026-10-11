@@ -46,3 +46,7 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 ## 捕获层来源
 
 v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除武装；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
+
+## 安装修复
+
+v0.11.0 / App 0.7.0+7 新增 `capabilities.repair_install`、`repair start|status|cancel|cleanup` 命令族，status 的 targets[] 与 overview 的 active target 新增 `install` 探测对象（fs / installer / pairip）；arm 对增量安装目录快速失败并输出 `install_incremental` 错误码。协议、状态机与回滚边界见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。

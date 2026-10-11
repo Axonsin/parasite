@@ -33,6 +33,8 @@
   - 自动发现目标进程与子进程监听端口，支持会话租约管理、多窗口设备配对轮换与占用安全接管
 -  **捕获层多源管理**
   - **Extended（外部官方层）**：扫描并验证系统已安装的 `RenderDocCmd` APK / 原生库，支持一键无缝热切换
+-  **增量安装修复**
+  - 自动识别 Play 流式安装（incremental-fs）与 PairIP 校验应用，确认后一键全量重装并恢复安装来源，解除 lib 目录不可写导致的武装失败
 -  **全生命周期产物管理**
   - 设备端本地解析与生成 RDC 帧捕获的 JPEG 缩略图，直观预览截帧效果。
 
@@ -83,6 +85,7 @@ sh /data/adb/modules/parasite/bin/rdoc.sh disarm
 - [v0.10.0 实时请求、后台收集、日志与构建环境](docs/REALTIME_CONTROL.md)
 - [v0.10.0 实机时序、交互与产物保全验收](docs/VALIDATION_0.10.0.md)
 - [捕获层多源管理与能力矩阵](docs/LAYER_SOURCES.md)
+- [增量安装修复：协议、阶段机与回滚边界](docs/REPAIR_INSTALL.md)
 - [OpenGL ES 层加载修复机制与实测记录](docs/GLES_LAYERS_FIX_2026-10-04.md)
 - [实机验证报告与基线数据](docs/VALIDATION_0.5.0.md)
 

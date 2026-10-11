@@ -18,6 +18,12 @@ touch "$DATADIR/stopping" || exit 1
 if ! sh "$MODDIR/bin/rdoc-agent.sh" --stop; then
   echo 'Agent still running; recovery state retained'; exit 1
 fi
+for rjob in "$DATADIR/repair-jobs"/*/worker.pid; do
+  [ -f "$rjob" ] || continue
+  if pid_record_alive "$rjob" rdoc-repair-worker.sh; then
+    echo 'Install repair still running; recovery state retained'; exit 1
+  fi
+done
 for job in "$DATADIR/export-jobs"/*; do
   [ -d "$job" ] || continue
   touch "$job/cancel" || exit 1

@@ -16,3 +16,12 @@ am() {
   [ -z "$_am_output" ] || printf '%s\n' "$_am_output"
   return "$_am_result"
 }
+
+_pm_binary=$(command -v pm)
+pm() {
+  # install-write consumes stdin, so the wrapper must not touch it; only stdout/stderr are captured.
+  _pm_output=$("$_pm_binary" "$@" 2>&1)
+  _pm_result=$?
+  [ -z "$_pm_output" ] || printf '%s\n' "$_pm_output"
+  return "$_pm_result"
+}

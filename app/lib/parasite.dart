@@ -184,6 +184,33 @@ class AppEntry {
   );
 }
 
+/// Install-source probe of one target (rdoc.sh status targets[].install). Old modules omit it.
+class InstallState {
+  final String fs; // none | normal | incremental-fs
+  final String installer; // recorded installer package, 'none' when absent
+  final bool pairip;
+  final bool pairipUnknown; // scan failed (unreadable apk); pairip is not a real "no"
+  const InstallState({
+    this.fs = 'none',
+    this.installer = 'none',
+    this.pairip = false,
+    this.pairipUnknown = false,
+  });
+
+  /// Play streamed installs put the app dir on incremental-fs, which arm cannot write to.
+  bool get incremental => fs.startsWith('incremental');
+
+  /// PairIP apps kill themselves at launch when the installer is not the store.
+  bool get needsRepair => incremental;
+
+  factory InstallState.fromMap(Map<String, dynamic> m) => InstallState(
+    fs: (m['fs'] as String?) ?? 'none',
+    installer: (m['installer'] as String?) ?? 'none',
+    pairip: (m['pairip'] as bool?) ?? false,
+    pairipUnknown: (m['pairip_unknown'] as bool?) ?? false,
+  );
+}
+
 /// One entry of rdoc.sh status --targets[]
 class TargetState {
   final String package;
@@ -191,12 +218,14 @@ class TargetState {
   final bool deployed;
   final String libdir;
   final String pid;
+  final InstallState? install;
   const TargetState({
     required this.package,
     required this.installed,
     required this.deployed,
     required this.libdir,
     required this.pid,
+    this.install,
   });
 
   bool get running => pid.isNotEmpty;
@@ -207,6 +236,9 @@ class TargetState {
     deployed: (m['deployed'] as bool?) ?? false,
     libdir: (m['libdir'] as String?) ?? '',
     pid: ((m['pid'] as String?) ?? '').trim(),
+    install: (m['install'] as Map?) == null
+        ? null
+        : InstallState.fromMap((m['install'] as Map).cast<String, dynamic>()),
   );
 }
 
@@ -415,6 +447,12 @@ class ParasiteState {
   bool get launchProfiles =>
       (snapshot['capabilities'] as Map?)?['launch_profiles'] == true;
 
+  /// Module advertises the repair-start/status/cancel command family (v0.11+).
+  bool get repairInstall =>
+      (snapshot['capabilities'] as Map?)?['repair_install'] == true;
+
+  InstallState? get activeInstall => first?.install;
+
   TargetState? get first =>
       targetList.where((t) => t.package == activeTarget).firstOrNull ??
       targetList.firstOrNull;
@@ -475,6 +513,7 @@ class ParasiteState {
 class Parasite {
   static const String script = '${ModulePaths.moduleDir}/bin/rdoc.sh';
   static const int supportedApi = 4;
+  static const String repairStore = 'com.android.vending';
   static int triggerWait = 90;
   static String triggerMode = 'auto';
   static bool liveSession = false;
@@ -592,6 +631,160 @@ class Parasite {
       Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);
   static Future<ExecResult> syncCaptures({bool realtime = false}) => _run(realtime ? 'capture sync-start' : 'capture sync');
   static Future<ExecResult> syncStatus([String? requestId]) => Bridge.moduleArgs(['capture', 'sync-status', ?requestId]);
+
+  /// Starts the install-repair job for [package]. The command returns as soon as the precheck
+  /// passed and the worker is spawned; phases are polled via [repairStatus].
+  static Future<RepairStartResult> repairStart(String package) async {
+    final r = await Bridge.moduleArgs(
+      ['repair', 'start', package],
+      timeoutMs: 45000,
+    );
+    if (!r.ok) {
+      final m = RegExp(r'ERROR: ([a-z_]+)[:：]').firstMatch(r.text);
+      return RepairStartResult(
+        ok: false,
+        errorCode: m?.group(1) ?? 'repair_failed',
+        message: r.text,
+      );
+    }
+    final json = r.stdout.trim().isEmpty
+        ? null
+        : (jsonDecode(r.stdout) as Map).cast<String, dynamic>();
+    final plan = (json?['plan'] as Map?)?.cast<String, dynamic>() ?? {};
+    return RepairStartResult(
+      ok: true,
+      jobId: (json?['job'] as String?) ?? '',
+      plan: RepairPlan.fromMap(plan),
+    );
+  }
+
+  /// null when there is no (recent) job.
+  static Future<RepairJobState?> repairStatus([String? jobId]) async {
+    final r = await Bridge.moduleArgs([
+      'repair',
+      'status',
+      ?jobId,
+    ], timeoutMs: 15000);
+    if (!r.ok || r.stdout.trim().isEmpty) return null;
+    try {
+      return RepairJobState.fromMap(
+        (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<RepairJobState?> repairCancel(String jobId) async {
+    final r = await Bridge.moduleArgs(
+      ['repair', 'cancel', jobId],
+      timeoutMs: 15000,
+    );
+    if (!r.ok || r.stdout.trim().isEmpty) return null;
+    try {
+      return RepairJobState.fromMap(
+        (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// The repair precheck carried in `repair start`'s response.
+class RepairPlan {
+  final String pkg;
+  final String fs;
+  final String installer;
+  final bool pairip;
+  final bool spoof;
+  final int total;
+  final int apks;
+  const RepairPlan({
+    this.pkg = '',
+    this.fs = '',
+    this.installer = 'none',
+    this.pairip = false,
+    this.spoof = false,
+    this.total = 0,
+    this.apks = 0,
+  });
+
+  bool get incremental => fs.startsWith('incremental');
+
+  factory RepairPlan.fromMap(Map<String, dynamic> m) => RepairPlan(
+    pkg: (m['pkg'] as String?) ?? '',
+    fs: (m['fs'] as String?) ?? '',
+    installer: (m['installer'] as String?) ?? 'none',
+    pairip: (m['pairip'] as bool?) ?? false,
+    spoof: (m['spoof'] as bool?) ?? false,
+    total: (m['total'] as num?)?.toInt() ?? 0,
+    apks: (m['apks'] as num?)?.toInt() ?? 0,
+  );
+}
+
+class RepairStartResult {
+  final bool ok;
+  final String jobId;
+  final RepairPlan plan;
+  final String errorCode;
+  final String message;
+  const RepairStartResult({
+    required this.ok,
+    this.jobId = '',
+    this.plan = const RepairPlan(),
+    this.errorCode = '',
+    this.message = '',
+  });
+}
+
+/// Progress of one repair job (`repair status`).
+class RepairJobState {
+  final String job;
+  final String state; // preparing|stopping|extracting|installing|verifying|spoofing|booting|done|error|cancelled
+  final String pkg;
+  final String error;
+  final int bytes;
+  final int total;
+  final bool spoof;
+  const RepairJobState({
+    this.job = '',
+    this.state = '',
+    this.pkg = '',
+    this.error = '',
+    this.bytes = 0,
+    this.total = 0,
+    this.spoof = false,
+  });
+
+  bool get active =>
+      state != 'done' && state != 'error' && state != 'cancelled';
+
+  String get phaseText {
+    const names = {
+      'preparing': '预检中',
+      'stopping': '停止目标应用',
+      'extracting': '提取安装包',
+      'installing': '重新安装',
+      'verifying': '校验安装目录',
+      'spoofing': '恢复安装来源',
+      'booting': '等待系统重启完成',
+      'done': '修复完成',
+      'error': '修复失败',
+      'cancelled': '已取消',
+    };
+    return names[state] ?? state;
+  }
+
+  factory RepairJobState.fromMap(Map<String, dynamic> m) => RepairJobState(
+    job: (m['job'] as String?) ?? '',
+    state: (m['state'] as String?) ?? '',
+    pkg: (m['pkg'] as String?) ?? '',
+    error: (m['error'] as String?) ?? '',
+    bytes: (m['bytes'] as num?)?.toInt() ?? 0,
+    total: (m['total'] as num?)?.toInt() ?? 0,
+    spoof: (m['spoof'] as bool?) ?? false,
+  );
 }
 
 /// Paths that must match ModuleChannel.kt.

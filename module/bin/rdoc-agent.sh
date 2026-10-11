@@ -106,6 +106,8 @@ while :; do
           run_script "$request_id" "$@" > "$DATADIR/request-output.$$" 2>&1; code=$?
           if [ "$code" = 0 ] && [ "$cmd" = status ]; then cp "$DATADIR/request-output.$$" "$DATADIR/status-cache.tmp.agent" && mv "$DATADIR/status-cache.tmp.agent" "$DATADIR/status-cache.json"; fi
           case "$cmd" in control|arm|disarm|set|select-target|target-add|target-remove|launch|layer|compat-set|launch-set) touch "$DATADIR/status-dirty"; rm -f "$DATADIR/status-cache.json" ;; esac
+          # repair status is polled every second while a job runs; only the mutating subcommands dirty the cache
+          case "$cmd:$2" in repair:start|repair:cancel|repair:cleanup) touch "$DATADIR/status-dirty"; rm -f "$DATADIR/status-cache.json" ;; esac
           out=$(cat "$DATADIR/request-output.$$"); rm -f "$DATADIR/request-output.$$" ;;
         esac
       fi

@@ -13,3 +13,6 @@ app/android/.gradle/
 app/android/.kotlin/
 # The original release keystore and its relative-path configuration are tracked in this private
 # repository. app/android/.gitignore allows only these two signing files.
+
+# ZCode session artifacts
+.zcode/

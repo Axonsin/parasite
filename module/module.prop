@@ -1,6 +1,6 @@
 id=parasite
 name=Parasite
-version=v0.10.0
-versionCode=10
+version=v0.11.0
+versionCode=11
 author=dushuangfei
 description=Parasite：把 RenderDoc 捕获层寄生到指定应用的 lib 目录。手机 App 或 WebUI 选目标、武装、截帧（属性/socket 两种模式）。未武装时惰性，只在 agent=1 时提供 root 侧执行代理。

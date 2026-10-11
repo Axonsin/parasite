@@ -66,7 +66,7 @@ object AgentClient {
             Thread.currentThread().interrupt(); return Result(-4,"","等待已中断，尚未提交操作")
         }
         try {
-            val readOnly = args.first() in listOf("status", "log", "about", "overview") || args.take(2) in listOf(listOf("target", "status"), listOf("target", "list"))
+            val readOnly = args.first() in listOf("status", "log", "about", "overview") || args.take(2) in listOf(listOf("target", "status"), listOf("target", "list"), listOf("repair", "status"))
             if (needsStatus && !readOnly) return Result(-6,"","上次操作未确认，请先刷新状态；不会重发操作")
             if (!protocolReady) {
                 val probe = request(ctx,listOf("status"),deadline,false)

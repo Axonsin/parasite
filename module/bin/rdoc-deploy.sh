@@ -44,6 +44,8 @@ deployment_rollback() {
 }
 cmd_arm() {
   _arm_pkgs=$*; [ -n "$_arm_pkgs" ] || _arm_pkgs=$(first_target)
+  # a running reinstall replaces the app dir; a layer deployed into it now would be wiped
+  repair_active && { echo 'ERROR: repair_busy: 安装修复进行中，请等待完成后再武装'; return 1; }
   layer_prepare || return 1
   _arm_tx=$DATADIR/deployment-transaction
   recover_deployment || return 1

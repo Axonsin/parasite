@@ -75,6 +75,21 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
 - PC host：renderdic.dll（fork v1.46）/ pymodule：官方 v1.44 或 v1.46 py3.13，同为协议 9
 - 注意：官方 v1.44 so 有第 3 条的崩溃 bug；v1.46 未单独验证该 bug 是否修复（fork 补丁版最稳）。
 
+### Play 增量安装（incremental-fs）与 PairIP（2026-10-10 实测定性）
+- Play 流式安装把 `/data/app/~~hash/` 挂成 incremental-fs：**root 也无法在其中创建文件**，
+  arm 的层复制必然失败（曾误报为 `cp: No such file or directory`）。检测：`mount | grep incremental-fs`，
+  或模块 v0.11+ 的 status `install.fs` 字段。
+- adb 全量重装后（`pm install -r`），安装来源变为 `com.android.shell`；带 PairIP 的应用
+  （starMain 实测）启动即死：`com.pairip.licensecheck.LicenseActivity` 本地校验
+  "Local install check failed due to wrong installer"，无崩溃日志、无对话框。卸载数据不减。
+- 安装来源修复：root 停框架 → `abx2xml` 转出 `/data/system/packages.xml` → 改目标包
+  `<package>` tag 的 `installer/installerUid/installInitiator`（= com.android.vending 与其 uid）
+  和 `packageSource="0"` → `xml2abx` 原子换回 → `start`。改前必须备份。
+- Play 商店页验证：显示「开始游戏/卸载」即识别正常；账号成就不受影响；后续 Play 更新由
+  商店本尊提交会话，安装来源被写回真实值。**该类应用不可从 TapTap/APKPure 更新**。
+- 手工流程仅适用于 v0.11 之前的模块；v0.11+ 一律走 App 内「修复安装」或
+  `rdoc.sh repair start PKG`，见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。
+
 ## 待办 / 后续
 - [x] **KSU 插件化（2026-09-30）**：`module/` 变成可用模块（WebUI 选目标应用 / 武装 / 启动 /
   设备端一键截帧），设备端脚本与触发工具实测通过；见 [MODULE.md](MODULE.md)。

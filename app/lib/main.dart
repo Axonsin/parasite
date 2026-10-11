@@ -69,6 +69,124 @@ class AppState extends ChangeNotifier {
   List<AppEntry> apps = const [];
   Map<String, dynamic> notifications = const {};
 
+  /// Install-repair tracking. The module's state.json is the source of truth; [repairJob]
+  /// mirrors it for the progress UI. The app process is killed by the framework restart in the
+  /// spoof phase, so [checkRepairJob] re-attaches to the running job after a relaunch.
+  RepairJobState? repairJob;
+  bool repairNeeded = false; // arm failed with install_incremental; offer the fix banner
+  bool _repairPolling = false; // a poll loop is attached; independent of the job's state
+
+  /// Detects an install repair that is still running module-side (app relaunch, resume).
+  Future<void> checkRepairJob() async {
+    if (state?.repairInstall != true) return;
+    if (_repairPolling) return; // a poll loop is already attached
+    try {
+      final s = await Parasite.repairStatus();
+      if (s == null) return;
+      repairJob = s;
+      if (s.active) {
+        output = '检测到进行中的安装修复：${s.phaseText}';
+        notifyListeners();
+        unawaited(_pollRepair());
+      } else {
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> startRepair(String package) async {
+    if (busy) {
+      setOutput('正在执行上一操作，完成后请重新操作');
+      return;
+    }
+    _statusRevision++;
+    busy = true;
+    repairNeeded = false;
+    output = '安装修复：预检…';
+    notifyListeners();
+    try {
+      final start = await Parasite.repairStart(package);
+      if (!start.ok) {
+        output = '安装修复未执行\n${start.message}';
+        return;
+      }
+      final plan = start.plan;
+      repairJob = RepairJobState(
+        job: start.jobId,
+        state: 'preparing',
+        pkg: package,
+        total: plan.total,
+        spoof: plan.spoof,
+      );
+      output = '安装修复已启动：${plan.apks} 个安装包，共 '
+          '${(plan.total / 1048576).toStringAsFixed(0)} MB'
+          '${plan.spoof ? '；重装后如安装来源被改写将自动恢复，期间系统界面会黑屏约半分钟' : ''}';
+      await _pollRepair();
+    } catch (e) {
+      output = '安装修复失败：$e';
+    } finally {
+      busy = false;
+      notifyListeners();
+      await _refreshAfterMutation();
+    }
+  }
+
+  /// 1s polling over the module's job state; the app process can die under a framework
+  /// restart mid-loop, in which case [checkRepairJob] resumes tracking on the next launch.
+  Future<void> _pollRepair() async {
+    if (_repairPolling) return;
+    _repairPolling = true;
+    try {
+      var job = repairJob;
+      final startedAt = DateTime.now();
+      var failures = 0;
+      var detached = false; // process being torn down; the final refresh would fail too
+      while (job != null && job.active) {
+        if (DateTime.now().difference(startedAt) > const Duration(minutes: 30)) {
+          // a healthy job finishes in minutes; anything longer means the worker is stuck
+          output = '安装修复超时未完成：请检查设备状态后重试，或通过 CLI 查看 repair status';
+          break;
+        }
+        await Future<void>.delayed(const Duration(seconds: 1));
+        RepairJobState? s;
+        try {
+          s = await Parasite.repairStatus(job.job);
+        } catch (_) {
+          detached = true; // channel gone (process being torn down)
+          break;
+        }
+        if (s == null) {
+          // transport trouble (e.g. a timed-out request latches -6 needsStatus): a fresh status
+          // clears the channel; give up on a job id the module no longer knows
+          failures++;
+          if (failures >= 3) {
+            failures = 0;
+            await _refreshAfterMutation();
+            if (repairJob?.job != job.job) break; // superseded by another poller
+          }
+          continue;
+        }
+        failures = 0;
+        job = s;
+        repairJob = s;
+        final percent = s.total > 0 && s.state == 'extracting'
+            ? '${(s.bytes * 100 ~/ s.total)}%'
+            : '';
+        output = '安装修复：${s.phaseText}$percent'
+            '${s.error.isEmpty ? '' : '（${s.error}）'}';
+        notifyListeners();
+      }
+      if (!detached) {
+        // every exit (done/error/timeout/superseded) must land a fresh status: the reinstall
+        // changes the libdir, and a stale incremental probe would re-offer a needless repair
+        await _refreshAfterMutation();
+      }
+    } finally {
+      _repairPolling = false;
+      notifyListeners();
+    }
+  }
+
   /// Targets whose compat policy was edited since the last arm: the module only
   /// applies the file at arm time, so edits stay pending until then.
   final Set<String> _compatEdited = <String>{};
@@ -227,6 +345,15 @@ class AppState extends ChangeNotifier {
         final deployed = state!.targetList.where((t) => t.deployed).map((t) => t.package).toSet();
         _compatEdited.removeAll(edited.intersection(deployed));
       }
+      // the proactive precheck runs before arm; this covers an install that turned incremental
+      // after the loaded status snapshot (arm fails fast with a machine-readable error code)
+      if (desired && !applied && output.contains('install_incremental')) {
+        repairNeeded = true;
+        output = '$output\n\n检测到增量安装：点下方「修复安装」自动处理。';
+        // the fast-control path hot-swaps targets without the install probe; fetch a fresh
+        // status so the repair banner reads real probe data instead of a null install
+        await _refreshAfterMutation();
+      }
     } catch (e) {
       output = '$label\n执行异常：$e';
       await _refreshAfterMutation();
@@ -293,7 +420,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Object _,
       ) {}, // Older bridges still refresh on resume and after actions.
     );
-    appState.refresh();
+    // refresh() dedupes concurrent calls; when it settles, re-attach to a repair job that
+    // survived a framework restart module-side
+    unawaited(
+      appState.refresh().whenComplete(() => appState.checkRepairJob()),
+    );
   }
 
   @override
@@ -301,7 +432,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       // Permission results must not reuse a full status request begun before opening Settings.
       appState.refreshOverlayState();
-      appState.refresh();
+      unawaited(
+        appState.refresh().whenComplete(() => appState.checkRepairJob()),
+      );
     }
   }
 
@@ -377,6 +510,10 @@ class ControlPage extends StatelessWidget {
                   '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新武装。',
             ),
           _StatusHeader(state: s, pendingArmed: appState.pendingArmed),
+          if (appState.repairJob?.active == true)
+            _RepairProgressCard(job: appState.repairJob!),
+          if (appState.repairNeeded && appState.repairJob?.active != true)
+            _RepairBanner(package: s?.first?.package ?? ''),
           const SizedBox(height: 12),
           _Actions(state: s),
           const SizedBox(height: 12),
@@ -522,6 +659,150 @@ class _Actions extends StatefulWidget {
   State<_Actions> createState() => _ActionsState();
 }
 
+/// Pre-arm confirmation for the automated reinstall of an incremental-fs target.
+Future<bool> showRepairConfirmDialog(
+  BuildContext context,
+  InstallState install, {
+  required bool repairSupported,
+  bool pairipUnknown = false,
+}) {
+  // the reinstall itself may rewrite the installer attribution (even for store installs), so
+  // every PairIP target — and any target whose probe is unknown — has to warn about the
+  // possible source-restore restart
+  final spoofNeeded = install.pairip || pairipUnknown;
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('检测到增量安装'),
+      content: Text(
+        '目标是 Play 流式安装（${install.fs}），应用 lib 目录不可写，武装会失败。\n\n'
+        '修复方式：把当前已安装的 APK 完整重装一遍——保留应用数据，无需重新下载，'
+        '但需要约 2 倍安装包大小的临时空间。'
+        '${spoofNeeded ? '\n\n${pairipUnknown ? '该应用的 PairIP 状态未知' : '该应用带 PairIP 启动校验'}：重装可能改写安装来源，届时需要恢复，'
+            '期间系统界面会黑屏约 30–60 秒，本应用会被系统关闭，完成后重新打开即可。' : ''}'
+        '\n\n${repairSupported ? '开始后请保持设备通电，流程结束前不要强行重启。'
+            : '当前模块版本过旧，不支持自动修复，请先升级模块至 v0.11+ 并重启本应用。'}',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: repairSupported ? () => Navigator.of(context).pop(true) : null,
+          child: const Text('开始修复'),
+        ),
+      ],
+    ),
+  ).then((v) => v ?? false);
+}
+
+/// Live progress of the running repair job; cancel stops between phases (never mid-commit).
+class _RepairProgressCard extends StatelessWidget {
+  final RepairJobState job;
+  const _RepairProgressCard({required this.job});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final extracting = job.state == 'extracting' && job.total > 0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '安装修复：${job.phaseText}'
+                    '${extracting ? ' ${(job.bytes * 100 ~/ job.total)}%' : ''}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Parasite.repairCancel(job.job),
+                  child: const Text('取消'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            LinearProgressIndicator(
+              value: extracting ? job.bytes / job.total : null,
+              minHeight: 4,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '修复期间无法武装或截帧；完成后请手动点击「武装」',
+              style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when arm failed with install_incremental after the loaded snapshot went stale.
+class _RepairBanner extends StatelessWidget {
+  final String package;
+  const _RepairBanner({required this.package});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Card(
+      color: c.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '检测到增量安装：目标 lib 目录不可写，武装无法完成',
+                style: TextStyle(color: c.onErrorContainer),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () async {
+                final state = appState.state;
+                if (state == null) return;
+                // the error code already proved the target is incremental, but PairIP is only
+                // known from a fresh probe — fetch it so the dialog can warn about the
+                // source-restore restart instead of surprising the user mid-job
+                await appState.refresh(fresh: true);
+                if (!context.mounted) return;
+                final current = appState.state ?? state;
+                final probe = current.activeInstall;
+                final install = probe ?? const InstallState(fs: 'incremental-fs');
+                final proceed = await showRepairConfirmDialog(
+                  context,
+                  install,
+                  repairSupported: current.repairInstall,
+                  pairipUnknown: probe == null || probe.pairipUnknown,
+                );
+                if (proceed) await appState.startRepair(current.first!.package);
+              },
+              child: const Text('修复安装'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
@@ -564,6 +845,27 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
     }
     if (!mounted || appState.busy) return;
     await appState.run('启动目标', Parasite.launch);
+  }
+
+  /// Arm goes through the repair confirm dialog first: an incremental-fs target makes the
+  /// copy fail, so offer the automated reinstall before wasting the attempt.
+  Future<void> _onArmPressed(BuildContext context, bool desired) async {
+    if (desired) {
+      final install = appState.state?.activeInstall;
+      if (install != null && install.incremental && appState.state?.first != null) {
+        if (!context.mounted) return;
+        final proceed = await showRepairConfirmDialog(
+          context,
+          install,
+          repairSupported: appState.state?.repairInstall ?? false,
+          pairipUnknown: install.pairipUnknown,
+        );
+        if (!proceed || !context.mounted) return;
+        await appState.startRepair(appState.state!.first!.package);
+        return;
+      }
+    }
+    await appState.setArmed(desired);
   }
 
   Future<void> _pickTarget(BuildContext context) async {
@@ -622,7 +924,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
           ),
           onPressed: busy || armed == null || selected
               ? null
-              : () => appState.setArmed(desired),
+              : () => _onArmPressed(context, desired),
           icon: Icon(icon),
           label: Text(label),
         ),
@@ -806,6 +1108,20 @@ class _DetailCard extends StatelessWidget {
       ],
       ['target control 端口', '${state.port}'],
       ['目标 lib 目录', state.first?.libdir ?? '-'],
+      if (state.first?.install case final InstallState install?) ...[
+        [
+          '安装来源',
+          install.installer == 'none' ? '-' : install.installer,
+        ],
+        [
+          '安装文件系统',
+          install.fs == 'none' ? '-' : install.fs,
+        ],
+        [
+          'PairIP 校验',
+          install.pairip ? '是' : (install.pairipUnknown ? '未知' : '否'),
+        ],
+      ],
     ];
     return Card(
       child: ExpansionTile(

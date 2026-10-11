@@ -47,6 +47,14 @@ case "$_operation" in
 esac
 # File readers and export jobs use per-capture pins; they must never gate a live socket command.
 case "$_operation:$2" in capture:delete|capture:delete-all) operation_lock || exit 1 ;; esac
+# repair start holds the operation lock only for its precheck; the worker runs unheld afterwards
+case "$_operation:$2" in
+  repair:start)
+    if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json"; then echo '正在截帧，完成后请重新操作'; exit 1; fi
+    [ ! -f "$DATADIR/stopping" ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
+    operation_lock || exit 1
+    _lock=$DATADIR/operation.lock ;;
+esac
 
 # ---- defaults, overridden by config.sh -------------------------------------------------------
 # config.sh uses lowercase keys (they are what the WebUI writes); the rest of the script works with
@@ -229,7 +237,7 @@ card_text() {
 # ---- commands ---------------------------------------------------------------------------------
 # Metadata only: usable from the manager even when the app or agent is unavailable.
 cmd_overview() {
-  _ov_armed=false; _ov_installed=false; _ov_deployed=false; _ov_pid=""
+  _ov_armed=false; _ov_installed=false; _ov_deployed=false; _ov_pid=""; _ov_lib_active=""
   for _ov_pkg in $TARGETS; do
     _ov_lib=$(app_libdir "$_ov_pkg" 2>/dev/null)
     _ov_has_layer=false
@@ -240,15 +248,17 @@ cmd_overview() {
       [ -z "$_ov_lib" ] || _ov_installed=true
       _ov_deployed=$_ov_has_layer
       _ov_pid=$(pidof "$_ov_pkg" 2>/dev/null | tr -d '\r')
+      _ov_lib_active=$_ov_lib
     fi
   done
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"repair_install":true},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
+"install":$(install_probe_json "$ACTIVE_TARGET" "$_ov_lib_active"),
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
 "target_control":$(target_status),
 "layer_selection":$(layer_overview),
@@ -277,14 +287,14 @@ cmd_status() {
     fi
     _pid=$(pidof "$pkg" 2>/dev/null | tr -d '\r')
     [ -n "$_targets_json" ] && _targets_json="$_targets_json,"
-    _targets_json="$_targets_json{\"package\":\"$(json_escape "$pkg")\",\"installed\":$_installed,\"libdir\":\"$(json_escape "$_libdir")\",\"deployed\":$_deployed,\"deployed_sha\":\"$_dsha\",\"pid\":\"$_pid\"}"
+    _targets_json="$_targets_json{\"package\":\"$(json_escape "$pkg")\",\"installed\":$_installed,\"libdir\":\"$(json_escape "$_libdir")\",\"deployed\":$_deployed,\"deployed_sha\":\"$_dsha\",\"pid\":\"$_pid\",\"install\":$(install_probe_json "$pkg" "$_libdir")}"
   done
 
   _caps=$(catalog_json)
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
+"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"repair_install":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)"},
 "config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "layer_selection":$(layer_status),
@@ -386,6 +396,17 @@ _cmd_arm_impl() {
     _libdir=$(app_libdir "$pkg" 2>/dev/null)
     if [ -z "$_libdir" ]; then echo "  $pkg: not installed"; return 1; fi
     if [ ! -d "$_libdir" ]; then echo "  $pkg: no arm64 lib dir ($_libdir)"; return 1; fi
+    # A Play streamed install puts the app dir on incremental-fs, which refuses file creation
+    # even for root; say so instead of letting the copy below fail with a bare errno.
+    _pkg_fs=$(install_mount_type "$_libdir")
+    case "$_pkg_fs" in
+      incremental*)
+        echo "  ERROR: install_incremental: $pkg lib 目录位于 $_pkgfs（Play 流式安装不可写），请先执行 rdoc.sh repair start $pkg"; return 1 ;;
+    esac
+    if ! touch "$_libdir/.parasite-probe" 2>/dev/null; then
+      echo "  ERROR: libdir_unwritable: $pkg ($_libdir)"; return 1
+    fi
+    rm -f "$_libdir/.parasite-probe"
     # Never replace a library while the application can still execute its mapping.
     if [ -n "$(pidof "$pkg" 2>/dev/null)" ]; then
       am force-stop "$pkg" || { echo "  $pkg: stop failed"; return 1; }
@@ -743,6 +764,7 @@ cmd_action() {
 . "$MODDIR/bin/rdoc-about.sh"
 . "$MODDIR/bin/rdoc-launch.sh"
 . "$MODDIR/bin/rdoc-deploy.sh"
+. "$MODDIR/bin/rdoc-repair.sh"
 . "$MODDIR/bin/rdoc-target.sh"
 
 # Read-only status/info calls never migrate. Locked commands bind legacy state before switching.
@@ -782,10 +804,12 @@ case "$1" in
   import-layer) shift; cmd_import_layer "$@" ;;
   capture) shift; cmd_capture "$@" ;;
   diagnostics) shift; cmd_diagnostics "$@" ;;
+  repair) shift; cmd_repair "$@" ;;
   *)
-    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|delete|collect|launch|packages|overlay|agent|log|set|action} [args]"
+    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|delete|collect|launch|packages|overlay|agent|log|set|action|repair} [args]"
     echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
     echo "  collect [full|quick] [budget_s]       move finished captures into the console's RenderDoc folder"
+    echo "  repair start PKG|status [JOB]|cancel JOB|cleanup   fix a Play streamed (incremental-fs) install"
     exit 1
     ;;
 esac
