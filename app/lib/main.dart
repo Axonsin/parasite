@@ -8,8 +8,11 @@ import 'pages.dart';
 import 'about_info.dart';
 import 'launch_activity.dart';
 import 'input_focus.dart';
+import 'theme_controller.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await themeController.load();
   runApp(const ConsoleApp());
 }
 
@@ -18,22 +21,26 @@ class ConsoleApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Parasite',
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) => InputFocusPolicy(child: child!),
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
-        useMaterial3: true,
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF7D95FF),
-          brightness: Brightness.dark,
+    return AnimatedBuilder(
+      animation: themeController,
+      builder: (context, _) => MaterialApp(
+        themeMode: themeController.mode,
+        title: 'Parasite',
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => InputFocusPolicy(child: child!),
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
+          useMaterial3: true,
         ),
-        useMaterial3: true,
+        darkTheme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF7D95FF),
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        home: const HomePage(),
       ),
-      home: const HomePage(),
     );
   }
 }

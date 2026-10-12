@@ -114,6 +114,23 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             pending.add(result)
             if (disposed) { result.error("CLOSED", "Activity 已清理", null); return@setMethodCallHandler }
             when (call.method) {
+                "getThemeMode" -> try {
+                    result.success(activity.getSharedPreferences("appearance", 0).getString("themeMode", "system"))
+                } catch (e: Exception) { result.error("THEME_READ", e.message, null) }
+                "setThemeMode" -> submit(result) {
+                    try {
+                        val mode = call.argument<String>("mode")
+                        require(mode in listOf("light", "dark", "system")) { "Invalid theme mode" }
+                        val saved = activity.getSharedPreferences("appearance", 0)
+                            .edit().putString("themeMode", mode).commit()
+                        activity.runOnUiThread {
+                            if (saved) result.success(null)
+                            else result.error("THEME_WRITE", "主题保存失败", null)
+                        }
+                    } catch (e: Exception) {
+                        activity.runOnUiThread { result.error("THEME_WRITE", e.message, null) }
+                    }
+                }
                 "environmentInfo" -> submit(result) {
                     try {
                         val info = EnvironmentInfo(activity).collect()

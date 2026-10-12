@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'parasite.dart';
 import 'main.dart';
 import 'about_page.dart';
+import 'theme_controller.dart';
 
 // ---------------------------------------------------------------- captures
 
@@ -877,6 +878,34 @@ class SettingsPage extends StatelessWidget {
       key: const PageStorageKey<String>('settings'),
       padding: const EdgeInsets.all(12),
       children: [
+        AnimatedBuilder(
+          animation: themeController,
+          builder: (context, _) => SettingsSection(
+            title: '外观',
+            children: [
+              SettingsChoice(
+                label: '主题模式',
+                value: themeController.mode.name,
+                options: const {
+                  'light': '浅色',
+                  'dark': '深色',
+                  'system': '跟随系统',
+                },
+                enabled: !themeController.saving,
+                onChanged: (value) async {
+                  final saved = await themeController.select(
+                    ThemeMode.values.firstWhere((mode) => mode.name == value),
+                  );
+                  if (!saved && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('主题保存失败，请重试')),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
         if (s == null)
           const Padding(
             padding: EdgeInsets.all(24),

@@ -7,13 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'main.dart' as app;
+import 'theme_controller.dart';
 
 /// Run this entry point in debug mode for UI work without a phone or root module.
-void main() {
+Future<void> main() async {
   if (!kDebugMode) {
     throw StateError('UI preview is available only in debug builds.');
   }
   _PreviewBinding();
+  await themeController.load();
   runApp(
     const Banner(
       message: '模拟预览',
@@ -86,6 +88,7 @@ class _PreviewMessenger extends BinaryMessenger {
 }
 
 class _PreviewBackend {
+  String themeMode = 'system';
   int captureSequence = 100;
   final launchProfiles = <String, String>{};
   final launchArguments = <String, String>{};
@@ -191,6 +194,11 @@ class _PreviewBackend {
   Future<Object?> invoke(MethodCall call) async {
     final args = (call.arguments as Map?)?.cast<String, dynamic>() ?? {};
     switch (call.method) {
+      case 'getThemeMode':
+        return themeMode;
+      case 'setThemeMode':
+        themeMode = args['mode'] as String;
+        return null;
       case 'environmentInfo':
         return {
           'app': {
