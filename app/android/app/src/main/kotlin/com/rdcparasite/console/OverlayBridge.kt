@@ -74,7 +74,7 @@ object OverlayBridge {
             val deployments = selection?.optJSONArray("deployments")
             val actual = (0 until (deployments?.length() ?: 0)).map { deployments!!.getJSONObject(it) }.firstOrNull { it.optString("target") == pkg }
             val source = actual?.optString("source") ?: selection?.optString("source", "来源未知") ?: "来源未知"
-            val armedText = if (!j.has("armed")) "武装状态未知" else if (armed) "已武装" else "未武装"
+            val armedText = if (!j.has("armed")) "附加状态未知" else if (armed) "已附加" else "未附加"
             val stamp = if (liveUpdatedAt == 0L) "未知" else java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(liveUpdatedAt))
             val freshText = "\n更新 $stamp" + if (statusReadError.isEmpty()) "" else " · 通信读取失败，保留最近状态：$statusReadError"
             val summary = "捕获层 $source\n$armedText  $pkg\n$connection · 可捕获窗口 $count\n$apiText\n产物 $caps$freshText"

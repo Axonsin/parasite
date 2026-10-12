@@ -55,7 +55,7 @@ if __name__ == '__main__':
     tap('收起')
     adb('shell', 'input', 'tap', '102', '410')
     time.sleep(2)
-    tap('武装')
+    tap('附加')
     time.sleep(5)
     status = json.loads(root(SH + ' status'))
     assert status['armed'] and status['layer']['size'] == 29094528, status

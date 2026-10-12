@@ -116,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.ancestor(
-        of: find.text('随机后缀（每次武装更换）').last,
+        of: find.text('随机后缀（每次附加更换）').last,
         matching: find.byType(CheckedPopupMenuItem<String>),
       ),
     );
@@ -147,10 +147,10 @@ void main() {
 
     await pump(false);
     await tester.pumpAndSettle();
-    expect(find.text('兼容设置已修改，重新武装并启动后生效。'), findsNothing);
+    expect(find.text('兼容设置已修改，重新附加并启动后生效。'), findsNothing);
     await pump(true);
     await tester.pumpAndSettle();
-    expect(find.text('兼容设置已修改，重新武装并启动后生效。'), findsOneWidget);
+    expect(find.text('兼容设置已修改，重新附加并启动后生效。'), findsOneWidget);
   });
   testWidgets('engine capture evidence names the proving graphics API', (
     tester,

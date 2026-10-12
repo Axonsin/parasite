@@ -7,7 +7,7 @@ Flutter 设置页增加折叠的「高级兼容设置」，显示当前包名，
 - Vulkan hook：自动（默认）或传统方式。传统方式仅跳过新增短入口处理，保留 interceptor 和 PLT/dlsym 回退。
 - 默认层的投送名称：Parasite（默认）或原始名称。模块 tools 内的名称与自定义 SO 不变。
 
-修改前必须解除武装，重新武装并启动生效；不会中途切换正在执行的 hook。配置保存在模块外的 `compat/PACKAGE`，不作为 shell 代码执行。层从投送目录中的 `parasite-compat.conf` 读取策略，不依赖应用可见的系统属性。解除及卸载清理投送的配置文件和两种层文件名。
+修改前必须解除附加，重新附加并启动生效；不会中途切换正在执行的 hook。配置保存在模块外的 `compat/PACKAGE`，不作为 shell 代码执行。层从投送目录中的 `parasite-compat.conf` 读取策略，不依赖应用可见的系统属性。解除及卸载清理投送的配置文件和两种层文件名。
 
 状态明确区分所选配置与当前进程的日志证据：实际投送文件、PID、实际策略、短入口/常规 inline/PLT 回退，以及 Unity 注入和层初始化是否已观察到。缺失记录为 unknown，不能根据设置值显示成功。快速控制回复同步更新兼容状态，避免解除后继续显示旧进程结果。
 
@@ -21,11 +21,11 @@ Flutter 设置页增加折叠的「高级兼容设置」，显示当前包名，
 |---|---|
 | Flutter 静态分析 | 无问题 |
 | Flutter 全套测试 | 29 项通过；随后新增窄屏大字体测试，新组件的 2 项测试均通过 |
-| 模块部署与配置 | 8 项通过，涵盖按包隔离、非法值、武装期间保护、旧名称迁移、自定义层、失败保留、卸载 |
+| 模块部署与配置 | 8 项通过，涵盖按包隔离、非法值、附加期间保护、旧名称迁移、自定义层、失败保留、卸载 |
 | 原有测试 | about 5 项、agent 协议 4 项、WebUI control 3 项通过 |
 | 传统策略真机 | 终末地 PID 8560，原始文件名，runtime_policy=legacy、runtime_hook=fallback，引擎注入记录存在 |
 | 自动策略真机 | ZZZ PID 10790，Parasite 文件名，runtime_policy=auto、runtime_hook=short，引擎注入记录存在 |
-| Flutter 实机 | 折叠区展开、武装时禁用、运行状态显示正常；解除后从界面保存 legacy 再恢复 auto，文件内容核对通过 |
+| Flutter 实机 | 折叠区展开、附加时禁用、运行状态显示正常；解除后从界面保存 legacy 再恢复 auto，文件内容核对通过 |
 | 真机控制 API | arm / disarm / 缺失源文件失败状态通过，配置和捕获保留 |
 | APK 覆盖安装 | 使用原签名，安装成功，已安装 base.apk SHA-256 与构建产物一致 |
 
@@ -44,4 +44,4 @@ RenderDic 源码提交：`5f3763615e5717e41b826bb392cd554a9a782fb6`。BUILD_INFO
 
 设备已部署新脚本、完整 SO、匹配 BUILD_INFO 和 APK，未刷 ZIP 或重启。证据位于 `local/compat-settings-20261003/`，含构建/测试日志、两种策略 JSON、界面截图、保存验证、回放图、RDC 与交付校验。
 
-结束时未武装，默认目标恢复 `com.hypergryph.endfield`，所有目标停止，agent PID 8268 运行。测试策略恢复自动/Parasite。原有 13 份 RDC 全部保留，新增加 1 份。配置和脚本备份保存在 `/data/adb/parasite/backups/compat-settings-20261003/`；层替换使用设备部署脚本的备份机制。未推送远端。
+结束时未附加，默认目标恢复 `com.hypergryph.endfield`，所有目标停止，agent PID 8268 运行。测试策略恢复自动/Parasite。原有 13 份 RDC 全部保留，新增加 1 份。配置和脚本备份保存在 `/data/adb/parasite/backups/compat-settings-20261003/`；层替换使用设备部署脚本的备份机制。未推送远端。

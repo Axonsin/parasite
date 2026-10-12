@@ -62,7 +62,7 @@ layer_busy() {
   return 1
 }
 layer_select() {
-  layer_busy && { echo '请先解除全部目标武装并断开连接，再切换来源'; return 1; }
+  layer_busy && { echo '请先解除全部目标附加并断开连接，再切换来源'; return 1; }
   case "$1" in bundled|extended) ;; *) echo 'source must be bundled|extended'; return 1 ;; esac
   _select_source=$1; _select_package=${2:-$LAYER_PACKAGE}
   if [ "$1" = extended ] && [ -z "$_select_package" ]; then

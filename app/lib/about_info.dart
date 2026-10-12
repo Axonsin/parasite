@@ -208,11 +208,11 @@ class AboutSnapshot {
         '悬浮窗通知渠道': text(permissions['overlayChannelEnabled']),
         '导出通知渠道': text(permissions['exportChannelEnabled']),
         '当前目标': text(s?.first?.package),
-        '武装状态': s == null
+        '附加状态': s == null
             ? '未知（代理不可用）'
             : s.armed
-            ? '已武装'
-            : '未武装',
+            ? '已附加'
+            : '未附加',
         '投送 SO 一致性': deploymentConsistency,
       },
     };

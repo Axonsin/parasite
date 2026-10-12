@@ -38,7 +38,7 @@
 |---|---|
 | 存量迁移 | `rdoc.sh collect full` 一次归集 **37 个产物 ≈ 14 GB**（碧蓝航线 2、IO 卡拉彼丘 25、终末地 5、绝区零 5，含 732 MB 大文件），全部同分区 rename 瞬时完成；游戏目录只剩 `RenderDoc_app_*.log`（按设计保留） |
 | status 枚举 | 37 条全部来自归集目录，`package` 解析正确（4 个游戏各自归组），`origin=media`，config 回显 `collect:1` |
-| 触发归集 | 武装碧蓝航线并启动，`trigger 1` 输出 `CAPTURE`（游戏目录落点）后紧跟 `COLLECT`（归集目录），frame371（46 MB）只出现在归集目录，游戏目录无 `.rdc` 残留 |
+| 触发归集 | 附加碧蓝航线并启动，`trigger 1` 输出 `CAPTURE`（游戏目录落点）后紧跟 `COLLECT`（归集目录），frame371（46 MB）只出现在归集目录，游戏目录无 `.rdc` 残留 |
 | 缩略图 | `rdoc-capture thumbnail` 对归集目录产物生成 320×200 JPG；App 产物页新产物缩略图正常渲染 |
 | 导出 | 模拟 App 的 `capture export-start`（源在归集目录）：worker 校验 SHA-256 一致，`state=done`，48609483 字节完整 |
 | 删除 | `capture delete` 命中归集目录；`capture delete-all <包名>` 清掉该包归集副本与游戏目录残留，其他包产物完好（用合成包名验证，未触碰真实数据） |

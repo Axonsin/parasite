@@ -132,7 +132,7 @@ void main() {
           '截帧捕获',
           '目标应用兼容',
           '捕获层管理',
-          '武装行为',
+          '附加行为',
           '后台与通知',
           '应用信息',
         ]) {
@@ -288,7 +288,7 @@ void main() {
           home: Scaffold(
             body: SettingsToggle(
               label: '设置调试属性',
-              description: '武装时设置',
+              description: '附加时设置',
               value: true,
               onChanged: (_) {},
             ),
@@ -298,7 +298,7 @@ void main() {
       expect(
         tester.getSemantics(find.byType(Switch)),
         isSemantics(
-          label: '设置调试属性\n武装时设置',
+          label: '设置调试属性\n附加时设置',
           hasToggledState: true,
           isToggled: true,
           hasEnabledState: true,

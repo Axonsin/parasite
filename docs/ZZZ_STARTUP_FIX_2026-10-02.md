@@ -10,11 +10,11 @@
 
 ## 定位依据
 
-「不注入可以正常游戏」的用户反馈与本轮未武装对照一致。ExternalUA timeout 本身不能解释退出。
+「不注入可以正常游戏」的用户反馈与本轮未附加对照一致。ExternalUA timeout 本身不能解释退出。
 
 | 对照 | 结果 |
 |---|---|
-| 未武装 | 可进入角色选择 |
+| 未附加 | 可进入角色选择 |
 | 跳过 hooks，层不保持驻留 | 可进入 |
 | 完整 hooks，但禁用引擎 VkInject | 仍退出 |
 | 无 hooks，保留初始化与 SO 驻留 | 仍退出 |
@@ -34,7 +34,7 @@
 
 默认层在模块 `tools/` 内仍叫 `libVkLayer_GLES_RenderDoc.so`，以保持 `rdoc-capture` 的动态链接依赖和构建信息有效。只在投送到应用 lib 目录时使用 `libVkLayer_Parasite.so`，同时更新 GLES layer 设置；Vulkan 层标识不变。自定义导入 SO 保留原文件名。
 
-`rdoc.sh` 的武装、状态、快速控制、action、解除，以及 `rdoc-files.sh` 的武装保护均识别新名称与旧名称。武装前检查源文件、停止运行的应用，再清理旧层并复制；停止失败时保留当前层并返回失败。解除和卸载清理两个名称。卸载脚本同时修复了未读取配置中小写 `targets` / `so_file` 的问题。
+`rdoc.sh` 的附加、状态、快速控制、action、解除，以及 `rdoc-files.sh` 的附加保护均识别新名称与旧名称。附加前检查源文件、停止运行的应用，再清理旧层并复制；停止失败时保留当前层并返回失败。解除和卸载清理两个名称。卸载脚本同时修复了未读取配置中小写 `targets` / `so_file` 的问题。
 
 本次最终修复没有新增 RenderDic C++ 改动。保留前一轮已验收的短入口 hook、lazy-memory 修复、沙箱跳过及同步初始化。未修改游戏库、屏蔽 SIGKILL、清洗 SO 字符串或修改 SusFS。
 
@@ -70,4 +70,4 @@ RDC：`com.miHoYo.Nap_2026.10.02_23.46_frame25820.rdc`，166,544,718 字节，SH
 
 设备原脚本备份：`/data/adb/parasite/backups/zzz-deployment-20261002/`。本轮没有提交或推送 Git。
 
-收尾已解除武装并恢复 `com.hypergryph.endfield` 为默认目标；三个目标均停止、投送层均移除，agent PID 16006 保持运行。临时诊断属性已清空，独立 tracefs 探针及 instance 无残留，全局 tracing 为 0。最终状态见 `final-device-status.json` 和 `cleanup.txt`，全部捕获保留。
+收尾已解除附加并恢复 `com.hypergryph.endfield` 为默认目标；三个目标均停止、投送层均移除，agent PID 16006 保持运行。临时诊断属性已清空，独立 tracefs 探针及 instance 无残留，全局 tracing 为 0。最终状态见 `final-device-status.json` 和 `cleanup.txt`，全部捕获保留。

@@ -91,7 +91,7 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
   `rdoc.sh repair start PKG`，见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。
 
 ## 待办 / 后续
-- [x] **KSU 插件化（2026-09-30）**：`module/` 变成可用模块（WebUI 选目标应用 / 武装 / 启动 /
+- [x] **KSU 插件化（2026-09-30）**：`module/` 变成可用模块（WebUI 选目标应用 / 附加 / 启动 /
   设备端一键截帧），设备端脚本与触发工具实测通过；见 [MODULE.md](MODULE.md)。
       剩下的是**界面本身未经人眼确认**：WebUI 只在 PC 上过了 JS 语法检查，需要你在管理器里
       打开看一眼布局与交互。
@@ -146,7 +146,7 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
 - `app/` — **手机 App（Parasite，Flutter）**：细分设置 + 悬浮窗；通过模块的 root 侧代理执行
   `rdoc.sh`（本 ROM 上应用看不到 su）。见 [APP.md](APP.md)
 - `scripts/build_app.sh` — 构建/签名 APK（`local/parasite.apk`）
-- `module/` — **KSU 插件本体**（WebUI + 设备端脚本 + 触发工具）：选目标应用、武装、启动、
+- `module/` — **KSU 插件本体**（WebUI + 设备端脚本 + 触发工具）：选目标应用、附加、启动、
   一键截帧都在管理器里完成，不需要 PC。详见 [MODULE.md](MODULE.md)
 - `scripts/build_module_zip.sh` — 打可刷入的模块 zip（`local/parasite_vX.zip`）
 - `tools/libVkLayer_GLES_RenderDoc_patched.so` — fork 补丁构建（arm64，stripped ~28.9MB）。
@@ -218,7 +218,7 @@ App 用的 **root 侧代理**（`module/bin/rdoc-agent.sh`，因为这台 ROM �
   （qgl 主实例 + frameest 辅助实例）只链第一个，混链会崩。
 - **DESTROY_IMPL 外来句柄守卫**：frameest 预层资源销毁不再崩（vkDestroyPipelineCache/
   Pipeline 实证）。
-- 实测：游戏带完整捕获武装稳定运行（10-25 分钟，TP 无感，零崩溃），但截帧仍未完成。
+- 实测：游戏带完整捕获附加稳定运行（10-25 分钟，TP 无感，零崩溃），但截帧仍未完成。
 
 ### 剩余缺口与下一步（按优先级）
 > **第 1 条已被推翻**（"present 走 QGL 内部路径绕过 loader 链"是误判）：present 就是 vkQueuePresentKHR，
@@ -226,7 +226,7 @@ App 用的 **root 侧代理**（`module/bin/rdoc-agent.sh`，因为这台 ROM �
 1. **QGL 内部 present 的拦截**：层已在实例链中且初始化成功
    （"Initialised capture layer in Vulkan instance"），但 present 走 QGL 内部路径绕过
    loader 包装链。下一步：内联钩 libvulkan.so 的 vkQueuePresentKHR（BTI 修复已就位），
-   在钩子内查询已武装层的资源管理器执行捕获逻辑（swapchain 经 loader 创建应已被层跟踪）。
+   在钩子内查询已附加层的资源管理器执行捕获逻辑（swapchain 经 loader 创建应已被层跟踪）。
 2. TP 对 debug.vulkan.layers 全局属性敏感（设置后 2 秒干净退出）——避免全局属性足迹；
    /data/local/debug/vulkan 隐式层目录该 loader 不扫描。
 3. libframeestimationVK/GL、libMFRC_SDK、libPatcherSDK 与层的兼容性需持续观察。
@@ -254,7 +254,7 @@ App 用的 **root 侧代理**（`module/bin/rdoc-agent.sh`，因为这台 ROM �
 
 ### 根因（renderdic fork `renderdoc/driver/vulkan/vk_layer.cpp`）
 `hooked_vkCreateInstance_inject` 里的 `static bool injected` **只对进程内第一个 `vkCreateInstance`
-注入层名**。上一次武装运行（injonce_run.log，20:13:11）日志：
+注入层名**。上一次附加运行（injonce_run.log，20:13:11）日志：
 1. 唯一一次 `vkCreateInstance intercepted - injecting VK_LAYER_RENDERDOC_Capture`；
 2. 同秒内 `Adding Vulkan device frame capturer` → `Initialised capture layer in Vulkan instance.`
    → `Removing device frame capturer` → `Clearing Vulkan frame capturer (0 remaining)`

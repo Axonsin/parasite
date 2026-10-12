@@ -25,7 +25,7 @@ and models), `lib/pages.dart` (captures, live log, settings),
 
 在 Android Studio 中打开本目录，配置 Flutter SDK，启动 ARM64 Android 模拟器。
 运行 `lib/main_preview.dart`，即可用原有页面和模拟模块数据检查布局、切换目标、
-武装状态、产物、日志和设置，无需连接手机、安装 root 模块或编译 RenderDoc。
+附加状态、产物、日志和设置，无需连接手机、安装 root 模块或编译 RenderDoc。
 右上角的「模拟预览」标记表示所有 Parasite 平台调用均在内存中模拟；
 预览入口仅允许 debug 构建。缩略图为生成的示例图，导出和悬浮窗操作仅模拟状态。
 

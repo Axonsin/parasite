@@ -26,7 +26,7 @@ RenderDic 基于 `dba8fba01dd148b6f1386b750a1f9c1f8f3c0e8c`，改动仍在工作
 
 GFL2 无需写其受保护的 Unity GOT，也无需直接改 Adreno：loader 的短入口和缓存指针问题可在 loader 处解决。引擎成功进入层之后，还必须修复 transient/lazy 内存能力不一致；仅解决注入不足以进入游戏。
 
-绝区零的 ExternalUA timeout 在未武装且能进入标题的对照运行中也存在。因此它本身不能证明退出原因，日志中的 OAID 子进程 `killProcess` 也不能作为主进程自杀证据。
+绝区零的 ExternalUA timeout 在未附加且能进入标题的对照运行中也存在。因此它本身不能证明退出原因，日志中的 OAID 子进程 `killProcess` 也不能作为主进程自杀证据。
 
 最终版本使用独立 tracefs instance 短时记录 `signal_generate`，得到：
 
@@ -38,7 +38,7 @@ user PC: 0x77165b7630 -> libil2cpp.so file offset 0x538b630
 
 对应指令前一条为 `svc #0`。这次明确是游戏内线程发信号杀死主进程，非系统 OOM 或 RenderDoc 原生崩溃。仍未确定该线程的判定条件；“SO 特征被检测”“协议 stale 导致杀进程”均不能据此认定。单独关闭 GLES 层以及缩小导入 hook 范围均未消除退出。独立 tracing instance 已删除，全局 tracing 保持关闭。
 
-后续应围绕该调用点和未武装对照追踪触发条件，避免继续按协议超时猜测，或在没有证据时清数据、改名层库。当前未实现绝区零游戏内截帧。
+后续应围绕该调用点和未附加对照追踪触发条件，避免继续按协议超时猜测，或在没有证据时清数据、改名层库。当前未实现绝区零游戏内截帧。
 
 ## 构建与测试
 

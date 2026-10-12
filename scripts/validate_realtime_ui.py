@@ -33,7 +33,7 @@ def main():
         if primary:ui.tap(primary)
         wait(lambda:state().get('state')=='connected' and state().get('pid')==primary_pid)
     original_pid=state()['pid']
-    for i,label in enumerate(['武装','解除','启动','截帧','连接/进程','断开','下一个窗口','收起','隐藏','刷新']):
+    for i,label in enumerate(['附加','解除','启动','截帧','连接/进程','断开','下一个窗口','收起','隐藏','刷新']):
         rect=bounds(label);x,y,x2,y2=rect;center=(int((x+x2)/2),int((y+y2)/2))
         initial=ui.logs();idle=WORK/f'press-{i}-idle.png';pressed=WORK/f'press-{i}-down.png';released=WORK/f'press-{i}-cancel.png'
         d.screenshot(idle);d.adb('shell','input','motionevent','DOWN',*map(str,center));time.sleep(.1);d.screenshot(pressed)

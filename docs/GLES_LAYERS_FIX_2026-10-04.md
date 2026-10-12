@@ -2,7 +2,7 @@
 
 ## 现象
 
-设备 `HA29QMVJ`（Android 15、Adreno 830）。武装 `com.bilibili.azurlane` 后启动游戏，左上/右上角没有出现预期的 RenderDoc overlay 与帧计时；历史上也只有绝区零、明日方舟：终末地产生过 RDC 捕获，碧蓝航线从未成功。
+设备 `HA29QMVJ`（Android 15、Adreno 830）。附加 `com.bilibili.azurlane` 后启动游戏，左上/右上角没有出现预期的 RenderDoc overlay 与帧计时；历史上也只有绝区零、明日方舟：终末地产生过 RDC 捕获，碧蓝航线从未成功。
 
 ## 定位
 
@@ -11,7 +11,7 @@
 - `EGL_ANDROID_GLES_layers detected, disabling EGL hooks - GLES layering in effect`、`Not registering OpenGL hooks for Android`：游戏是 GLES 渲染（老 Unity），检测到系统的 GLES 层机制后，层放弃了自带 EGL hook；
 - 唯一注册的捕获设备来自 `caller=/system/lib64/libhwui.so` 的 Vulkan 实例，即只接管了系统 UI 渲染器，游戏自己的 GLES 帧无人捕获——所以无 overlay、无捕获。
 
-原因：Android 的 EGL 加载器把 `gpu_debug_app` / `enable_gpu_debug_layers` 等 settings 当作**门控**，而要装载的 GLES 层库列表读取的是系统属性 `debug.gles.layers`。武装时只写了 `settings put global gpu_debug_layers_gles`（该键在此机制里并非层列表来源），从未设置 `debug.gles.layers`，因此 EGL 侧从未装载层库；Vulkan 游戏（绝区零、终末地）走 Vulkan 层路径不受影响，这就是问题只在 GLES 游戏上暴露的原因。
+原因：Android 的 EGL 加载器把 `gpu_debug_app` / `enable_gpu_debug_layers` 等 settings 当作**门控**，而要装载的 GLES 层库列表读取的是系统属性 `debug.gles.layers`。附加时只写了 `settings put global gpu_debug_layers_gles`（该键在此机制里并非层列表来源），从未设置 `debug.gles.layers`，因此 EGL 侧从未装载层库；Vulkan 游戏（绝区零、终末地）走 Vulkan 层路径不受影响，这就是问题只在 GLES 游戏上暴露的原因。
 
 对照实验：手动 `setprop debug.gles.layers libVkLayer_Parasite.so` 并重启游戏，层日志立即出现 `Initialising Android GLES layer`、`Adding OpenGLES frame capturer`，overlay 出现（`Capturing OpenGLES. Frame: 5216. 16 ms (59 FPS)`）。
 
@@ -25,7 +25,7 @@
 
 推送修改后的 `rdoc.sh` 到 `/data/adb/modules/parasite/bin/`，执行 `rdoc.sh disarm` → `rdoc.sh arm`：`getprop debug.gles.layers` 返回 `libVkLayer_Parasite.so`。启动碧蓝航线，新层日志包含 `Initialising Android GLES layer` 与 OpenGLES frame capturer，截屏确认左上角 overlay：`Capturing OpenGLES. Frame: 1514. 16 ms (60 FPS)`。
 
-多目标行为不变：属性只被 EGL 加载器在应用创建 EGL 上下文时读取，纯 Vulkan 渲染的应用不受影响；切换兼容设置后仍需重新武装生效（属性值在 arm 时固化）。
+多目标行为不变：属性只被 EGL 加载器在应用创建 EGL 上下文时读取，纯 Vulkan 渲染的应用不受影响；切换兼容设置后仍需重新附加生效（属性值在 arm 时固化）。
 
 ## 正式整合（同日后续）
 
@@ -54,6 +54,6 @@
 ### 端到端验收（实机）
 
 - 按更新规程（备份 → 停 agent → 复制 → 校验 → 重启 agent）部署三个模块文件后：`control state` 返回 `props.gles_layers=libVkLayer_Parasite.so`；碧蓝航线运行中 compat 报告 `engine_capture=observed, graphics_api=gles`（修复前永远 unknown）。
-- Vulkan 回归：切换终末地 arm → 启动，层日志出现 Vulkan 捕获者注册与 `Initialised capture layer in Vulkan instance`，compat 报告 `observed, vulkan`；恢复碧蓝航线武装。两 API 互不干扰。
+- Vulkan 回归：切换终末地 arm → 启动，层日志出现 Vulkan 捕获者注册与 `Initialised capture layer in Vulkan instance`，compat 报告 `observed, vulkan`；恢复碧蓝航线附加。两 API 互不干扰。
 - App 实机 UI：状态明细卡显示 `debug.gles.layers = libVkLayer_Parasite.so`；兼容页显示「已观察到引擎注入及层初始化（GLES）」。
 

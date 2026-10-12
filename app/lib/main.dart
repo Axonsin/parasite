@@ -319,7 +319,7 @@ class AppState extends ChangeNotifier {
     _statusRevision++;
     busy = true;
     pendingArmed = desired;
-    final label = desired ? '武装' : '解除';
+    final label = desired ? '附加' : '解除';
     output = '$label …';
     notifyListeners();
     try {
@@ -514,7 +514,7 @@ class ControlPage extends StatelessWidget {
             const WarningCard(
               text:
                   '当前层不支持属性触发（debug.rdoc.capturenow），截帧会自动回退到 socket 方式。'
-                  '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新武装。',
+                  '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新附加。',
             ),
           _StatusHeader(state: s, pendingArmed: appState.pendingArmed),
           if (appState.repairJob?.active == true)
@@ -608,12 +608,12 @@ class _StatusHeader extends StatelessWidget {
                       ],
                       Text(
                         pendingArmed != null
-                            ? (pendingArmed! ? '正在武装…' : '正在解除…')
+                            ? (pendingArmed! ? '正在附加…' : '正在解除…')
                             : (s == null
                                   ? '状态未知'
                                   : armed
-                                  ? '已武装'
-                                  : '未武装'),
+                                  ? '已附加'
+                                  : '未附加'),
                         style: TextStyle(
                           color: armed ? c.onPrimary : c.onSurfaceVariant,
                           fontWeight: FontWeight.bold,
@@ -682,7 +682,7 @@ Future<bool> showRepairConfirmDialog(
     builder: (context) => AlertDialog(
       title: const Text('检测到增量安装'),
       content: Text(
-        '目标是 Play 流式安装（${install.fs}），应用 lib 目录不可写，武装会失败。\n\n'
+        '目标是 Play 流式安装（${install.fs}），应用 lib 目录不可写，附加会失败。\n\n'
         '修复方式：把当前已安装的 APK 完整重装一遍——保留应用数据，无需重新下载，'
         '但需要约 2 倍安装包大小的临时空间。'
         '${spoofNeeded ? '\n\n${pairipUnknown ? '该应用的 PairIP 状态未知' : '该应用带 PairIP 启动校验'}：重装可能改写安装来源，届时需要恢复，'
@@ -747,7 +747,7 @@ class _RepairProgressCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '修复期间无法武装或截帧；完成后请手动点击「武装」',
+              '修复期间无法附加或截帧；完成后请手动点击「附加」',
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5),
             ),
           ],
@@ -773,7 +773,7 @@ class _RepairBanner extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '检测到增量安装：目标 lib 目录不可写，武装无法完成',
+                '检测到增量安装：目标 lib 目录不可写，附加无法完成',
                 style: TextStyle(color: c.onErrorContainer),
               ),
             ),
@@ -994,7 +994,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               ),
             Row(
               children: [
-                Expanded(child: stateButton(true, Icons.shield_moon, '武装')),
+                Expanded(child: stateButton(true, Icons.shield_moon, '附加')),
                 const SizedBox(width: 10),
                 Expanded(child: stateButton(false, Icons.gpp_bad, '解除')),
               ],
@@ -1013,7 +1013,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
             if (armed == true)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text('请先解除武装再切换目标'),
+                child: Text('请先解除附加再切换目标'),
               ),
           ],
         ),

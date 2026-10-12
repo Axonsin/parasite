@@ -5,12 +5,12 @@
 
 ## 原因与修改
 
-旧版武装部署成功，`rdoc.sh launch` 也能启动游戏；SO 出现在进程 maps，控制 socket 正常。
+旧版附加部署成功，`rdoc.sh launch` 也能启动游戏；SO 出现在进程 maps，控制 socket 正常。
 但系统 `vkCreateInstance` 是短入口，现有 interceptor 无法重写足够指令，日志报告
 `End of function reached after 8 byte when rewriting 12 bytes`。
 Unity 通过 `vkGetInstanceProcAddr` 取得 create 函数，原有只针对 create 名称的 PLT / dlsym
 回退没有覆盖这条路径。日志没有渲染实例的 VKINJECT / capture layer 初始化记录，socket 截帧返回 NO_CAPTURE。
-因此，“SO 已载入 / 已武装”不能单独证明渲染实例进入了捕获层。
+因此，“SO 已载入 / 已附加”不能单独证明渲染实例进入了捕获层。
 
 RenderDoc 现在注册 loader 的 `vkGetInstanceProcAddr` hook。全局查询 vkCreateInstance
 返回现有注入 wrapper，查询函数自身返回 wrapper；非空 instance 查询仍交给原 loader，保留实际层分派链。
@@ -68,8 +68,8 @@ manifest 记录来源、大小、时间及设备 / PC SHA-256，校验一致：
 | 异环回归 frame1873 | 111,448,561 | `b61d40cc93e06fef9d52058a236ba475c0bf5096c60514434484e8f4ea184676` |
 
 没有删除任何 RDC。原 22 份异环产物的大小 / mtime 与此前已验证备份一致；新增产物仍在手机。
-结束恢复本轮开始时的终末地配置、已武装状态和属性，两个测试游戏均停止，agent 保持 PID 13773。
-App 页面显示终末地、已武装、目标未运行、产物 2；可以点击“启动应用”继续使用，无需重启设备。
+结束恢复本轮开始时的终末地配置、已附加状态和属性，两个测试游戏均停止，agent 保持 PID 13773。
+App 页面显示终末地、已附加、目标未运行、产物 2；可以点击“启动应用”继续使用，无需重启设备。
 
 截图中 Parasite 自身的系统悬浮窗权限仍为未授权；点击“启动悬浮窗”或“去系统授权页”可授权。
 这项权限控制操作小球，不控制游戏内 RenderDoc 文字 overlay。本轮保持用户原权限设置。

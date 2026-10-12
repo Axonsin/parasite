@@ -231,7 +231,7 @@ APK 使用原 release keystore 签名，可覆盖安装并保留 App 数据：
 
     adb -s HA29QMVJ install -r parasite.apk
 
-本机实测版本已经部署，无需重复安装或重启设备。更换目标前解除武装。
+本机实测版本已经部署，无需重复安装或重启设备。更换目标前解除附加。
 手机导出在 Download/RDCParasite，原游戏 RDC 保留。
 rdoc-capture、rdoc-trigger 和层 SO 也包含在模块 ZIP 中；须配套使用。
 SHA256SUMS.txt 覆盖本目录及 evidence 下的文件；BUILD_INFO.json 记录来源与签名。
@@ -240,9 +240,9 @@ SHA256SUMS.txt 覆盖本目录及 evidence 下的文件；BUILD_INFO.json 记录
 符号文件留在 BUILD_INFO.json 所列 WSL 路径；交付包不包含签名私钥。
 """
     if audited.get('audit_scope') == 'app-picker-update':
-        readme += "\n本次 App 查询修复保持测试前的武装状态；final-audit.json 记录本次审计范围。\n搜索证据在 evidence/app-picker-validation.json，先前完整验收保留在 evidence/prior-full-audit.json。\n"
+        readme += "\n本次 App 查询修复保持测试前的附加状态；final-audit.json 记录本次审计范围。\n搜索证据在 evidence/app-picker-validation.json，先前完整验收保留在 evidence/prior-full-audit.json。\n"
     if audited.get('audit_scope') == 'endfield-vulkan-update':
-        readme += "\n本次修复终末地 Unity 的 Vulkan 全局入口查询，已部署新 SO，APK 保持原签名和数据。\n终末地 App 按钮截帧、层 overlay，以及终末地 / 异环新 RDC 完整回放通过。\n当前目标和武装状态已恢复；证据见 TARGET_ENDFIELD_2026-09-30.md 及 evidence/endfield/。\n新增 RDC 备份在 E:\\Download\\RDCParasite\\20260930-endfield，原 RDC 全部保留。\n"
+        readme += "\n本次修复终末地 Unity 的 Vulkan 全局入口查询，已部署新 SO，APK 保持原签名和数据。\n终末地 App 按钮截帧、层 overlay，以及终末地 / 异环新 RDC 完整回放通过。\n当前目标和附加状态已恢复；证据见 TARGET_ENDFIELD_2026-09-30.md 及 evidence/endfield/。\n新增 RDC 备份在 E:\\Download\\RDCParasite\\20260930-endfield，原 RDC 全部保留。\n"
     (RELEASE / 'README.md').write_text(readme, encoding='utf8', newline='\n')
     files = sorted(path for path in RELEASE.rglob('*') if path.is_file() and path.name != 'SHA256SUMS.txt')
     sums = ''.join(f'{sha256(path)}  {path.relative_to(RELEASE).as_posix()}\n' for path in files)

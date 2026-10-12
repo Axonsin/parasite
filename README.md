@@ -34,7 +34,7 @@
 -  **捕获层多源管理**
   - **Extended（外部官方层）**：扫描并验证系统已安装的 `RenderDocCmd` APK / 原生库，支持一键无缝热切换
 -  **增量安装修复**
-  - 自动识别 Play 流式安装（incremental-fs）与 PairIP 校验应用，确认后一键全量重装并恢复安装来源，解除 lib 目录不可写导致的武装失败
+  - 自动识别 Play 流式安装（incremental-fs）与 PairIP 校验应用，确认后一键全量重装并恢复安装来源，解除 lib 目录不可写导致的附加失败
 -  **全生命周期产物管理**
   - 设备端本地解析与生成 RDC 帧捕获的 JPEG 缩略图，直观预览截帧效果。
 
@@ -62,7 +62,7 @@
 # 查看当前状态与概览
 sh /data/adb/modules/parasite/bin/rdoc.sh overview
 
-# 目标管理与武装
+# 目标管理与附加
 sh /data/adb/modules/parasite/bin/rdoc.sh select-target com.example.game
 sh /data/adb/modules/parasite/bin/rdoc.sh arm
 sh /data/adb/modules/parasite/bin/rdoc.sh launch
@@ -70,7 +70,7 @@ sh /data/adb/modules/parasite/bin/rdoc.sh launch
 # 实时目标探测与截帧 (1 帧)
 sh /data/adb/modules/parasite/bin/rdoc.sh trigger 1 auto
 
-# 解除武装
+# 解除附加
 sh /data/adb/modules/parasite/bin/rdoc.sh disarm
 ```
 

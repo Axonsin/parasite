@@ -35,7 +35,7 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 
 升级前停止旧 agent/App/任务并完整备份。历史导出仅在包名、来源、文件名、大小和时间唯一匹配时补充 ID；歧义记录保留，重试须重新选择。未完成旧任务显示升级中止，已发布文件保持不变。
 
-锁使用内核 flock 和显式继承的描述符；缺少 ROM flock 时使用 `rdoc-trigger --lock-fd`。武装使用部署及属性/settings journal，失败恢复先前部署；解除失败保留剩余真实状态并允许重试。卸载先停止接单/agent/worker，再解除部署，失败保留管理状态。卸载 App 本身会由 Android 删除应用所属 media 目录，卸载前须备份。
+锁使用内核 flock 和显式继承的描述符；缺少 ROM flock 时使用 `rdoc-trigger --lock-fd`。附加使用部署及属性/settings journal，失败恢复先前部署；解除失败保留剩余真实状态并允许重试。卸载先停止接单/agent/worker，再解除部署，失败保留管理状态。卸载 App 本身会由 Android 删除应用所属 media 目录，卸载前须备份。
 
 缩略图按最近使用时间限制到 256 MiB。仅终态超过 7 天且没有活跃 worker/App 引用的 Root 任务可自动清理；不自动删除 RDC、Download 文件或 App 导出历史。
 
@@ -45,7 +45,7 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 
 ## 捕获层来源
 
-v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除武装；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
+v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除附加；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
 
 ## 安装修复
 

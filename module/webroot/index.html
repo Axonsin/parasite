@@ -47,7 +47,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:au
     <div class="card">
       <div class="row"><div class="icon"><span id="iconFallback" aria-hidden="true">▣</span><img id="targetIcon" alt="" hidden /></div><div class="grow"><strong id="targetName" class="wrap">读取中…</strong><div id="targetPackage" class="muted wrap">—</div></div></div>
       <div class="states">
-        <div class="state"><span class="muted">武装状态</span><span id="armed" class="value">未知</span></div>
+        <div class="state"><span class="muted">附加状态</span><span id="armed" class="value">未知</span></div>
         <div class="state"><span class="muted">目标进程</span><span id="process" class="value">未知</span></div>
         <div class="state"><span class="muted">root 代理</span><span id="agent" class="value">未知</span></div>
       </div>
@@ -63,12 +63,12 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:au
     <div class="card">
       <h2>备用控制</h2><p class="muted">日常操作请使用 Parasite 应用。</p>
       <div class="row"><div class="grow wrap" id="backupTarget">尚未读取目标</div><button id="chooseTarget">选择目标</button></div>
-      <small id="switchHint" hidden>请先解除武装再切换目标</small>
+      <small id="switchHint" hidden>请先解除附加再切换目标</small>
       <div id="picker" hidden><div class="row"><h2 class="grow">选择目标</h2><button id="closePicker" class="link">取消</button></div><input id="search" type="search" placeholder="搜索应用名或包名" aria-label="搜索应用名或包名" /><div id="pkglist"></div><button id="retryPackages" hidden>重新读取应用列表</button></div>
-      <div class="grid" style="margin-top:16px"><button id="arm">武装</button><button id="disarm" class="danger">解除武装</button><button id="launch">启动应用</button><button id="capture">截取 1 帧</button></div>
-      <small>解除武装会立即结束目标进程并清理部署的层文件。</small>
+      <div class="grid" style="margin-top:16px"><button id="arm">附加</button><button id="disarm" class="danger">解除附加</button><button id="launch">启动应用</button><button id="capture">截取 1 帧</button></div>
+      <small>解除附加会立即结束目标进程并清理部署的层文件。</small>
     </div>
-    <div class="card"><h2>捕获层来源</h2><p id="layerInfo"></p><div class="grid"><button id="layerBundled">内置 bundled</button><button id="layerExtended">外部 extended</button><button id="layerScan">扫描 RenderDocCmd</button></div><p id="layerCandidates"></p><small>请先解除全部目标武装再切换。外部 SO 每次注入前重新获取，缺失时禁止注入。</small></div>
+    <div class="card"><h2>捕获层来源</h2><p id="layerInfo"></p><div class="grid"><button id="layerBundled">内置 bundled</button><button id="layerExtended">外部 extended</button><button id="layerScan">扫描 RenderDocCmd</button></div><p id="layerCandidates"></p><small>请先解除全部目标附加再切换。外部 SO 每次注入前重新获取，缺失时禁止注入。</small></div>
     <div class="card"><h2>代理维护</h2><p id="agentDetail" class="muted">状态未知，仍可尝试启动代理。</p><div class="grid"><button id="agentStart">启动代理</button><button id="agentStop">停止代理</button></div><label><input id="agentBoot" type="checkbox" />开机启动代理</label></div>
     <details id="diagnostics" class="card"><summary>诊断详情</summary><button id="refreshDiagnostics">刷新诊断</button><h2>详细状态</h2><pre id="detailState">展开后读取</pre><h2>最近 120 行日志</h2><pre id="detailLog">展开后读取</pre></details>
   </section>
@@ -132,7 +132,7 @@ function render() {
   $('targetName').textContent = pkg ? metadata.get(pkg) || pkg : s ? '尚未选择目标' : '状态未知';
   $('targetPackage').textContent = metadata.has(pkg) ? pkg : '';
   $('backupTarget').textContent = pkg ? (metadata.get(pkg) ? metadata.get(pkg) + '\n' : '') + pkg : '尚未读取目标';
-  $('armed').innerHTML = badge(s ? s.armed ? '已武装' : '未武装' : '未知', fresh ? s.armed ? 'ok' : 'off' : '');
+  $('armed').innerHTML = badge(s ? s.armed ? '已附加' : '未附加' : '未知', fresh ? s.armed ? 'ok' : 'off' : '');
   $('process').innerHTML = badge(t ? !t.installed ? '未安装' : t.pid ? '运行中 · ' + t.pid : '未运行' : '未知', fresh && t?.pid ? 'ok' : '');
   $('agent').innerHTML = badge(s ? s.agent.running ? '运行中' : '已停止' : '未知', fresh ? s.agent.running ? 'ok' : 'off' : '');
   if (pkg !== iconPackage) {
@@ -230,7 +230,7 @@ async function mutate(args, label, sequence) {
 }
 async function changeArmed(desired) {
   if (!ready() || BUSY || STATE.armed === desired || (desired && !STATE.target.installed)) return;
-  return mutate(['control', desired ? 'arm' : 'disarm'], desired ? '武装' : '解除武装');
+  return mutate(['control', desired ? 'arm' : 'disarm'], desired ? '附加' : '解除附加');
 }
 async function openApp() {
   if (BUSY || STATE?.app?.installed === false) return;

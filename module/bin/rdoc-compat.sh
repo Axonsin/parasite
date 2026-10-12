@@ -17,7 +17,7 @@ cmd_compat_set() {
     hook_policy:auto|hook_policy:legacy|deployment_name:parasite|deployment_name:original|deployment_name:khronos|deployment_name:random) ;;
     *) echo 'invalid compatibility policy'; return 1 ;;
   esac
-  armed_any && { echo '请先解除武装，修改后重新武装并启动生效'; return 1; }
+  armed_any && { echo '请先解除附加，修改后重新附加并启动生效'; return 1; }
   mkdir -p "$DATADIR/compat"
   _cf=$DATADIR/compat/$_cp
   { grep -v "^$_ck=" "$_cf" 2>/dev/null; printf '%s=%s\n' "$_ck" "$_cv"; } > "$_cf.tmp"

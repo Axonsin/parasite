@@ -1,6 +1,6 @@
 # 安装修复（v0.11.0 / API 4）
 
-Google Play 的流式安装把应用目录挂在 incremental-fs 上：该文件系统拒绝任何文件创建（root 也不例外），武装时层文件无法复制进应用 lib 目录。修复方式是把设备上已安装的 APK 重新喂给 pm install 会话做一次完整覆盖安装——新目录落在普通文件系统上，数据保留、无需重新下载。带 PairIP 启动校验的应用（如 com.studioside.starMain）在安装来源不是 com.android.vending 时会自杀于 `com.pairip.licensecheck.LicenseActivity`，因此非商店来源的重装还必须把安装来源恢复为商店值。
+Google Play 的流式安装把应用目录挂在 incremental-fs 上：该文件系统拒绝任何文件创建（root 也不例外），附加时层文件无法复制进应用 lib 目录。修复方式是把设备上已安装的 APK 重新喂给 pm install 会话做一次完整覆盖安装——新目录落在普通文件系统上，数据保留、无需重新下载。带 PairIP 启动校验的应用（如 com.studioside.starMain）在安装来源不是 com.android.vending 时会自杀于 `com.pairip.licensecheck.LicenseActivity`，因此非商店来源的重装还必须把安装来源恢复为商店值。
 
 ## 命令与状态
 
@@ -38,11 +38,11 @@ API 仍为 4，新增 `capabilities.repair_install`。status 的每个 targets[]
 
 `stop` 是不可回退点：进入 spoofing 的停框架段之后取消请求被忽略（取消安装在先会让 PairIP 应用卡在错误来源上，且 repair start 会因目录已非增量拒绝二次修复）。所有停框架等待都以 system_server 进程消失为成功条件，超时一律中止并恢复框架；fail() 的整库恢复只在“已换入且尚未进入定向回滚”的窗口兜底。备份固定在 `$DATADIR/backups/packages.xml.bak-<时间戳>`。
 
-修复完成**不自动武装**（lib 目录路径已变，旧层必然丢失），由用户手动重新点武装。
+修复完成**不自动附加**（lib 目录路径已变，旧层必然丢失），由用户手动重新点附加。
 
 ## App 交互
 
-- **主动预检**：点「武装」先查已加载 status 的 active target install 探测，`fs` 为增量即弹确认框（复制大小、约 2 倍临时空间、PairIP 场景的黑屏警告、数据保留说明），确认后调用 repair start 并进入 1s 轮询。
+- **主动预检**：点「附加」先查已加载 status 的 active target install 探测，`fs` 为增量即弹确认框（复制大小、约 2 倍临时空间、PairIP 场景的黑屏警告、数据保留说明），确认后调用 repair start 并进入 1s 轮询。
 - **失败兜底**：arm 失败输出含 `install_incremental` 时置 repairNeeded 标记并立即刷新一次 status（fast-control 路径的 withControl 不带 install 探测，会把它清掉），控制页出现「修复安装」横幅；横幅在探测仍为空时合成 `fs=incremental-fs` 的兜底对象，不再静默失效。
 - **跨重启恢复**：伪造阶段系统会杀掉本应用进程；worker 状态在模块侧持久，App 重启后 initState / onResume 调 `repair status`（无参取最近任务）重新挂上进度。
 - **轮询自愈**：`repair status` 在 Kotlin 侧归为只读（超时不置 needsStatus）；Dart 轮询对连续 3 次查询失败主动刷新一次 status 修复通道状态，并设 30 分钟上限防止 worker 卡死时无限 busy。

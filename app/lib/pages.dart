@@ -1027,12 +1027,12 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
           SettingsSection(
-            title: '武装行为',
+            title: '附加行为',
             children: [
               SettingsToggle(
                 key: const ValueKey('force_debuggable'),
                 label: '设置调试属性',
-                description: '武装时设 ro.force.debuggable=1；关闭后武装时不修改该属性',
+                description: '附加时设 ro.force.debuggable=1；关闭后附加时不修改该属性',
                 value: s.forceDebuggable == 1,
                 onChanged: appState.busy
                     ? null
@@ -1047,7 +1047,7 @@ class SettingsPage extends StatelessWidget {
               SettingsToggle(
                 key: const ValueKey('settings_gate'),
                 label: '写入 GPU 调试设置',
-                description: '武装时写入 gpu_debug_* settings；关闭后武装时不写入',
+                description: '附加时写入 gpu_debug_* settings；关闭后附加时不写入',
                 value: s.settingsGate == 1,
                 onChanged: appState.busy
                     ? null
@@ -1187,7 +1187,7 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
             enabled: false,
           ),
         if (s.armed || selected['locked'] == true)
-          const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标武装并断开连接'),
+          const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标附加并断开连接'),
         if (selected['source'] == 'extended') ...[
           SettingsRow(
             title: '所选 RenderDocCmd',
@@ -1262,8 +1262,8 @@ class FootprintCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Text(
-              '· 武装：向目标应用的 lib/arm64 写入层 .so；设 ro.force.debuggable=1 与 gpu_debug_* settings\n'
-              '· 解除：删掉层、还原属性与 settings，但武装期间的痕迹无法追溯抹除\n'
+              '· 附加：向目标应用的 lib/arm64 写入层 .so；设 ro.force.debuggable=1 与 gpu_debug_* settings\n'
+              '· 解除：删掉层、还原属性与 settings，但附加期间的痕迹无法追溯抹除\n'
               '· 截帧：产物归集到 Parasite 自己的 Android/media/<包名>/files/RenderDoc，约 0.6 GB/帧\n'
               '· 日志：模块按天写在 Android/media/<包名>/files/logs，层日志页「日志文件夹」可直接打开\n'
               '· 悬浮窗：系统悬浮窗与层内 overlay 不是一回事，前者对游戏/反作弊是另一类可见窗口\n'

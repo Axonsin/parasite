@@ -357,7 +357,7 @@ void main() {
             .onPressed,
         isNull,
       );
-      expect(find.text('请先解除武装再切换目标'), findsOneWidget);
+      expect(find.text('请先解除附加再切换目标'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

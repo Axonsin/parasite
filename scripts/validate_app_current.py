@@ -109,7 +109,7 @@ def main():
   # Exercise an actual game command while destroying the overlay instance.
   target=d.status()['config']['active_target']
   original_capture_ids={c['capture_id'] for c in d.status()['captures']}
-  bubble_tap();native_tap('武装');armed_for_test=True
+  bubble_tap();native_tap('附加');armed_for_test=True
   for _ in range(20):
    if d.status()['armed']:break
    time.sleep(.5)

@@ -7,8 +7,8 @@ while :; do
   case "$selected" in
     0) label='启动 root 代理' ;;
     1) label='停止 root 代理' ;;
-    2) label='武装当前目标' ;;
-    3) label='解除武装' ;;
+    2) label='附加当前目标' ;;
+    3) label='解除附加' ;;
   esac
   echo "> $label"
   key=$(timeout 30 sh -c '

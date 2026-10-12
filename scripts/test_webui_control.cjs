@@ -48,7 +48,7 @@ test('home has only overview and app entry, maintenance is initially hidden', as
   const home=html.split('<section id="home"')[1].split('</section>')[0];
   for(const id of ['arm','disarm','capture','chooseTarget','diagnostics','agentStart']) assert(!home.includes('id="'+id+'"'));
   for(const id of ['frames','caps','btndelall','targets']) assert(!html.includes('id="'+id+'"'));
-  assert(a.element('armed').innerHTML.includes('未武装'));
+  assert(a.element('armed').innerHTML.includes('未附加'));
 });
 
 test('navigation and popstate return to home; new sessions start at home', async()=>{
@@ -63,12 +63,12 @@ test('navigation and popstate return to home; new sessions start at home', async
 
 test('arming paints pending, rejects duplicates, then reads confirmed overview', async()=>{
   const a=await app(); const op=a.run('changeArmed(true)');
-  assert(a.element('output').textContent.includes('武装')); assert(a.element('arm').disabled);
+  assert(a.element('output').textContent.includes('附加')); assert(a.element('arm').disabled);
   a.run('changeArmed(false)'); assert.equal(a.requests.length,0);
   await tick(); assert.equal(a.requests.length,1); assert(a.requests[0].command.includes("'control' 'arm'"));
   a.respond(a.requests.shift(),{code:0,output:'armed'}); await tick();
   a.respond(a.requests.shift(),snapshot(true)); await op;
-  assert(a.element('armed').innerHTML.includes('已武装')); assert(!a.element('disarm').disabled);
+  assert(a.element('armed').innerHTML.includes('已附加')); assert(!a.element('disarm').disabled);
 });
 
 test('disarm is immediate after paint, with no countdown; capture is fixed at one frame', async()=>{
@@ -82,10 +82,10 @@ test('disarm is immediate after paint, with no countdown; capture is fixed at on
 
 test('late overview cannot reverse state after a mutation', async()=>{
   const a=await app(); const old=a.run('refresh()'); const request=a.requests.shift();
-  const op=a.run("mutate(['control','arm'],'武装')");
+  const op=a.run("mutate(['control','arm'],'附加')");
   await finish(a,op,{code:0,output:'armed'},snapshot(true));
   a.respond(request,snapshot(false)); await old;
-  assert(a.element('armed').innerHTML.includes('已武装'));
+  assert(a.element('armed').innerHTML.includes('已附加'));
 });
 
 test('failed commands show errors and actual state; status failure retains marked stale data', async()=>{

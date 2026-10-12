@@ -363,7 +363,7 @@ class OverlayService : Service() {
         }
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(button("武装") { runCmd("武装", "arm") }, rowParams())
+        row1.addView(button("附加") { runCmd("附加", "arm") }, rowParams())
         row1.addView(button("解除") { runCmd("解除", "disarm") }, rowParams())
         row1.addView(button("启动") { runCmd("启动", "launch") }, rowParams())
         captureButton = button("截帧") {
@@ -510,7 +510,7 @@ class OverlayService : Service() {
         try {
             wm.addView(notice, params)
             disarmNotice = notice
-            setCommandMessage("3 秒后结束应用并解除武装…")
+            setCommandMessage("3 秒后结束应用并解除附加…")
             // Start the delay once the notice is attached and laid out, not on the worker thread.
             notice.post {
                 if (destroyed || disarmNotice !== notice) return@post
@@ -526,7 +526,7 @@ class OverlayService : Service() {
                             removeDisarmNotice()
                             executeCmd(label, args)
                         } else {
-                            setCommandMessage("${seconds} 秒后结束应用并解除武装…")
+                            setCommandMessage("${seconds} 秒后结束应用并解除附加…")
                             handler.postAtTime(this, deadline - (seconds - 1) * 1000)
                         }
                     }
@@ -548,7 +548,7 @@ class OverlayService : Service() {
 
     private fun executeCmd(label: String, args: String) {
         if (destroyed) return
-        setCommandMessage(if (args == "disarm") "0 秒 · 正在结束应用并解除武装…" else "$label …")
+        setCommandMessage(if (args == "disarm") "0 秒 · 正在结束应用并解除附加…" else "$label …")
         Log.i("ParasiteOverlay", "execute=$args")
         val requestStarted = SystemClock.elapsedRealtime()
         submit {

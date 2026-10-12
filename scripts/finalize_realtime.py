@@ -144,7 +144,7 @@ def report(result):
     rows='\n'.join(f"| {stage} {r['index']} | {r['click_to_send_ms']:.2f} | {r['send_to_so_start_ms']:.2f} | {r['so_start_to_end_frame_ms']:.2f} | {r['so_reported_capture_seconds']:.3f} | {r['complete_to_ready_ms']:.2f} |" for stage,data in [('加载阶段',vulkan),('稳定标题画面',steady)] for r in data['captures'])
     text=f'''# Parasite v0.10.0 / App 0.6.0+6 验证报告
 
-在 HA29QMVJ（Lenovo Y700 / Android 15）部署同签名测试版本。API 4、RenderDoc 协议 9、捕获 SO 保持不变。测试结束恢复原配置、系统捕获属性和设置，保持未武装、代理运行；原有 {result['original_count']} 个 RDC 的 ID 与 SHA-256 全部一致。6 个真实 Vulkan 测试捕获完成校验后与夹具产物一并清理，保留截图、请求回执及文件校验和。最终 APK 和模块文件与设备实际安装字节逐项匹配。
+在 HA29QMVJ（Lenovo Y700 / Android 15）部署同签名测试版本。API 4、RenderDoc 协议 9、捕获 SO 保持不变。测试结束恢复原配置、系统捕获属性和设置，保持未附加、代理运行；原有 {result['original_count']} 个 RDC 的 ID 与 SHA-256 全部一致。6 个真实 Vulkan 测试捕获完成校验后与夹具产物一并清理，保留截图、请求回执及文件校验和。最终 APK 和模块文件与设备实际安装字节逐项匹配。
 
 ## 时序与状态
 

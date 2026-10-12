@@ -1,6 +1,6 @@
 # 捕获层来源（v0.9.0 / API 4）
 
-设置中的捕获层来源只有两种：bundled 使用随模块分发的 fork；extended 使用 Android 设备安装的 RenderDocCmd ARM64 层。来源选择要求所有目标解除武装、主进程及子进程退出、控制连接断开。来源切换不自动重启游戏。
+设置中的捕获层来源只有两种：bundled 使用随模块分发的 fork；extended 使用 Android 设备安装的 RenderDocCmd ARM64 层。来源选择要求所有目标解除附加、主进程及子进程退出、控制连接断开。来源切换不自动重启游戏。
 
 ## 命令与状态
 
@@ -13,11 +13,11 @@ rdoc.sh layer select extended org.renderdoc.renderdoccmd.arm64
 rdoc.sh layer migrate
 ```
 
-API 仍为 4，新增 `capabilities.layer_sources`。`layer_selection` 包含所选 source/package/version/input/sha256、available/reason/locked、features、effective_trigger_mode 和实际 deployments。完整 status 和 control 响应使用完整记录；overview 保持轻量，不读取 SO 哈希或解压 APK，只检查来源是否存在，最终是否可注入以武装前完整校验为准。
+API 仍为 4，新增 `capabilities.layer_sources`。`layer_selection` 包含所选 source/package/version/input/sha256、available/reason/locked、features、effective_trigger_mode 和实际 deployments。完整 status 和 control 响应使用完整记录；overview 保持轻量，不读取 SO 哈希或解压 APK，只检查来源是否存在，最终是否可注入以附加前完整校验为准。
 
-scan/status 不保存配置、不生成暂存文件、不连接游戏。无候选允许保存 extended，但武装明确失败。一个有效候选可自动选择；多个候选需指定包。已选择的包卸载后不自动换用其他包，也不回退 bundled。
+scan/status 不保存配置、不生成暂存文件、不连接游戏。无候选允许保存 extended，但附加明确失败。一个有效候选可自动选择；多个候选需指定包。已选择的包卸载后不自动换用其他包，也不回退 bundled。
 
-武装前每次重新解析 pm 安装路径，优先取已解压 native library，否则检查 base/split APK 的准确 ARM64 条目。独立 rdoc-layer 工具不 dlopen 外部库，检查 ELF64 AArch64 与 Vulkan/GLES 导出，支持 stored/deflate APK，检查 CRC、边界、重复条目及大小上限。JSON 中的 sha256 始终对应 SO 内容，APK 源文件变化另用整体哈希和属性检测。
+附加前每次重新解析 pm 安装路径，优先取已解压 native library，否则检查 base/split APK 的准确 ARM64 条目。独立 rdoc-layer 工具不 dlopen 外部库，检查 ELF64 AArch64 与 Vulkan/GLES 导出，支持 stored/deflate APK，检查 CRC、边界、重复条目及大小上限。JSON 中的 sha256 始终对应 SO 内容，APK 源文件变化另用整体哈希和属性检测。
 
 复制／提取后再次核验来源属性、哈希、包版本及 APK 清单。验证好的 SO 以内容哈希存放于 Root 私有 layers 目录；一次多目标部署固定使用同一副本。旧暂存库不能代替当前来源。目标目录的 parasite-layer.conf 记录实际来源、包版本及 SO 哈希，随部署事务备份、恢复和清理。
 

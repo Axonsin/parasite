@@ -52,7 +52,7 @@ class CompatibilitySettings extends StatelessWidget {
     };
     return SettingsSection(
       title: '目标应用兼容',
-      description: '设置按目标应用保存，重新武装并启动后生效',
+      description: '设置按目标应用保存，重新附加并启动后生效',
       children: [
         SettingsRow(title: '当前目标', subtitle: '${state['package'] ?? ''}'),
         choice('hook_policy', 'Vulkan hook 策略', const {
@@ -66,7 +66,7 @@ class CompatibilitySettings extends StatelessWidget {
           'parasite': 'Parasite 名称（推荐）',
           'original': '原始名称',
           'khronos': '伪装系统校验层（khronos_validation）',
-          'random': '随机后缀（每次武装更换）',
+          'random': '随机后缀（每次附加更换）',
         }),
         if (pending)
           Container(
@@ -77,13 +77,13 @@ class CompatibilitySettings extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              '兼容设置已修改，重新武装并启动后生效。',
+              '兼容设置已修改，重新附加并启动后生效。',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onErrorContainer,
               ),
             ),
           ),
-        if (armed) const SettingsRow(title: '兼容设置已锁定', subtitle: '请先解除武装再修改'),
+        if (armed) const SettingsRow(title: '兼容设置已锁定', subtitle: '请先解除附加再修改'),
         SettingsRow(
           title: '已投送文件',
           subtitle: (state['deployed_file'] ?? '').isEmpty

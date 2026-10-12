@@ -2,21 +2,21 @@
 
 # Parasite 模块 v0.5.0（API 3）
 
-模块提供 root agent、捕获层部署、截帧、文件工具、WebUI 和 action 菜单。App 0.2.0+2 配合 API 3；原 API 2 命令与 JSON 字段继续兼容。未武装时不投送层、不设置捕获属性；`service.sh` 仅在配置 `agent=1` 时启动代理。
+模块提供 root agent、捕获层部署、截帧、文件工具、WebUI 和 action 菜单。App 0.2.0+2 配合 API 3；原 API 2 命令与 JSON 字段继续兼容。未附加时不投送层、不设置捕获属性；`service.sh` 仅在配置 `agent=1` 时启动代理。
 
 ## 安装与目录
 
 ### 按目标的高级兼容设置
 
 Flutter「设置 → 高级兼容设置」按当前目标保存 `hook_policy=auto|legacy` 与
-`deployment_name=parasite|original`，默认 `auto` / `parasite`。修改前需要解除武装，重新武装并启动生效。
+`deployment_name=parasite|original`，默认 `auto` / `parasite`。修改前需要解除附加，重新附加并启动生效。
 传统方式跳过新增的短入口处理，仍使用原 interceptor 与 PLT/dlsym 回退，不等于禁用捕获。
 文件名策略只影响默认层；自定义 SO 保留原名。模块 tools 中的默认 SO 名称始终不变。
 
 CLI：`rdoc.sh compat-set PACKAGE hook_policy auto` 或
 `rdoc.sh compat-set PACKAGE deployment_name parasite`。配置存于
 `/data/adb/parasite/compat/PACKAGE`，不会作为 shell 脚本执行；更新模块保留配置。
-武装时生成应用 lib 目录中的 `parasite-compat.conf`，层在启动注册 hooks 时读取。
+附加时生成应用 lib 目录中的 `parasite-compat.conf`，层在启动注册 hooks 时读取。
 
 API 3 增加 `capabilities.compatibility` 与 `status.compatibility`，旧客户端继续兼容。
 状态区分所选策略、实际投送文件和当前 PID 的运行日志。`runtime_hook` 为 `short`、`inline`、
@@ -31,7 +31,7 @@ Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据
 
 | 路径 | 用途 |
 | --- | --- |
-| `bin/rdoc.sh` | 状态、互斥、配置、目标、武装、启动、触发和命令分发 |
+| `bin/rdoc.sh` | 状态、互斥、配置、目标、附加、启动、触发和命令分发 |
 | `bin/rdoc-agent.sh` | App 私有文件请求通道；优先进入 init 挂载命名空间 |
 | `bin/rdoc-about.sh` | 只读模块、环境和 SO 构建来源信息 |
 | `tools/BUILD_INFO.json` | 可选的、按 SO SHA-256 核验的构建记录 |
@@ -45,22 +45,22 @@ Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据
 
 ## 控制与配置
 
-WebUI 首页仅显示模块版本、当前目标、武装状态、目标进程及 root 代理状态，主入口为“打开 Parasite 应用”。“备用与维护”二级页面提供目标选择、武装、即时解除（会结束目标进程）、启动、固定 1 帧截取，以及代理启停和开机配置。诊断详情展开后才读取完整状态及最近 120 行日志。目标登记记录保留；WebUI 不再管理 RDC、移除目标或编辑高级启动配置。日常操作统一使用 Flutter 应用。
+WebUI 首页仅显示模块版本、当前目标、附加状态、目标进程及 root 代理状态，主入口为“打开 Parasite 应用”。“备用与维护”二级页面提供目标选择、附加、即时解除（会结束目标进程）、启动、固定 1 帧截取，以及代理启停和开机配置。诊断详情展开后才读取完整状态及最近 120 行日志。目标登记记录保留；WebUI 不再管理 RDC、移除目标或编辑高级启动配置。日常操作统一使用 Flutter 应用。
 
-首页及基础刷新使用只读 `rdoc.sh overview`（API 3，`capabilities.overview=true`），直接经过管理器执行，不依赖 root 代理。返回 `module.version`、`active_target`、`armed`、单个 `target`（`package/installed/deployed/pid`）、`agent`（`enabled/running/pid`）和 `app.installed`。`armed` 沿用模块整体武装语义；当前目标部署情况单列在 `target.deployed`。此接口不计算 SO 哈希、不枚举 RDC、不解析捕获日志或图形报告；`status` 与 `control` 原接口保持兼容。WebUI 与脚本须配套升级。
+首页及基础刷新使用只读 `rdoc.sh overview`（API 3，`capabilities.overview=true`），直接经过管理器执行，不依赖 root 代理。返回 `module.version`、`active_target`、`armed`、单个 `target`（`package/installed/deployed/pid`）、`agent`（`enabled/running/pid`）和 `app.installed`。`armed` 沿用模块整体附加语义；当前目标部署情况单列在 `target.deployed`。此接口不计算 SO 哈希、不枚举 RDC、不解析捕获日志或图形报告；`status` 与 `control` 原接口保持兼容。WebUI 与脚本须配套升级。
 
-WebUI 首次进入、手动刷新及操作完成时查询概览，不进行周期轮询。失败保留并标记上次状态，禁用依赖有效状态的操作，但代理维护入口仍可使用；超时不重发写操作。应用未安装时展示配套 APK 安装说明。打开应用仅启动 `com.rdcparasite.console/.MainActivity`，不会自动武装或启动代理。
+WebUI 首次进入、手动刷新及操作完成时查询概览，不进行周期轮询。失败保留并标记上次状态，禁用依赖有效状态的操作，但代理维护入口仍可使用；超时不重发写操作。应用未安装时展示配套 APK 安装说明。打开应用仅启动 `com.rdcparasite.console/.MainActivity`，不会自动附加或启动代理。
 
-action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作退出；可启动代理、停止代理、武装、解除。
+action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作退出；可启动代理、停止代理、附加、解除。
 
-底层保留“登记列表＋当前目标”以访问历史 RDC；App 控制页仅显示当前应用，通过“选择目标”切换。默认武装、启动、截帧与界面删除针对当前目标。解除默认清理全部配置目标。武装期间禁止更换列表 / 当前目标 / 层文件。旧配置缺少 active_target 时选第一项，读取时不重写原配置。
+底层保留“登记列表＋当前目标”以访问历史 RDC；App 控制页仅显示当前应用，通过“选择目标”切换。默认附加、启动、截帧与界面删除针对当前目标。解除默认清理全部配置目标。附加期间禁止更换列表 / 当前目标 / 层文件。旧配置缺少 active_target 时选第一项，读取时不重写原配置。
 
 | 配置 | 默认 | 含义 |
 | --- | --- | --- |
 | `targets` | `com.hottagames.yh.laohu` | 空格分隔目标列表 |
 | `active_target` | 第一项目标 | 当前控制目标 |
-| `settings_gate` | `1` | 武装时写入 gpu_debug_* settings，并设置 `debug.gles.layers` 属性供 EGL 加载器装载 GLES 层 |
-| `force_debuggable` | `1` | 武装时打开 ro.force.debuggable |
+| `settings_gate` | `1` | 附加时写入 gpu_debug_* settings，并设置 `debug.gles.layers` 属性供 EGL 加载器装载 GLES 层 |
+| `force_debuggable` | `1` | 附加时打开 ro.force.debuggable |
 | `so_file` | `libVkLayer_GLES_RenderDoc.so` | 模块 tools 下的投送层 |
 | `trigger_mode` | `auto` | auto / prop / socket |
 | `trigger_wait` | `90` | 写入等待上限，1–600 秒 |
@@ -117,13 +117,13 @@ App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实
 
 status 新增 `capabilities.fast_control=true`。`control arm|disarm` 与原命令执行相同操作、共用互斥锁，并在同一响应返回 `{"code":退出码,"output":"命令输出","state":{"armed":布尔值,"targets":[实际目标状态],"props":实际属性}}`；即使操作失败，也以响应中的实际状态更新界面。`control state` 只读轻量状态。控制响应不计算 SO 哈希、枚举产物或扫描 logcat，App / WebUI 合并这些实时字段并保留原完整快照；未声明能力的旧模块使用原命令。
 
-App 的武装 / 解除按钮高亮当前实际状态；WebUI 在首页使用带文字的状态点，并在备用控制中禁用已经匹配当前状态的按钮。操作期间禁用重复点击并显示处理中提示。WebUI 在调用管理器 exec 前先完成绘制，避免原生桥接阻塞页面时看不到等待提示；完成后读取轻量概览，旧刷新响应不能回退新状态。
+App 的附加 / 解除按钮高亮当前实际状态；WebUI 在首页使用带文字的状态点，并在备用控制中禁用已经匹配当前状态的按钮。操作期间禁用重复点击并显示处理中提示。WebUI 在调用管理器 exec 前先完成绘制，避免原生桥接阻塞页面时看不到等待提示；完成后读取轻量概览，旧刷新响应不能回退新状态。
 
 缩略图输出和导出暂存仅允许 App captures 目录内已存在的普通文件，规范化路径校验拒绝越界 / 符号链接，保持 App 文件属主和标签。
 
 export-start 立即返回 job ID，长期复制不占用 agent。App 提供持久 UUID；同一 ID 重复请求只返回已有任务，避免恢复时重复复制。export-status 返回 state、bytes、total；完成时附 SHA-256。worker 分块复制、响应取消、校验源 / 副本哈希及源大小 / 时间未变。原 RDC 保留，导出不使用 ePacket_CopyCapture，也不把原产物标记为已取回。App 完成 MediaStore 发布、校验和分享。
 
-设置、武装、解除、导入和产物命令共用目录锁，加载配置前取得锁；死进程锁可回收。agent 启停另用 agent-control.lock，防止并发重复启动，也能在长截帧命令期间停止代理。复制期间拒绝删除产物。安全导入验证 ELF64 / LE / AArch64 / ET_DYN 和层入口，暂存成功后备份原 SO，再替换；失败保持原 SO 和哈希。诊断复用层日志筛选，含配置、版本、SO 哈希和 agent 日志。
+设置、附加、解除、导入和产物命令共用目录锁，加载配置前取得锁；死进程锁可回收。agent 启停另用 agent-control.lock，防止并发重复启动，也能在长截帧命令期间停止代理。复制期间拒绝删除产物。安全导入验证 ELF64 / LE / AArch64 / ET_DYN 和层入口，暂存成功后备份原 SO，再替换；失败保持原 SO 和哈希。诊断复用层日志筛选，含配置、版本、SO 哈希和 agent 日志。
 
 请求通道见 [APP.md](APP.md)：token、UUID、原子提交、队列与兼容旧响应。agent 发布响应前匹配 App 属主 / 600 权限 / SELinux 标签，不依赖管理器的 umask。
 
@@ -165,4 +165,4 @@ Lima 构建在编译前记录 RenderDic 实际提交、源码修改状态、版�
 
 ## 捕获层来源
 
-v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除武装；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
+v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除附加；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。

@@ -228,9 +228,9 @@ card_text() {
     _card_name=$(deployed_layer "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" 2>/dev/null)
     _card_name=${_card_name##*/}
     [ -n "$_card_name" ] || _card_name=$(deployment_file)
-    printf '%s: 已武装 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$_card_name"
+    printf '%s: 已附加 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$_card_name"
   else
-    printf 'RenderDoc 层寄生：未武装（点 action 或 WebUI 武装，目标 %s）' "$TARGETS"
+    printf 'RenderDoc 层寄生：未附加（点 action 或 WebUI 附加，目标 %s）' "$TARGETS"
   fi
 }
 
@@ -698,7 +698,7 @@ cmd_set() {
   if [ "$_k" = launch_activity ]; then cmd_launch_set "$ACTIVE_TARGET" "$_v"; return $?; fi
   case "$_v" in *"'"*|*'`'*|*'$'*|*';'*|*'"'*|*'\\'*|*'\n'*) echo 'invalid config value'; return 1 ;; esac
   case "$_k" in
-    targets|active_target|so_file) armed_any && { echo '请先解除武装'; return 1; } ;;
+    targets|active_target|so_file) armed_any && { echo '请先解除附加'; return 1; } ;;
   esac
   case "$_k" in
     targets)
@@ -762,7 +762,7 @@ cmd_action() {
     echo "状态：已解除"
   else
     cmd_arm
-    echo "状态：已武装。启动目标应用后，可用 WebUI 的「截帧」或再点一次 action"
+    echo "状态：已附加。启动目标应用后，可用 WebUI 的「截帧」或再点一次 action"
   fi
 }
 
