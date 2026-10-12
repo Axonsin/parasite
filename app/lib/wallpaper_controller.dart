@@ -1,0 +1,124 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+@immutable
+class WallpaperSettings {
+  const WallpaperSettings({
+    this.enabled = false,
+    this.path,
+    this.opacity = 0.6,
+    this.blur = 0,
+  });
+
+  final bool enabled;
+  final String? path;
+  final double opacity;
+  final double blur;
+
+  bool get available => path != null && File(path!).existsSync();
+  bool get visible => enabled && available && opacity > 0;
+
+  WallpaperSettings copyWith({bool? enabled, double? opacity, double? blur}) =>
+      WallpaperSettings(
+        enabled: enabled ?? this.enabled,
+        path: path,
+        opacity: opacity ?? this.opacity,
+        blur: blur ?? this.blur,
+      );
+
+  factory WallpaperSettings.fromMap(Map<Object?, Object?> map) {
+    double number(String key, double fallback, double max) {
+      final value = map[key];
+      return value is num && value.isFinite
+          ? value.toDouble().clamp(0, max)
+          : fallback;
+    }
+
+    final path = map['path'] is String ? map['path'] as String : null;
+    final available = path != null && File(path).existsSync();
+    return WallpaperSettings(
+      enabled: available && map['enabled'] == true,
+      path: available ? path : null,
+      opacity: number('opacity', 0.6, 1),
+      blur: number('blur', 0, 20),
+    );
+  }
+
+  Map<String, Object> get parameters => {
+    'enabled': enabled,
+    'opacity': opacity,
+    'blur': blur,
+  };
+}
+
+class WallpaperController extends ChangeNotifier {
+  static const _channel = MethodChannel('com.rdcparasite.console/module');
+  WallpaperSettings _settings = const WallpaperSettings();
+  WallpaperSettings _saved = const WallpaperSettings();
+  bool _busy = false;
+
+  WallpaperSettings get settings => _settings;
+  bool get busy => _busy;
+
+  Future<void> load() async {
+    try {
+      final result = await _channel.invokeMapMethod<Object?, Object?>(
+        'getWallpaperSettings',
+      );
+      _settings = WallpaperSettings.fromMap(result ?? {});
+    } catch (_) {
+      _settings = const WallpaperSettings();
+    }
+    _saved = _settings;
+    notifyListeners();
+  }
+
+  Future<bool> _change(String method, [Object? arguments]) async {
+    if (_busy) return false;
+    _busy = true;
+    notifyListeners();
+    try {
+      final result = await _channel.invokeMapMethod<Object?, Object?>(
+        method,
+        arguments,
+      );
+      // A cancelled picker returns null and keeps the current selection.
+      if (result != null) {
+        _settings = WallpaperSettings.fromMap(result);
+        _saved = _settings;
+      }
+      return true;
+    } catch (_) {
+      _settings = _saved;
+      return false;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> pick() => _change('pickWallpaper');
+  Future<bool> reset() => _change('resetWallpaper');
+  Future<bool> setEnabled(bool enabled) => enabled && !_settings.available
+      ? pick()
+      : _change(
+          'setWallpaperSettings',
+          _settings.copyWith(enabled: enabled).parameters,
+        );
+
+  void preview({double? opacity, double? blur}) {
+    if (_busy) return;
+    _settings = _settings.copyWith(
+      opacity: opacity?.clamp(0, 1),
+      blur: blur?.clamp(0, 20),
+    );
+    notifyListeners();
+  }
+
+  Future<bool> savePreview() =>
+      _change('setWallpaperSettings', _settings.parameters);
+}
+
+final wallpaperController = WallpaperController();

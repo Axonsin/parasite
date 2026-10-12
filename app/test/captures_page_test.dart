@@ -89,6 +89,18 @@ void main() {
     expect(find.text(fixture.sizeText), findsOneWidget);
   });
 
+  testWidgets('capture timestamp remains readable against a dark card', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark(useMaterial3: true),
+      home: const Scaffold(body: CaptureTile(capture: fixture, modern: true)),
+    ));
+    final stamp = tester.widget<Text>(find.text(fixture.stampText));
+    final theme = Theme.of(tester.element(find.text(fixture.stampText)));
+    final foreground = stamp.style!.color!.computeLuminance();
+    final background = theme.cardColor.computeLuminance();
+    expect((foreground + 0.05) / (background + 0.05), greaterThan(4.5));
+  });
+
   testWidgets('more icon and long-press both open the action sheet', (tester) async {
     await pumpTile(tester);
     await tester.tap(find.byKey(const ValueKey('capture-more')));

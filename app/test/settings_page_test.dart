@@ -257,8 +257,10 @@ void main() {
       appState.state = null;
       await tester.pumpWidget(const SizedBox());
       await show(tester);
-      expect(find.text('关于'), findsOneWidget);
+      await reach(tester, find.textContaining('读不到模块状态'));
       expect(find.textContaining('读不到模块状态'), findsOneWidget);
+      await reach(tester, find.text('关于'));
+      expect(find.text('关于'), findsOneWidget);
     },
   );
 

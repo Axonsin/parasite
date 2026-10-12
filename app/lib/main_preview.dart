@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'main.dart' as app;
 import 'theme_controller.dart';
+import 'wallpaper_controller.dart';
 
 /// Run this entry point in debug mode for UI work without a phone or root module.
 Future<void> main() async {
@@ -16,6 +17,7 @@ Future<void> main() async {
   }
   _PreviewBinding();
   await themeController.load();
+  await wallpaperController.load();
   runApp(
     const Banner(
       message: '模拟预览',
@@ -88,6 +90,9 @@ class _PreviewMessenger extends BinaryMessenger {
 }
 
 class _PreviewBackend {
+  Map<String, Object?> wallpaper = {
+    'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0,
+  };
   String themeMode = 'system';
   int captureSequence = 100;
   final launchProfiles = <String, String>{};
@@ -194,6 +199,18 @@ class _PreviewBackend {
   Future<Object?> invoke(MethodCall call) async {
     final args = (call.arguments as Map?)?.cast<String, dynamic>() ?? {};
     switch (call.method) {
+      case 'getWallpaperSettings':
+        return Map<String, Object?>.from(wallpaper);
+      case 'setWallpaperSettings':
+        wallpaper.addAll(args);
+        return Map<String, Object?>.from(wallpaper);
+      case 'pickWallpaper':
+        wallpaper['path'] = await thumbnail();
+        wallpaper['enabled'] = true;
+        return Map<String, Object?>.from(wallpaper);
+      case 'resetWallpaper':
+        wallpaper = {'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0};
+        return Map<String, Object?>.from(wallpaper);
       case 'getThemeMode':
         return themeMode;
       case 'setThemeMode':

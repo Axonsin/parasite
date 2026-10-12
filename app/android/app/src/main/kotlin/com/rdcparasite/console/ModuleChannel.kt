@@ -72,6 +72,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         pending.toList().forEach { it.abort() }; pending.clear()
         disposed = true
         pendingSave.take()
+        pendingWallpaper.take()
         stopLog(); logSink = null; clearOverlayListener()
         notifications.dispose()
         pool.shutdownNow()
@@ -92,6 +93,8 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     private val pool = Executors.newCachedThreadPool()
     val notifications = NotificationPermission(activity)
     private val pendingSave = PendingLaunch<Pair<MethodChannel.Result, Map<String, Any?>>>()
+    private val pendingWallpaper = PendingLaunch<MethodChannel.Result>()
+    private val wallpapers = WallpaperStore(activity)
 
 
 
@@ -114,6 +117,24 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             pending.add(result)
             if (disposed) { result.error("CLOSED", "Activity 已清理", null); return@setMethodCallHandler }
             when (call.method) {
+                "getWallpaperSettings" -> submit(result) { result.success(wallpapers.get()) }
+                "setWallpaperSettings" -> submit(result) {
+                    result.success(wallpapers.set(
+                        requireNotNull(call.argument<Boolean>("enabled")),
+                        requireNotNull(call.argument<Number>("opacity")).toDouble(),
+                        requireNotNull(call.argument<Number>("blur")).toDouble(),
+                    ))
+                }
+                "resetWallpaper" -> submit(result) { result.success(wallpapers.reset()) }
+                "pickWallpaper" -> try {
+                    val launched = pendingWallpaper.launch(result) {
+                        activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("image/*")
+                            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp")), 7303)
+                    }
+                    if (!launched) result.error("BUSY", "图片选择器已打开", null)
+                } catch (e: Exception) { result.error("WALLPAPER_PICK", e.message, null) }
                 "getThemeMode" -> try {
                     result.success(activity.getSharedPreferences("appearance", 0).getString("themeMode", "system"))
                 } catch (e: Exception) { result.error("THEME_READ", e.message, null) }
@@ -424,6 +445,13 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         } else result.success(null)
         return true
     }
+    fun wallpaperResult(code: Int, data: Intent?) {
+        val result = pendingWallpaper.take() ?: return
+        val uri = data?.data
+        if (code != Activity.RESULT_OK || uri == null) { result.success(null); return }
+        submit(result) { result.success(wallpapers.import(uri) { !disposed }) }
+    }
+
     private fun jsonMap(json: JSONObject): Map<String, Any?> = json.keys().asSequence().associateWith {
         val value = json.opt(it); if (value == JSONObject.NULL) null else value
     }

@@ -12,6 +12,7 @@ import 'parasite.dart';
 import 'main.dart';
 import 'about_page.dart';
 import 'theme_controller.dart';
+import 'wallpaper_settings.dart';
 
 // ---------------------------------------------------------------- captures
 
@@ -353,9 +354,9 @@ class _CaptureTileState extends State<CaptureTile> {
                       c.stampText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.black54,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -604,7 +605,10 @@ class _JobStamp extends StatelessWidget {
       updated > 0 ? formatStamp(updated) : '',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 12, color: Colors.black54),
+      style: TextStyle(
+        fontSize: 12,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }
@@ -903,6 +907,7 @@ class SettingsPage extends StatelessWidget {
                   }
                 },
               ),
+              const WallpaperSettingsControls(),
             ],
           ),
         ),

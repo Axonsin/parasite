@@ -145,6 +145,7 @@ void main() {
           )
           .first,
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(SettingsRow, '关于'));
     await tester.pumpAndSettle();
   }
@@ -453,6 +454,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('读不到模块状态'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('读不到模块状态'), findsOneWidget);
     await openAbout(tester);
     expect(find.byType(AboutScreen), findsOneWidget);

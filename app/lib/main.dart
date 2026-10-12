@@ -9,10 +9,13 @@ import 'about_info.dart';
 import 'launch_activity.dart';
 import 'input_focus.dart';
 import 'theme_controller.dart';
+import 'wallpaper_controller.dart';
+import 'wallpaper_scaffold.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await themeController.load();
+  await wallpaperController.load();
   runApp(const ConsoleApp());
 }
 
@@ -461,7 +464,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
         final pages = <Widget>[ControlPage(), CapturesPage(active: _tab == 1), SettingsPage()];
-        return Scaffold(
+        return WallpaperScaffold(
           appBar: AppBar(
             title: const Text('Parasite'),
             actions: [

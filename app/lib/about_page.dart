@@ -9,6 +9,7 @@ import 'main.dart' show appState;
 // 足迹提示卡片暂时下线，恢复时取消下面导入与正文中的注释即可。
 // import 'pages.dart' show FootprintCard;
 import 'parasite.dart';
+import 'wallpaper_scaffold.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, required this.controller});
@@ -17,7 +18,7 @@ class AboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([appState, controller]),
-    builder: (context, _) => Scaffold(
+    builder: (context, _) => WallpaperScaffold(
       appBar: AppBar(
         title: const Text('关于'),
         actions: [

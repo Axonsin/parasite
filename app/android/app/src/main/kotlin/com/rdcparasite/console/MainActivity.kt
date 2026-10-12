@@ -26,5 +26,6 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7302) module?.saveResult(resultCode, data)
+        if (requestCode == 7303) module?.wallpaperResult(resultCode, data)
     }
 }
