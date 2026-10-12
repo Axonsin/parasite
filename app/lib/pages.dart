@@ -90,20 +90,32 @@ class _CapturesPageState extends State<CapturesPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _foreground = WidgetsBinding.instance.lifecycleState == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _updatePolling();
   }
 
   @override
-  void didUpdateWidget(CapturesPage oldWidget) { super.didUpdateWidget(oldWidget); _updatePolling(); }
+  void didUpdateWidget(CapturesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updatePolling();
+  }
+
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) { _foreground = state == AppLifecycleState.resumed; _updatePolling(); }
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _updatePolling();
+  }
+
   void _updatePolling() {
-    _timer?.cancel(); _timer = null;
+    _timer?.cancel();
+    _timer = null;
     if (!widget.active || !_foreground) return;
     _poll();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());
   }
+
   Future<void> _poll() async {
     if (_polling || !widget.active || !_foreground || !mounted) return;
     _polling = true;
@@ -116,7 +128,10 @@ class _CapturesPageState extends State<CapturesPage>
           _notifications = notifications;
         });
       }
-    } catch (_) {} finally { _polling = false; }
+    } catch (_) {
+    } finally {
+      _polling = false;
+    }
   }
 
   @override
@@ -320,10 +335,13 @@ class _CaptureTileState extends State<CaptureTile> {
                 ),
               ),
               title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-              subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.sizeText),
-                if (c.package.isEmpty) const Text('来源未知'),
-              ]),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(c.sizeText),
+                  if (c.package.isEmpty) const Text('来源未知'),
+                ],
+              ),
             ),
             Row(
               children: [
@@ -356,7 +374,10 @@ class _CaptureTileState extends State<CaptureTile> {
                       tooltip: '删除 ${c.name}',
                       onPressed: appState.busy || !widget.modern
                           ? null
-                          : () => appState.run('删除 ${c.name}', () => Parasite.deleteFile(c)),
+                          : () => appState.run(
+                              '删除 ${c.name}',
+                              () => Parasite.deleteFile(c),
+                            ),
                     ),
                   ],
                 ),
@@ -422,9 +443,12 @@ class _CaptureTileState extends State<CaptureTile> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Text(
-              '来源：${c.package.isEmpty ? '来源未知' : c.package} · ${c.origin}\n${c.storageName.isEmpty ? c.name : c.storageName}',
-            )),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                '来源：${c.package.isEmpty ? '来源未知' : c.package} · ${c.origin}\n${c.storageName.isEmpty ? c.name : c.storageName}',
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.download),
               title: const Text('导出到 Download'),
@@ -517,9 +541,13 @@ class _ExportJobCard extends StatelessWidget {
                         TextButton.icon(
                           onPressed: () => appState.run('重试导出', () async {
                             final id = j['capture_id'] as String? ?? '';
-                            if (id.isEmpty) throw StateError('历史记录无法唯一匹配，请在产物列表重新选择文件');
-                            final file = appState.state?.captures.where((c) => c.captureId == id).firstOrNull;
-                            if (file == null) throw StateError('原文件已替换或删除，请重新选择文件');
+                            if (id.isEmpty)
+                              throw StateError('历史记录无法唯一匹配，请在产物列表重新选择文件');
+                            final file = appState.state?.captures
+                                .where((c) => c.captureId == id)
+                                .firstOrNull;
+                            if (file == null)
+                              throw StateError('原文件已替换或删除，请重新选择文件');
                             await Bridge.startExport(file);
                             return const ExecResult(
                               code: 0,
@@ -859,14 +887,14 @@ class SettingsPage extends StatelessWidget {
             title: '截帧捕获',
             children: [
               SettingsRow(
-                title: '捕获帧数',
-                subtitle: '每次截帧的帧数，默认 1 帧',
+                title: '连续捕获帧数',
+                subtitle: '发起截帧请求后，连续截帧的帧数。默认 1 帧',
                 enabled: !appState.busy,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: '减少捕获帧数',
+                      tooltip: '减少连续捕获帧数',
                       onPressed: appState.busy || appState.captureFrames <= 1
                           ? null
                           : () => appState.setCaptureFrames(
@@ -876,7 +904,7 @@ class SettingsPage extends StatelessWidget {
                     ),
                     Text('${appState.captureFrames} 帧'),
                     IconButton(
-                      tooltip: '增加捕获帧数',
+                      tooltip: '增加连续捕获帧数',
                       onPressed: appState.busy || appState.captureFrames >= 10
                           ? null
                           : () => appState.setCaptureFrames(
@@ -889,7 +917,9 @@ class SettingsPage extends StatelessWidget {
               ),
               SettingsChoice(
                 label: '触发方式',
-                disabledValues: s.layerFeature('prop_trigger') ? const {} : const {'prop'},
+                disabledValues: s.layerFeature('prop_trigger')
+                    ? const {}
+                    : const {'prop'},
                 value: s.triggerMode,
                 enabled: !appState.busy,
                 options: const {
@@ -902,7 +932,12 @@ class SettingsPage extends StatelessWidget {
                   () => Parasite.setKey('trigger_mode', v),
                 ),
               ),
-              SettingsRow(title: '实际触发方式', subtitle: '${s.effectiveTriggerMode}${s.layerFeature('prop_trigger') ? '' : ' · 属性截帧不可用，需要 bundled 扩展'}', enabled: s.layerFeature('prop_trigger')),
+              SettingsRow(
+                title: '实际触发方式',
+                subtitle:
+                    '${s.effectiveTriggerMode}${s.layerFeature('prop_trigger') ? '' : ' · 属性截帧不可用，需要 bundled 扩展'}',
+                enabled: s.layerFeature('prop_trigger'),
+              ),
               SettingsNumber(
                 key: const ValueKey('trigger_wait'),
                 label: '写入等待时间上限',
@@ -923,7 +958,12 @@ class SettingsPage extends StatelessWidget {
               ),
             ],
           ),
-          if (!s.layerFeature('overlay_control')) const SettingsRow(title: '层内文字开关不可用', subtitle: '当前捕获层需要 bundled 扩展，原设置已保留', enabled: false),
+          if (!s.layerFeature('overlay_control'))
+            const SettingsRow(
+              title: '层内文字开关不可用',
+              subtitle: '当前捕获层需要 bundled 扩展，原设置已保留',
+              enabled: false,
+            ),
           if ((s.snapshot['capabilities'] as Map?)?['compatibility'] == true)
             CompatibilitySettings(
               state:
@@ -935,14 +975,16 @@ class SettingsPage extends StatelessWidget {
               shortHookSupported: s.layerFeature('short_hook'),
               pending: appState.compatPending(s.activeTarget),
               onChanged: (key, value) {
-                appState.run(
-                  '保存兼容设置',
-                  () async {
-                    final result = await Bridge.moduleArgs(['compat-set', s.activeTarget, key, value]);
-                    if (result.ok) appState.markCompatEdited(s.activeTarget);
-                    return result;
-                  },
-                );
+                appState.run('保存兼容设置', () async {
+                  final result = await Bridge.moduleArgs([
+                    'compat-set',
+                    s.activeTarget,
+                    key,
+                    value,
+                  ]);
+                  if (result.ok) appState.markCompatEdited(s.activeTarget);
+                  return result;
+                });
               },
             ),
           SettingsSection(
@@ -1045,53 +1087,129 @@ class _LayerSourceTile extends StatefulWidget {
   @override
   State<_LayerSourceTile> createState() => _LayerSourceTileState();
 }
+
 class _LayerSourceTileState extends State<_LayerSourceTile> {
   List<Map<String, dynamic>> _found = const [];
   bool _scanning = false;
   String _error = '';
   Future<void> _scan() async {
     if (_scanning) return;
-    setState(() { _scanning = true; _error = ''; });
+    setState(() {
+      _scanning = true;
+      _error = '';
+    });
     try {
-      final result = await Bridge.moduleArgs(['layer', 'scan'], timeoutMs: 60000);
+      final result = await Bridge.moduleArgs([
+        'layer',
+        'scan',
+      ], timeoutMs: 60000);
       if (!result.ok) throw StateError(result.text);
       final items = (jsonDecode(result.stdout) as Map)['candidates'] as List;
-      if (mounted) setState(() => _found = items.map((e) => (e as Map).cast<String, dynamic>()).toList());
+      if (mounted)
+        setState(
+          () => _found = items
+              .map((e) => (e as Map).cast<String, dynamic>())
+              .toList(),
+        );
     } catch (e) {
       if (mounted) setState(() => _error = '扫描失败，可重试：$e');
-    } finally { if (mounted) setState(() => _scanning = false); }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
   }
+
   Future<void> _select(String source, [String? package]) => appState.run(
     '切换捕获层来源',
-    () => Bridge.moduleArgs(['layer', 'select', source, ?package], timeoutMs: 60000),
+    () => Bridge.moduleArgs([
+      'layer',
+      'select',
+      source,
+      ?package,
+    ], timeoutMs: 60000),
   );
   @override
   Widget build(BuildContext context) {
     final s = appState.state!;
     final selected = s.layerSelection;
-    final locked = appState.busy || s.armed || selected['locked'] == true || !s.layerSources || _scanning;
+    final locked =
+        appState.busy ||
+        s.armed ||
+        selected['locked'] == true ||
+        !s.layerSources ||
+        _scanning;
     final deployments = selected['deployments'] as List? ?? [];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SettingsChoice(label: '捕获层来源', value: selected['source'] as String? ?? 'bundled', enabled: !locked,
-        options: const {'bundled': '内置 bundled · fork，随包分发', 'extended': '外部 extended · RenderDocCmd'},
-        onChanged: (value) => _select(value)),
-      if (!s.layerSources) const SettingsRow(title: '来源选择需要升级模块', subtitle: '请升级至支持捕获层来源的模块', enabled: false),
-      if (s.armed || selected['locked'] == true) const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标武装并断开连接'),
-      if (selected['source'] == 'extended') ...[
-        SettingsRow(title: '所选 RenderDocCmd', subtitle: '${selected['package'] ?? '未选择'}\n${selected['version'] ?? ''}'),
-        if (selected['available'] != true) SettingsRow(title: '未扫描到可使用的 SO', subtitle: '${selected['reason'] ?? '请重新扫描'}'),
-        SettingsRow(title: '重新扫描外部来源', subtitle: '每次注入前重新获取，不使用旧副本替代。协议 9 在连接时验证。',
-          trailing: TextButton(onPressed: _scanning || appState.busy ? null : _scan, child: Text(_scanning ? '扫描中…' : '扫描 RenderDocCmd'))),
-        if (_error.isNotEmpty) Text(_error),
-        for (final item in _found) SettingsRow(title: '${item['package']}',
-          subtitle: '${item['version']} · ${item['size']} 字节\n${item['input']}\n${item['sha256']}\n${item['valid'] == true ? '入口校验通过；协议待握手验证' : item['reason']}',
-          trailing: TextButton(onPressed: locked || item['valid'] != true ? null : () => _select('extended', item['package'] as String), child: const Text('选择'))),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SettingsChoice(
+          label: '捕获层来源',
+          value: selected['source'] as String? ?? 'bundled',
+          enabled: !locked,
+          options: const {
+            'bundled': '内置 bundled · fork，随包分发',
+            'extended': '外部 extended · RenderDocCmd',
+          },
+          onChanged: (value) => _select(value),
+        ),
+        if (!s.layerSources)
+          const SettingsRow(
+            title: '来源选择需要升级模块',
+            subtitle: '请升级至支持捕获层来源的模块',
+            enabled: false,
+          ),
+        if (s.armed || selected['locked'] == true)
+          const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标武装并断开连接'),
+        if (selected['source'] == 'extended') ...[
+          SettingsRow(
+            title: '所选 RenderDocCmd',
+            subtitle:
+                '${selected['package'] ?? '未选择'}\n${selected['version'] ?? ''}',
+          ),
+          if (selected['available'] != true)
+            SettingsRow(
+              title: '未扫描到可使用的 SO',
+              subtitle: '${selected['reason'] ?? '请重新扫描'}',
+            ),
+          SettingsRow(
+            title: '重新扫描外部来源',
+            subtitle: '每次注入前重新获取，不使用旧副本替代。协议 9 在连接时验证。',
+            trailing: TextButton(
+              onPressed: _scanning || appState.busy ? null : _scan,
+              child: Text(_scanning ? '扫描中…' : '扫描 RenderDocCmd'),
+            ),
+          ),
+          if (_error.isNotEmpty) Text(_error),
+          for (final item in _found)
+            SettingsRow(
+              title: '${item['package']}',
+              subtitle:
+                  '${item['version']} · ${item['size']} 字节\n${item['input']}\n${item['sha256']}\n${item['valid'] == true ? '入口校验通过；协议待握手验证' : item['reason']}',
+              trailing: TextButton(
+                onPressed: locked || item['valid'] != true
+                    ? null
+                    : () => _select('extended', item['package'] as String),
+                child: const Text('选择'),
+              ),
+            ),
+        ],
+        SettingsRow(
+          title: '所选 SO',
+          subtitle:
+              '${selected['input'] ?? s.layerPath}\n${selected['sha256'] ?? s.layerSha}',
+        ),
+        for (final item in deployments)
+          SettingsRow(
+            title: '实际已投送 · ${(item as Map)['target']}',
+            subtitle:
+                '${item['source']} · ${item['package']}\n${item['version']}\n${item['sha256']}',
+          ),
+        if ((selected['migration_notice'] ?? '').toString().isNotEmpty)
+          SettingsRow(
+            title: '升级提示',
+            subtitle: '${selected['migration_notice']}',
+          ),
       ],
-      SettingsRow(title: '所选 SO', subtitle: '${selected['input'] ?? s.layerPath}\n${selected['sha256'] ?? s.layerSha}'),
-      for (final item in deployments) SettingsRow(title: '实际已投送 · ${(item as Map)['target']}',
-        subtitle: '${item['source']} · ${item['package']}\n${item['version']}\n${item['sha256']}'),
-      if ((selected['migration_notice'] ?? '').toString().isNotEmpty) SettingsRow(title: '升级提示', subtitle: '${selected['migration_notice']}'),
-    ]);
+    );
   }
 }
 
