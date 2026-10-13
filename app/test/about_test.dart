@@ -18,7 +18,6 @@ Map<String, dynamic> statusFixture({String? hash}) => {
   'config': {
     'targets': 'com.example.a',
     'active_target': 'com.example.a',
-    'so_file': 'renamed.so',
   },
   'layer': {
     'sha256': hash ?? sha,

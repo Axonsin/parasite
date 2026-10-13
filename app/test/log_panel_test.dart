@@ -51,7 +51,7 @@ void main() {
             'stdout': jsonEncode({
               'api': 4,
               'armed': false,
-              'config': {'so_file': 'libVkLayer_GLES_RenderDoc.so'},
+              'config': {},
               'layer': {'size': layerSize, 'prop_trigger': true},
             }),
             'stderr': '',

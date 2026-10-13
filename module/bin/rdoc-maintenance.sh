@@ -13,10 +13,8 @@ run() {
   RDOC_BACKGROUND_MAINTENANCE=1 sh "$SCRIPT" "$@" 8>&- > "$DATADIR/maintenance-output" 2>&1 &
   _run=$!; _run_start=$(process_start "$_run"); wait "$_run"; _rc=$?; _run=''
   while IFS= read -r _line; do [ -z "$_line" ] || daily_log collect "$_line"; done < "$DATADIR/maintenance-output"
-  case "$1:$2" in capture:sync|collect:*)
-    if [ "$_rc" = 0 ]; then
-      _index_dirty=1
-    fi ;;
+  case "$1:$2" in collect:*)
+    [ "$_rc" = 0 ] && _index_dirty=1 ;;
   esac
   return "$_rc"
 }

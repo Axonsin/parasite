@@ -11,7 +11,7 @@
 #   rdoc.sh captures [n]        list capture files in the app's RenderDoc folder
 #   rdoc.sh collect [full|quick]  move finished captures into the console's RenderDoc folder
 #   rdoc.sh log [n]             tail the layer's logcat lines
-#   rdoc.sh set <key> <value>   update config (targets|settings_gate|force_debuggable|so_file)
+#   rdoc.sh set <key> <value>   update config (targets|settings_gate|force_debuggable|...)
 #
 # Config lives in /data/adb/parasite/config.sh (not in the module dir, so a module update does
 # not reset it). Everything is best-effort-or-verify: KSU's su is denied setattr on the app's
@@ -39,7 +39,7 @@ case "$_operation" in
   trigger)
     # The broker owns admission for a live session. Do not hold its admission lock while waiting.
     if ! pid_record_alive "$DATADIR/realtime.pid" rdoc-control || ! pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control; then operation_lock || exit 1; fi ;;
-  launch|launch-migrate|launch-set|compat-set|arm|disarm|set|select-target|target-add|target-remove|import-layer|overlay|action)
+  launch|launch-set|compat-set|arm|disarm|set|select-target|target-add|target-remove|overlay|action)
     if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json" 2>/dev/null; then echo '正在截帧，完成后请重新操作'; exit 1; fi
     [ ! -f "$DATADIR/stopping" ] || [ "$_operation" = disarm ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
     operation_lock || exit 1
@@ -62,9 +62,7 @@ esac
 TARGETS="com.hottagames.yh.laohu"
 SETTINGS_GATE=1
 FORCE_DEBUGGABLE=1
-SO_FILE=libVkLayer_GLES_RenderDoc.so
 TRIGGER_WAIT=90
-LAUNCH_ACTIVITY=""
 TRIGGER_MODE=auto
 OVERLAY=unset
 AGENT=1
@@ -75,9 +73,7 @@ COLLECT_WAIT=30
 [ -n "$targets" ] && TARGETS=$targets
 [ -n "$settings_gate" ] && SETTINGS_GATE=$settings_gate
 [ -n "$force_debuggable" ] && FORCE_DEBUGGABLE=$force_debuggable
-[ -n "$so_file" ] && SO_FILE=$so_file
 [ -n "$trigger_wait" ] && TRIGGER_WAIT=$trigger_wait
-[ -n "$launch_activity" ] && LAUNCH_ACTIVITY=$launch_activity
 [ -n "$trigger_mode" ] && TRIGGER_MODE=$trigger_mode
 [ -n "$overlay" ] && OVERLAY=$overlay
 [ -n "$agent" ] && AGENT=$agent
@@ -87,7 +83,6 @@ case " $TARGETS " in
   *" $ACTIVE_TARGET "*) ;;
   *) ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}') ;;
 esac
-[ -n "$ACTIVE_TARGET" ] || ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}')
 
 # the phone app checks this to know which commands/fields it can rely on
 API_VERSION=4
@@ -145,10 +140,10 @@ so_path() { if [ -n "$LP_PATH" ]; then echo "$LP_PATH"; elif [ "${layer_source:-
 
 # Keep the packaged filename/SONAME for replay helper linkage, but deploy the stock
 # layer under the module's name. ZZZ exits when the legacy basename stays mapped.
-# Custom imports keep their requested basename. The compat profile can pick a
-# disguise alias instead: khronos mimics Android's own GPU validation layer, random
-# rolls a fresh suffix every arm so nothing stays signature-stable. Whatever is
-# deployed lands in parasite-compat.conf (deployed_name) so removal still finds it.
+# The compat profile can pick a disguise alias instead: khronos mimics Android's own
+# GPU validation layer, random rolls a fresh suffix every arm so nothing stays
+# signature-stable. Whatever is deployed lands in parasite-compat.conf
+# (deployed_name) so removal still finds it.
 ALIAS_KHRONOS=libVkLayer_khronos_validation.so
 
 random_alias() {
@@ -156,21 +151,17 @@ random_alias() {
 }
 
 deployment_file() {
-  case "$SO_FILE" in
-    libVkLayer_GLES_RenderDoc.so)
-      case "$(compat_value "${1:-$ACTIVE_TARGET}" deployment_name)" in
-        original) echo "$SO_FILE" ;;
-        khronos) echo "$ALIAS_KHRONOS" ;;
-        random) random_alias ;;
-        *) echo libVkLayer_Parasite.so ;;
-      esac ;;
-    *) echo "$SO_FILE" ;;
+  case "$(compat_value "${1:-$ACTIVE_TARGET}" deployment_name)" in
+    original) echo libVkLayer_GLES_RenderDoc.so ;;
+    khronos) echo "$ALIAS_KHRONOS" ;;
+    random) random_alias ;;
+    *) echo libVkLayer_Parasite.so ;;
   esac
 }
 deployed_layer() {
   [ -n "$1" ] || return 1
   # the conf record covers disguise aliases that are not in the fixed name list
-  for _name in libVkLayer_Parasite.so "$SO_FILE" \
+  for _name in libVkLayer_Parasite.so libVkLayer_GLES_RenderDoc.so \
       "$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)"; do
     [ -n "$_name" ] && [ -f "$1/$_name" ] && { echo "$1/$_name"; return 0; }
   done
@@ -179,7 +170,7 @@ deployed_layer() {
 remove_deployed_layer() {
   [ -n "$1" ] || return 1
   _dn=$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)
-  rm -f "$1/libVkLayer_Parasite.so" "$1/$SO_FILE" "$1/parasite-compat.conf" "$1/parasite-layer.conf" || return 1
+  rm -f "$1/libVkLayer_Parasite.so" "$1/libVkLayer_GLES_RenderDoc.so" "$1/parasite-compat.conf" "$1/parasite-layer.conf" || return 1
   if [ -n "$_dn" ]; then rm -f "$1/$_dn"; fi
 }
 
@@ -261,7 +252,7 @@ cmd_overview() {
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"repair_install":true},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
@@ -301,9 +292,8 @@ cmd_status() {
 
   cat <<EOF
 {"api":$API_VERSION,
-"capabilities":{"overview":true,"fast_control":true,"live_target_control":true,"realtime_control":true,"layer_sources":true,"repair_install":true,"about":true,"compatibility":true,"launch_profiles":true,"launch_arguments":true},
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
-"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"so_file":"$(json_escape "$SO_FILE")","trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
 "layer_selection":$(layer_status),
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
@@ -396,7 +386,6 @@ _cmd_arm_impl() {
 "
   done
 
-  _ok=0
   for _line in $_roll; do
     pkg=${_line%%=*}
     _deploy_file=${_line#*=}
@@ -429,7 +418,7 @@ _cmd_arm_impl() {
     if ! {
       printf 'hook_policy=%s\n' "$(if layer_has short_hook; then compat_value "$pkg" hook_policy; else echo auto; fi)"
       [ "$_deploy_file" = libVkLayer_Parasite.so ] ||
-        [ "$_deploy_file" = "$SO_FILE" ] ||
+        [ "$_deploy_file" = libVkLayer_GLES_RenderDoc.so ] ||
         printf 'deployed_name=%s\n' "$_deploy_file"
     } > "$_libdir/parasite-compat.conf"; then
       remove_deployed_layer "$_libdir"
@@ -446,7 +435,6 @@ _cmd_arm_impl() {
       *apk_data_file*) echo "  $pkg: deployed ($_libdir)" ;;
       *) echo "  $pkg: deployed but unlabelled - loader may refuse: $_state" ;;
     esac
-    _ok=1
   done
 
   _rp=$(resetprop_tool)
@@ -487,7 +475,6 @@ _cmd_arm_impl() {
       fi ;;
   esac
 
-  [ "$_ok" = 1 ] || { echo 'ERROR: no layer deployed'; return 1; }
   set_card "$(card_text armed)"
   echo "arm done. launch the app, then: rdoc.sh trigger  (mode: $TRIGGER_MODE)"
 }
@@ -692,8 +679,6 @@ cmd_captures() {
 }
 
 # the .rdc files are ~600MB each and live in the app's media folder, so the UI offers a delete
-cmd_delete() { echo 'API 4: use capture delete ID or capture delete-all --all'; return 1; }
-
 cmd_launch() {
   _pkg=$(first_target)
   _override=$(launch_override "$_pkg")
@@ -723,16 +708,7 @@ cmd_log() {
   _n=${1:-60}
   case "$_n" in ''|*[!0-9]*) return 1 ;; esac
   [ "$_n" -le 2000 ] || _n=2000
-  # A day can be split across both dirs (migration day, or lines written to the
-  # legacy dir while the app dir was briefly unavailable): concatenate before tailing.
-  _cl_day=$(date +%Y-%m-%d)
-  _cl_main="$(log_dir)/runtime-$_cl_day.log"
-  _cl_legacy="$DATADIR/logs/runtime-$_cl_day.log"
-  if [ -f "$_cl_main" ] && [ -f "$_cl_legacy" ]; then
-    cat "$_cl_legacy" "$_cl_main" 2>/dev/null | tail -n "$_n"
-  else
-    tail -n "$_n" "$_cl_main" 2>/dev/null || tail -n "$_n" "$_cl_legacy" 2>/dev/null || true
-  fi
+  tail -n "$_n" "$(log_dir)/runtime-$(date +%Y-%m-%d).log" 2>/dev/null || true
 }
 
 cmd_set() {
@@ -741,7 +717,7 @@ cmd_set() {
   if [ "$_k" = launch_activity ]; then cmd_launch_set "$ACTIVE_TARGET" "$_v"; return $?; fi
   case "$_v" in *"'"*|*'`'*|*'$'*|*';'*|*'"'*|*'\\'*|*'\n'*) echo 'invalid config value'; return 1 ;; esac
   case "$_k" in
-    targets|active_target|so_file) armed_any && { echo '请先解除附加'; return 1; } ;;
+    targets|active_target) armed_any && { echo '请先解除附加'; return 1; } ;;
   esac
   case "$_k" in
     targets)
@@ -753,7 +729,6 @@ cmd_set() {
     settings_gate|force_debuggable)
       case "$_v" in 0|1) ;; *) echo 'value must be 0|1'; return 1 ;; esac
       [ "$_k" = settings_gate ] && SETTINGS_GATE=$_v || FORCE_DEBUGGABLE=$_v ;;
-    so_file) echo '请使用 layer select bundled|extended，手动 SO 配置已停用'; return 1 ;;
     trigger_wait)
       case "$_v" in ''|*[!0-9]*) echo 'wait must be an integer'; return 1 ;; esac
       [ "$_v" -ge 1 ] && [ "$_v" -le 600 ] || return 1
@@ -786,7 +761,7 @@ cmd_set() {
       ;;
     *) echo "unknown key: $_k"; return 1 ;;
   esac
-  case "$_k" in targets|active_target|so_file) target_stop || return 1 ;; esac
+  case "$_k" in targets|active_target) target_stop || return 1 ;; esac
   mkdir -p "$DATADIR"
   : > "$CONF.tmp"
   if [ -f "$CONF" ]; then
@@ -820,10 +795,9 @@ cmd_action() {
 . "$MODDIR/bin/rdoc-repair.sh"
 . "$MODDIR/bin/rdoc-target.sh"
 
-# Read-only status/info calls never migrate. Locked commands bind legacy state before switching.
+# Locked commands recover deployment records before switching.
 if [ "$_lock" = "$DATADIR/operation.lock" ]; then
   recover_deployment > "$DATADIR/deployment-recovery.log" 2>&1 || { cat "$DATADIR/deployment-recovery.log" >&2; exit 1; }
-  launch_migrate || { echo '启动入口配置迁移失败'; exit 1; }
 fi
 
 case "$1" in
@@ -831,7 +805,6 @@ case "$1" in
   overview) cmd_overview ;;
   launch-info) shift; cmd_launch_info "$@" ;;
   launch-set) shift; cmd_launch_set "$@" ;;
-  launch-migrate) : ;;
   compat-set) shift; cmd_compat_set "$@" ;;
   status) shift; cmd_status "$@" ;;
   about) shift; cmd_about "$@" ;;
@@ -840,9 +813,7 @@ case "$1" in
   disarm) shift; cmd_disarm "$@" ;;
   trigger) shift; cmd_trigger "$@" ;;
   layer) shift; cmd_layer "$@" ;;
-  scan-layers) cmd_scan_layers ;;
   captures) shift; cmd_captures "$@" ;;
-  delete) shift; cmd_delete "$@" ;;
   collect) shift; cmd_collect "$@" ;;
   launch) shift; cmd_launch "$@" ;;
   packages) shift; cmd_packages "$@" ;;
@@ -854,12 +825,11 @@ case "$1" in
   select-target) shift; cmd_set active_target "$1" ;;
   target-add) shift; cmd_target_add "$@" ;;
   target-remove) shift; cmd_target_remove "$@" ;;
-  import-layer) shift; cmd_import_layer "$@" ;;
   capture) shift; cmd_capture "$@" ;;
   diagnostics) shift; cmd_diagnostics "$@" ;;
   repair) shift; cmd_repair "$@" ;;
   *)
-    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|delete|collect|launch|packages|overlay|agent|log|set|action|repair} [args]"
+    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|collect|launch|packages|overlay|agent|log|set|action|repair} [args]"
     echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
     echo "  collect [full|quick] [budget_s]       move finished captures into the console's RenderDoc folder"
     echo "  repair start PKG|status [JOB]|cancel JOB|cleanup   fix a Play streamed (incremental-fs) install"

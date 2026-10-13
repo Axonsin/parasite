@@ -111,7 +111,6 @@ class _PreviewBackend {
     'agent': 1,
     'settings_gate': 1,
     'force_debuggable': 1,
-    'so_file': 'libVkLayer_GLES_RenderDoc.so',
     'trigger_mode': 'prop',
     'trigger_wait': 30,
     'launch_activity': '',
@@ -462,9 +461,6 @@ class _PreviewBackend {
         if (args[1] == 'scan') return reply({'candidates': [{'package': 'org.renderdoc.renderdoccmd.arm64', 'version': '1.46', 'size': 27679208, 'input': '/data/app/RenderDocCmd/lib/arm64/libVkLayer_GLES_RenderDoc.so', 'sha256': 'preview', 'valid': true}]});
         if (args[1] == 'select') { config['layer_source'] = args[2]; config['layer_package'] = args.length > 3 ? args[3] : 'org.renderdoc.renderdoccmd.arm64'; }
         return reply(snapshot()['layer_selection']);
-      case 'scan-layers':
-        return reply({'layers': ['/sdcard/Download/libVkLayer_preview.so']});
-      case 'import-layer':
       case 'diagnostics':
         return reply('模拟操作完成；未读写设备文件。');
       default:

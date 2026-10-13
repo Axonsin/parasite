@@ -10,7 +10,7 @@ log_date() { if [ -n "$RDOC_LOG_DATE_COMMAND" ]; then "$RDOC_LOG_DATE_COMMAND" "
 LOG_DIR=${RDOC_LOG_DIR:-/data/media/0/Android/media/com.rdcparasite.console/files/logs}
 LOG_DIR_VIEW=/sdcard/Android/media/com.rdcparasite.console/files/logs
 
-# The app-visible dir when creatable, else the legacy root-only dir (storage windows).
+# The app-visible dir when creatable, else the root-only fallback (storage windows).
 log_dir() {
   if mkdir -p "$LOG_DIR" 2>/dev/null; then
     # su sessions can run umask 0027 under the setgid media parent; keep 0755.
@@ -30,31 +30,4 @@ daily_log() {
   # Create without truncating (append-mode no-op write), then open up for MediaProvider.
   [ -e "$_dl_file" ] || { : >> "$_dl_file" 2>/dev/null; chmod 644 "$_dl_file" 2>/dev/null; }
   printf '[%s] %s\n' "$_dl_stamp" "$*" >> "$_dl_file"
-}
-
-archive_old_logs() {
-  mkdir -p "$DATADIR/logs" || return 1
-  # Run once under the agent lifetime lock. Original contents/dates are never reconstructed.
-  [ ! -f "$DATADIR/logs/legacy-migrated" ] || return 0
-  _al_day=$(log_date +%Y-%m-%d)
-  for _al_name in agent.log agent.log.1 collect.log; do
-    [ ! -f "$DATADIR/$_al_name" ] || mv "$DATADIR/$_al_name" "$DATADIR/logs/legacy-$_al_name-migrated-$_al_day" || return 1
-  done
-  printf '%s\n' "$_al_day" > "$DATADIR/logs/legacy-migrated"
-}
-
-relocate_logs() {
-  # One-time move of the pre-0.12 root-only logs into the app-visible dir; the old dir
-  # keeps only marker files. mv preserves inodes, so writers holding open fds lose
-  # nothing and per-line openers land in the new dir on their next write.
-  [ ! -f "$DATADIR/logs/relocated" ] || return 0
-  mkdir -p "$DATADIR/logs" || return 1
-  mkdir -p "$LOG_DIR" 2>/dev/null || return 1
-  for _rl_f in "$DATADIR/logs"/*; do
-    case "${_rl_f##*/}" in relocated|legacy-migrated) continue ;; esac
-    [ -f "$_rl_f" ] || continue
-    chmod 644 "$_rl_f" 2>/dev/null
-    mv -f "$_rl_f" "$LOG_DIR/" || return 1
-  done
-  printf '%s\n' "$(log_date +%Y-%m-%d)" > "$DATADIR/logs/relocated"
 }

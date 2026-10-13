@@ -60,7 +60,7 @@ cmd_arm() {
     mkdir -p "$_arm_backup/files" || return 1
     printf '%s\n' "$_arm_lib" > "$_arm_backup/libdir"
     _arm_existing=$(deployed_layer "$_arm_lib")
-    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" "$_arm_lib/$SO_FILE" "$_arm_lib/libVkLayer_Parasite.so"; do
+    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" "$_arm_lib/libVkLayer_GLES_RenderDoc.so" "$_arm_lib/libVkLayer_Parasite.so"; do
       [ ! -f "$_arm_file" ] || cp -p "$_arm_file" "$_arm_backup/files/" || return 1
     done
   done

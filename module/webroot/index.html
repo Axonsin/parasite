@@ -152,10 +152,10 @@ function render() {
   $('switchHint').hidden = !s?.armed;
   $('arm').disabled = locked || !t?.installed || s?.armed === true || s?.layer_selection?.available === false;
   const layer = s?.layer_selection;
-  $('layerInfo').textContent = layer ? `${layer.source} · ${layer.package || '随包 fork'}\n${layer.reason || ''}\n实际触发 ${layer.effective_trigger_mode || '待确认'} · 扩展 ${layer.features?.prop_trigger ? '已确认' : '未确认，需要 bundled'}` : '来源选择需要升级模块';
+  $('layerInfo').textContent = layer ? `${layer.source} · ${layer.package || '随包 fork'}\n${layer.reason || ''}\n实际触发 ${layer.effective_trigger_mode || '待确认'} · 扩展 ${layer.features?.prop_trigger ? '已确认' : '未确认，需要 bundled'}` : '等待层来源上报';
   if (layer?.deployments?.length) $('layerInfo').textContent += layer.deployments.map(item => `\n实际投送 ${item.target} · ${item.source} · ${item.package || '随包 fork'}\n${item.version || ''}\n${item.sha256}`).join('');
-  $('layerBundled').disabled = $('layerExtended').disabled = locked || !!s?.armed || s?.capabilities?.layer_sources !== true;
-  $('layerScan').disabled = BUSY || s?.capabilities?.layer_sources !== true;
+  $('layerBundled').disabled = $('layerExtended').disabled = locked || !!s?.armed;
+  $('layerScan').disabled = BUSY;
   $('disarm').disabled = locked || s?.armed !== true;
   $('launch').disabled = $('capture').disabled = locked || !t?.installed;
   $('agentStart').disabled = BUSY || (fresh && s.agent.running);
@@ -181,7 +181,7 @@ async function refresh() {
   try {
     const snapshot = JSON.parse(checked(await moduleCall(['overview'])));
     if (request !== refreshGeneration || version !== revision) return;
-    if (snapshot.api !== 4 || snapshot.capabilities?.overview !== true || typeof snapshot.armed !== 'boolean' ||
+    if (snapshot.api !== 4 || typeof snapshot.armed !== 'boolean' ||
         typeof snapshot.agent?.running !== 'boolean' || typeof snapshot.app?.installed !== 'boolean' || !snapshot.target) {
       throw new Error('模块概览接口不兼容，请更新配套模块。');
     }

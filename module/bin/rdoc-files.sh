@@ -166,10 +166,6 @@ cmd_collect() {
   esac
 }
 
-cmd_import_layer() {
-  echo '通用 SO 导入已停用，请使用 layer select bundled|extended'
-  return 64
-}
 cmd_diagnostics() {
   _diag_summary=""
   if [ "$1" = --app-summary-base64 ]; then
@@ -189,15 +185,11 @@ cmd_diagnostics() {
     echo '== module =='; cat "$MODDIR/module.prop"
     echo '== daily logs =='
     _diag_day=$(date +%Y-%m-%d)
-    _diag_main=$(log_dir)
+    _diag_dir=$(log_dir)
     for _diag_kind in agent control collect runtime; do
-      # A day can be split across the app-visible dir and the legacy root-only dir.
-      for _diag_dir in "$_diag_main" "$DATADIR/logs"; do
-        [ "$_diag_dir" = "$DATADIR/logs" ] && [ "$_diag_main" = "$DATADIR/logs" ] && continue
-        [ -f "$_diag_dir/$_diag_kind-$_diag_day.log" ] || continue
-        echo "-- $_diag_kind ($_diag_dir)"
-        tail -100 "$_diag_dir/$_diag_kind-$_diag_day.log" 2>/dev/null
-      done
+      [ -f "$_diag_dir/$_diag_kind-$_diag_day.log" ] || continue
+      echo "-- $_diag_kind"
+      tail -100 "$_diag_dir/$_diag_kind-$_diag_day.log" 2>/dev/null
     done
     echo '== layer log =='; cmd_log 300
   } > "$_out" || return 1

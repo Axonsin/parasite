@@ -22,10 +22,9 @@ def main():
     for name,digest in hashes.items():assert d.hash(remote+'/'+name)==digest,name
     d.adb('install','-r',str(ROOT/'app/build/app/outputs/flutter-apk/app-release.apk'),timeout=180)
     d.root('chmod 755 '+remote+'/*.sh '+remote+'/bin/* && mv /data/adb/modules/parasite '+old+' && mv '+remote+' /data/adb/modules/parasite && rm -f /data/adb/parasite/stopping')
-    d.root('LAYER_LEGACY_MODULE='+shlex.quote(old)+' sh '+SH+' layer migrate')
     d.run('agent','start');d.adb('shell','am','start','-n',APP+'/.MainActivity')
     state=d.status()
-    assert state['api']==4 and state['capabilities']['realtime_control']
+    assert state['api']==4
     assert state['layer']['sha256']==baseline['status']['layer']['sha256']
     (WORK/'deployment.json').write_text(json.dumps({'versions':spec,'hashes':hashes,'state':state,'capture_so_unchanged':True},ensure_ascii=False,indent=2),encoding='utf8')
     print('DEPLOY PASS',spec,flush=True)

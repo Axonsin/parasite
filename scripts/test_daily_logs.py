@@ -1,4 +1,4 @@
-"""Verify local-date rollover, restart append, lossless one-time legacy archival, relocation to the app media dir and the storage-window fallback."""
+"""Verify local-date rollover, restart append and the storage-window fallback."""
 import os, subprocess, tempfile, unittest, time, datetime
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -34,46 +34,21 @@ class DailyLogTests(unittest.TestCase):
             day=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date().isoformat()
             self.assertIn('fallback line',(folder/'logs'/('runtime-%s.log'%day)).read_text())
             self.assertEqual((folder/'logs'/('runtime-%s.log'%day)).stat().st_mode&0o777,0o600)
-    def test_rollover_restart_and_legacy_retention(self):
+    def test_rollover_and_restart_append(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);date=folder/'date';clock=folder/'clock';logs=folder/'logs'
             date.write_text('2026-10-10');clock.write_text('#!/bin/sh\ncat "'+str(date)+'"\n');clock.chmod(0o755)
-            (folder/'agent.log').write_bytes(b'original\x00unchanged\n');(folder/'collect.log').write_text('legacy collect\n')
             def run(command):
                 subprocess.run(['sh','-c','. "'+str(ROOT/'module/bin/rdoc-logs.sh')+'"; '+command],
                     env=dict(os.environ,DATADIR=str(folder),RDOC_LOG_DATE_COMMAND=str(clock),RDOC_LOG_DIR=str(logs)),check=True)
-            run('archive_old_logs; daily_log agent first; daily_log control request-one')
-            run('archive_old_logs; daily_log agent after-restart')
-            self.assertEqual((folder/'logs/legacy-agent.log-migrated-2026-10-10').read_bytes(),b'original\x00unchanged\n')
+            run('daily_log agent first; daily_log control request-one')
+            run('daily_log agent after-restart')
             self.assertEqual((logs/'agent-2026-10-10.log').read_text().count('\n'),2)
             self.assertEqual((logs/'agent-2026-10-10.log').stat().st_mode&0o777,0o644)
-            date.write_text('2026-10-11');run('archive_old_logs; daily_log agent after-midnight')
+            date.write_text('2026-10-11');run('daily_log agent after-midnight')
             self.assertIn('after-midnight',(logs/'agent-2026-10-11.log').read_text())
             self.assertIn('first',(logs/'agent-2026-10-10.log').read_text())
-            self.assertFalse((folder/'logs/legacy-agent.log-migrated-2026-10-11').exists())
             self.assertTrue((logs/'control-2026-10-10.log').exists())
-    def test_relocation_to_app_dir_is_idempotent(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder=Path(tmp);date=folder/'date';clock=folder/'clock';logs=folder/'app-logs'
-            date.write_text('2026-10-11');clock.write_text('#!/bin/sh\ncat "'+str(date)+'"\n');clock.chmod(0o755)
-            (folder/'logs').mkdir();(folder/'app-logs').mkdir()
-            (folder/'logs/runtime-2026-10-10.log').write_text('old runtime\n')
-            (folder/'logs/agent-2026-10-11.log').write_text('today pre-move\n')
-            (folder/'logs/legacy-agent.log-migrated-2026-10-10').write_text('archived\n')
-            def run(command):
-                subprocess.run(['sh','-c','. "'+str(ROOT/'module/bin/rdoc-logs.sh')+'"; '+command],
-                    env=dict(os.environ,DATADIR=str(folder),RDOC_LOG_DATE_COMMAND=str(clock),RDOC_LOG_DIR=str(logs)),check=True)
-            run('relocate_logs; relocate_logs')
-            self.assertEqual((logs/'runtime-2026-10-10.log').read_text(),'old runtime\n')
-            self.assertEqual((logs/'runtime-2026-10-10.log').stat().st_mode&0o777,0o644)
-            self.assertEqual((logs/'agent-2026-10-11.log').read_text(),'today pre-move\n')
-            self.assertFalse((folder/'logs/runtime-2026-10-10.log').exists())
-            # the legacy archives are history too: they move as well, only markers stay
-            self.assertTrue((logs/'legacy-agent.log-migrated-2026-10-10').exists())
-            self.assertFalse((folder/'logs/legacy-agent.log-migrated-2026-10-10').exists())
-            self.assertTrue((folder/'logs/relocated').exists())
-            run('daily_log agent post-relocate')
-            self.assertIn('post-relocate',(logs/'agent-2026-10-11.log').read_text())
     def test_fallback_dir_when_app_dir_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);date=folder/'date';clock=folder/'clock'

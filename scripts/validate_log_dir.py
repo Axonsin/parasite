@@ -1,7 +1,6 @@
-"""Static contract checks for the v0.12.0 log relocation: all writers resolve the
-app-visible dir, permissions allow MediaProvider to serve the files, one-shot
-relocation and the storage-window fallback exist, readers merge split days and the
-app can open the folder without root."""
+"""Static contract checks for the v0.12.0 log layout: all writers resolve the
+app-visible dir, permissions allow MediaProvider to serve the files, the
+storage-window fallback exists and the app can open the folder without root."""
 import io, re, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,18 +28,9 @@ daily_fn = one(LOGS, r'daily_log\(\) \{(.*?)\n\}')
 check('daily_log() resolves the dir via log_dir()', daily_fn is not None and '$(log_dir)' in daily_fn)
 check('daily_log() creates new files without truncating then chmod 644',
       daily_fn is not None and ': >> "$_dl_file"' in daily_fn and 'chmod 644 "$_dl_file"' in daily_fn)
-reloc_fn = one(LOGS, r'relocate_logs\(\) \{(.*?)\n\}')
-check('relocate_logs() is one-shot via the relocated marker',
-      reloc_fn is not None and '$DATADIR/logs/relocated' in reloc_fn)
-check('relocate_logs() opens migrated files up (chmod 644) and moves them',
-      reloc_fn is not None and 'chmod 644' in reloc_fn and 'mv -f "$_rl_f" "$LOG_DIR/"' in reloc_fn)
-check('relocate_logs() keeps only the marker files in the legacy dir',
-      reloc_fn is not None and 'relocated|legacy-migrated' in reloc_fn)
 
 agent = text('module/bin/rdoc-agent.sh')
 check('rdoc-agent.sh sources rdoc-logs.sh', 'rdoc-logs.sh' in agent)
-check('rdoc-agent.sh runs relocate_logs after archive_old_logs',
-      re.search(r'archive_old_logs \|\| exit 1\nrelocate_logs \|\| log ', agent) is not None)
 
 rt = text('module/src/rdoc_realtime.c')
 C_DIR = re.search(r'#define RDOC_LOG_DIR_DEFAULT \\\n\s*"([^"]+)"', rt).group(1)
@@ -60,11 +50,11 @@ check('tail_runtime() resolves the log dir with a legacy fallback',
 rdoc = text('module/bin/rdoc.sh')
 check('rdoc.sh sources rdoc-logs.sh before its readers',
       rdoc.index('rdoc-logs.sh') < rdoc.index('rdoc-files.sh'))
-check('cmd_log() merges a day split across both dirs',
-      'cat "$_cl_legacy" "$_cl_main"' in rdoc and 'tail -n "$_n"' in one('module/bin/rdoc.sh', r'(cmd_log\(\) \{.*?\n\})'))
+check('cmd_log() tails the resolved single dir',
+      'tail -n "$_n" "$(log_dir)/runtime-$(date +%Y-%m-%d).log"' in one('module/bin/rdoc.sh', r'(cmd_log\(\) \{.*?\n\})'))
 check('overview and status expose module.log_dir', rdoc.count('"log_dir":"$(json_escape "$LOG_DIR_VIEW")"') == 2)
 check('about exposes module_details.log_dir', '"log_dir":"$(json_escape "$LOG_DIR_VIEW")"' in text('module/bin/rdoc-about.sh'))
-check('diagnostics bundle tails both dirs', '_diag_main=$(log_dir)' in text('module/bin/rdoc-files.sh'))
+check('diagnostics bundle tails the resolved dir', '_diag_dir=$(log_dir)' in text('module/bin/rdoc-files.sh'))
 
 writers = ''
 for rel in ('module/bin/rdoc.sh', 'module/bin/rdoc-agent.sh', 'module/bin/rdoc-maintenance.sh',

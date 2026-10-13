@@ -1,19 +1,4 @@
 #!/system/bin/sh
-cmd_scan_layers() {
-  _sl_sep=; _sl_seen='\n'
-  printf '{"layers":['
-  for _sl_dir in "$MODDIR/tools" /sdcard/Download /sdcard/Documents /data/local/tmp /sdcard/Android/media/com.rdcparasite.console/files; do
-    for _sl_file in "$_sl_dir"/*.so; do
-      [ -f "$_sl_file" ] || continue
-      _sl_real=$(readlink -f "$_sl_file")
-      printf '%s\n' "$_sl_seen" | grep -Fxq "$_sl_real" && continue
-      _sl_seen="$_sl_seen
-$_sl_real"
-      printf '%s"%s"' "$_sl_sep" "$(json_escape "$_sl_real")"; _sl_sep=,
-    done
-  done
-  printf ']}\n'
-}
 cmd_capture() {
   _op=$1; shift
   case "$_op" in
@@ -32,7 +17,7 @@ cmd_capture() {
         if [ -f "$_cleanup_app" ] && ! grep -Eq '"state"[[:space:]]*:[[:space:]]*"(done|error|cancelled)"' "$_cleanup_app"; then continue; fi
         rm -rf "$_cleanup_dir" || return 1
       done ;;
-    sync|migrate)
+    sync)
       if [ "$RDOC_BACKGROUND_MAINTENANCE" != 1 ] && pid_record_alive "$DATADIR/realtime.pid" rdoc-control; then
         _sync_start=$("$MODDIR/bin/rdoc-control" --call "$DATADIR" capture sync-start) || return 1
         _sync_task=$(printf '%s' "$_sync_start" | sed -n 's/.*"request_id":"\([a-zA-Z0-9-]*\)".*/\1/p')
@@ -110,6 +95,6 @@ cmd_capture() {
       case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
       [ -d "$DATADIR/export-jobs/$1" ] || return 1
       touch "$DATADIR/export-jobs/$1/cancel"; echo cancelled ;;
-    *) echo 'API 4: capture sync|migrate|delete ID|delete-all --all|thumbnail ID OUTPUT|export-start ID OUTPUT JOB|export-status JOB|export-cancel JOB'; return 1 ;;
+    *) echo 'API 4: capture sync|delete ID|delete-all --all|thumbnail ID OUTPUT|export-start ID OUTPUT JOB|export-status JOB|export-cancel JOB'; return 1 ;;
   esac
 }

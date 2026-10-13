@@ -63,7 +63,6 @@ repair_pkg_state() {
   # (starMain: ~93% into the file; entry names do not contain the marker), so the whole file
   # must be scanned. grep exits 0 match / 1 clean no-match / 2 read error; `timeout` kills with
   # 124 — an unreadable APK (unmaterialised incfs chunks) must NOT read as "no pairip"
-  REPAIR_PAIRIP_UNKNOWN=0
   if [ -n "$_rps_stat" ]; then
     timeout 30 grep -q -a -m1 pairip "$_rps_apk" 2>/dev/null
     _rps_grep=$?

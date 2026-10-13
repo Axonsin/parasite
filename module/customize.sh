@@ -31,9 +31,6 @@ targets=com.hottagames.yh.laohu
 settings_gate=1
 # force_debuggable: set ro.force.debuggable=1 while armed (opens the layer load gate)
 force_debuggable=1
-# so_file: which file from tools/ to deploy
-# The stock SO is deployed into apps as libVkLayer_Parasite.so; the tools filename stays unchanged.
-so_file=libVkLayer_GLES_RenderDoc.so
 layer_source=bundled
 layer_package=
 # trigger_wait: seconds a trigger waits for a capture to be written
@@ -53,10 +50,6 @@ agent=1
 collect=1
 EOF
 fi
-
-# Bind the old global launch override before the user can switch targets.
-sh "$MODPATH/bin/rdoc.sh" layer migrate || abort '捕获层来源迁移失败'
-sh "$MODPATH/bin/rdoc.sh" launch-migrate || abort '启动入口配置迁移失败'
 
 # Boot only starts the configured agent; layer deployment remains an explicit action.
 ui_print "- 安装完成。打开模块 WebUI（或点 action）选择目标应用并附加。"

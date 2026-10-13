@@ -55,8 +55,8 @@ class IdentityRegressions(fixtures.CollectTests):
         lines[5] = 'moving'; lines[6] = base64.b64encode(str(target).encode()).decode()
         meta.write_text('\n'.join(lines) + '\n')
         source.rename(target)
-        self.run_script('capture', 'migrate')
-        self.run_script('capture', 'migrate')
+        self.run_script('capture', 'sync')
+        self.run_script('capture', 'sync')
         current = self.status()['captures']
         self.assertEqual(len(current), 1)
         self.assertEqual(current[0]['capture_id'], cid)

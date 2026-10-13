@@ -188,14 +188,5 @@ fi
   self.assertNotEqual(self.run_script('overlay','0',check=False).returncode,0)
   self.assertNotEqual(self.run_script('compat-set','com.example.game','hook_policy','legacy',check=False).returncode,0)
   self.assertEqual(json.loads(self.run_script('layer','status').stdout)['effective_trigger_mode'],'socket')
- def test_migration_idempotent_preserves_original_config(self):
-  self.config.write_text(self.config.read_text().replace(SOURCE,'custom.so'))
-  (self.tools/'custom.so').write_bytes(b'old custom')
-  before=self.config.read_bytes();self.run_script('layer','migrate');self.run_script('layer','migrate')
-  self.assertEqual((self.data/'layers/legacy/config.sh').read_bytes(),before)
-  self.assertEqual((self.data/'layers/legacy/custom.so').read_bytes(),b'old custom')
-  self.assertIn('layer_source=bundled',self.config.read_text())
-  self.assertTrue((self.data/'layers/migration-notice').exists())
-
 def load_tests(loader,tests,pattern):
  return unittest.TestSuite([loader.loadTestsFromTestCase(NativeLayerTests),loader.loadTestsFromTestCase(SourceTests)])

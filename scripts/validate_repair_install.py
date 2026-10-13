@@ -50,10 +50,6 @@ check('repair-start holds the operation lock',
 check('usage mentions repair', 'repair start PKG' in rdoc)
 
 # capabilities + probe fields
-check('overview capabilities carry repair_install',
-      '"repair_install":true' in rdoc.split('cmd_status()')[0])
-check('status capabilities carry repair_install',
-      '"repair_install":true' in rdoc.split('cmd_status()')[1].split('cmd_control_state')[0])
 check('overview embeds the install probe', 'install_probe_json "$ACTIVE_TARGET"' in rdoc)
 check('status targets embed the install probe', 'install_probe_json "$pkg"' in rdoc)
 
@@ -124,7 +120,6 @@ check('pm gets the Binder output wrapper', '_pm_binary' in platform)
 flat_parasite = re.sub(r'\s+', ' ', parasite)
 agent_kotlin = read('app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt')
 check('Dart parses the install probe', 'InstallState.fromMap' in parasite and "fs.startsWith('incremental')" in parasite)
-check('Dart exposes the repair capability', "['repair_install'] == true" in parasite)
 check('Dart issues repair start/status/cancel',
       all(t in flat_parasite for t in ["'repair', 'start'", "'repair', 'status'", "'repair', 'cancel'"]))
 check('agent treats repair status as read-only', 'listOf("repair", "status")' in agent_kotlin)

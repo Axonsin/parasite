@@ -1102,7 +1102,7 @@ class _DetailCard extends StatelessWidget {
     final rows = <List<String>>[
       [
         '层文件',
-        '${state.soFile}  ${(state.layerSize / 1048576).toStringAsFixed(1)} MB',
+        '${state.layerPath.split('/').last}  ${(state.layerSize / 1048576).toStringAsFixed(1)} MB',
       ],
       ['层 SHA256', short(state.layerSha)],
       ['属性触发支持', state.layerPropTrigger ? '是' : '否'],

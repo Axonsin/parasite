@@ -40,7 +40,6 @@ class OverviewTests(unittest.TestCase):
         self.assertFalse(probes.exists(), probes.read_text() if probes.exists() else '')
         self.assertEqual(self.config.read_bytes(), before)
         self.assertEqual(state['api'], 4)
-        self.assertTrue(state['capabilities']['overview'])
         self.assertFalse(state['armed'])
         self.assertFalse(state['agent']['running'])
         self.assertTrue(state['app']['installed'])

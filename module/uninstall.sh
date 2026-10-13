@@ -4,10 +4,8 @@ DATADIR=/data/adb/parasite
 MODDIR=$(cd "$(dirname "$0")" && pwd)
 CONF=$DATADIR/config.sh
 TARGETS=com.hottagames.yh.laohu
-SO_FILE=libVkLayer_GLES_RenderDoc.so
 [ -f "$CONF" ] && . "$CONF"
 [ -z "$targets" ] || TARGETS=$targets
-[ -z "$so_file" ] || SO_FILE=$so_file
 if [ ! -f "$MODDIR/bin/rdoc-locks.sh" ]; then
   echo 'Uninstall cannot locate lifecycle helpers; recovery state retained'; exit 1
 fi
@@ -62,7 +60,7 @@ for pkg in $TARGETS; do
   libdir="$(dirname "$apk")/lib/arm64"
   dn=$(sed -n 's/^deployed_name=//p' "$libdir/parasite-compat.conf" 2>/dev/null | tail -1)
   case "$dn" in ''|libVkLayer_*.so) ;; *) echo 'Invalid deployment alias; recovery state retained'; failed=1; continue ;; esac
-  for name in libVkLayer_Parasite.so "$SO_FILE" "$dn" parasite-compat.conf parasite-layer.conf; do
+  for name in libVkLayer_Parasite.so libVkLayer_GLES_RenderDoc.so "$dn" parasite-compat.conf parasite-layer.conf; do
     [ -n "$name" ] || continue
     rm -f "$libdir/$name" && [ ! -e "$libdir/$name" ] || failed=1
   done

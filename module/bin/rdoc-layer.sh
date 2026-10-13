@@ -175,41 +175,17 @@ layer_status() {
       "$(json_escape "$(layer_record_value "$_lst_record" source)")" "$(json_escape "$(layer_record_value "$_lst_record" package)")" "$(json_escape "$(layer_record_value "$_lst_record" version)")" "$_lst_dhash" "$(layer_caps "$_lst_dhash")"
     _lst_sep=,
   done
-  printf '],"migration_notice":"%s"}\n' "$(json_escape "$(cat "$LAYERDIR/migration-notice" 2>/dev/null)")"
-}
-layer_migrate() {
-  [ ! -f "$LAYERDIR/migrated" ] || return 0
-  mkdir -p "$LAYERDIR/legacy" || return 1
-  [ ! -f "$CONF" ] || cp -p "$CONF" "$LAYERDIR/legacy/config.sh" || return 1
-  _lm_old=${LAYER_LEGACY_MODULE:-/data/adb/modules/parasite}
-  [ "$_lm_old" != "$MODDIR" ] || _lm_old=$MODDIR
-  _lm_oldhash=$(layer_hash "$_lm_old/tools/$SO_FILE")
-  if [ -n "$_lm_oldhash" ] && [ "$_lm_oldhash" != "$(layer_known_hash)" ]; then
-    printf '%s\n' '旧自定义 SO 已归档并停用，当前使用 bundled。' > "$LAYERDIR/migration-notice"
-  fi
-  if [ "$_lm_old" != "$MODDIR" ]; then
-    for _lm_file in "$_lm_old/tools"/*.so "$_lm_old/tools"/*.backup; do
-      [ ! -f "$_lm_file" ] || cp -p "$_lm_file" "$LAYERDIR/legacy/" || return 1
-    done
-  fi
-  for _lm_file in "$MODDIR/tools"/*.so "$MODDIR/tools"/*.backup; do
-    [ ! -f "$_lm_file" ] || [ -f "$LAYERDIR/legacy/$(basename "$_lm_file")" ] || cp -p "$_lm_file" "$LAYERDIR/legacy/" || return 1
-  done
-  if [ "$SO_FILE" != libVkLayer_GLES_RenderDoc.so ]; then
-    printf '%s\n' '旧自定义 SO 已归档并停用，当前使用 bundled。' > "$LAYERDIR/migration-notice"
-  fi
-  { grep -vE '^(so_file|layer_source|layer_package)=' "$CONF" 2>/dev/null; printf 'so_file=libVkLayer_GLES_RenderDoc.so\nlayer_source=bundled\nlayer_package=\n'; } > "$CONF.layer.tmp" || return 1
-  mv "$CONF.layer.tmp" "$CONF" && touch "$LAYERDIR/migrated"
+  printf ']}\n'
 }
 cmd_layer() {
   case "$1" in
     scan) layer_scan ;;
     status) layer_status ;;
-    select|migrate)
+    select)
       [ ! -f "$DATADIR/stopping" ] || { echo 'Module is stopping'; return 1; }
       operation_lock || return 1
-      _cl_op=$1; shift
-      if [ "$_cl_op" = migrate ]; then layer_migrate; else layer_select "$@"; fi ;;
-    *) echo 'usage: layer scan|status|select bundled|select extended [PACKAGE]|migrate'; return 1 ;;
+      shift
+      layer_select "$@" ;;
+    *) echo 'usage: layer scan|status|select bundled|select extended [PACKAGE]'; return 1 ;;
   esac
 }

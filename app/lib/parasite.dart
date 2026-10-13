@@ -366,7 +366,6 @@ class ParasiteState {
   final String targets;
   final int settingsGate;
   final int forceDebuggable;
-  final String soFile;
   final String triggerMode;
   final int triggerWait;
   final String layerPath;
@@ -396,7 +395,6 @@ class ParasiteState {
     required this.targets,
     required this.settingsGate,
     required this.forceDebuggable,
-    required this.soFile,
     required this.triggerMode,
     required this.triggerWait,
     required this.layerPath,
@@ -479,7 +477,6 @@ class ParasiteState {
       agentEnabled: asInt(cfg['agent'] ?? 1) == 1,
       settingsGate: asInt(cfg['settings_gate']),
       forceDebuggable: asInt(cfg['force_debuggable']),
-      soFile: asStr(cfg['so_file']),
       triggerMode: asStr(cfg['trigger_mode']),
       triggerWait: asInt(cfg['trigger_wait']),
       layerPath: asStr(layer['path']),

@@ -142,7 +142,7 @@ class AboutSnapshot {
         '代理运行': text(agent['running']),
       },
       'RenderDic / SO': {
-        '文件名': text(s?.soFile),
+        '文件名': text(s?.layerPath.split('/').last),
         '路径': text(s?.layerPath),
         '大小': s == null
             ? '未知（代理不可用）'

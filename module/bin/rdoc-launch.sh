@@ -11,30 +11,7 @@ launch_component() {
 }
 
 launch_override() {
-  if [ -f "$DATADIR/launch/$1" ]; then
-    head -1 "$DATADIR/launch/$1"
-  elif [ ! -f "$DATADIR/launch/.migrated" ] && [ "$1" = "$ACTIVE_TARGET" ]; then
-    launch_component "$1" "$LAUNCH_ACTIVITY"
-  fi
-}
-
-# Called only under operation.lock, before any target/config mutation. Also run by installer.
-launch_migrate() {
-  [ ! -f "$DATADIR/launch/.migrated" ] || return 0
-  mkdir -p "$DATADIR/launch" || return 1
-  if [ -n "$LAUNCH_ACTIVITY" ]; then
-    printf '%s\n' "$LAUNCH_ACTIVITY" > "$DATADIR/launch/.legacy-activity" || return 1
-    printf '%s\n' "$ACTIVE_TARGET" > "$DATADIR/launch/.legacy-target" || return 1
-    if _lm_value=$(launch_component "$ACTIVE_TARGET" "$LAUNCH_ACTIVITY"); then
-      if [ ! -f "$DATADIR/launch/$ACTIVE_TARGET" ]; then
-        printf '%s\n' "$_lm_value" > "$DATADIR/launch/$ACTIVE_TARGET.tmp" &&
-          mv "$DATADIR/launch/$ACTIVE_TARGET.tmp" "$DATADIR/launch/$ACTIVE_TARGET" || return 1
-      fi
-    else
-      printf '%s\n' '旧启动 Activity 与当前目标不匹配或格式无效，已备份；请重新确认。' > "$DATADIR/launch/.warning"
-    fi
-  fi
-  touch "$DATADIR/launch/.migrated"
+  [ -f "$DATADIR/launch/$1" ] && head -1 "$DATADIR/launch/$1"
 }
 
 launch_default() {
@@ -49,17 +26,9 @@ cmd_launch_info() {
   case " $TARGETS " in *" $_li_pkg "*) ;; *) echo 'target not configured'; return 1 ;; esac
   _li_default=$(launch_default "$_li_pkg")
   _li_override=$(launch_override "$_li_pkg")
-  _li_warning=''
-  if [ -f "$DATADIR/launch/.warning" ] &&
-     [ "$(cat "$DATADIR/launch/.legacy-target")" = "$_li_pkg" ]; then
-    _li_warning=$(cat "$DATADIR/launch/.warning")
-  elif [ ! -f "$DATADIR/launch/.migrated" ] && [ "$_li_pkg" = "$ACTIVE_TARGET" ]; then
-    launch_component "$_li_pkg" "$LAUNCH_ACTIVITY" >/dev/null ||
-      _li_warning='旧启动 Activity 与当前目标不匹配或格式无效，请重新确认。'
-  fi
-  printf '{"package":"%s","default_activity":"%s","override_activity":"%s","effective_activity":"%s","warning":"%s","extra_arguments":"%s","extra_arguments_supported":true,"extra_arguments_toggle_supported":true,"extra_arguments_enabled":%s}\n' \
+  printf '{"package":"%s","default_activity":"%s","override_activity":"%s","effective_activity":"%s","warning":"","extra_arguments":"%s","extra_arguments_enabled":%s}\n' \
     "$_li_pkg" "$(json_escape "$_li_default")" "$(json_escape "$_li_override")" \
-    "$(json_escape "${_li_override:-$_li_default}")" "$(json_escape "$_li_warning")" \
+    "$(json_escape "${_li_override:-$_li_default}")" \
     "$(json_escape "$(launch_extras "$_li_pkg")")" "$(launch_extras_enabled "$_li_pkg")"
 }
 
@@ -86,9 +55,6 @@ cmd_launch_set() {
   mkdir -p "$DATADIR/launch" || return 1
   printf '%s\n%s\n%s\n' "$_ls_value" "$_ls_extras" "$_ls_enabled" > "$DATADIR/launch/$_ls_pkg.tmp" &&
     mv "$DATADIR/launch/$_ls_pkg.tmp" "$DATADIR/launch/$_ls_pkg" || return 1
-  if [ "$(cat "$DATADIR/launch/.legacy-target" 2>/dev/null)" = "$_ls_pkg" ]; then
-    rm -f "$DATADIR/launch/.warning"
-  fi
   echo "$_ls_pkg: launch_activity=$_ls_value"
 }
 

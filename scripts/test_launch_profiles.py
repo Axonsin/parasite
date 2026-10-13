@@ -38,8 +38,8 @@ class LaunchTests(unittest.TestCase):
             path.chmod(0o755)
         self.env = dict(os.environ, PATH=f'{self.bin}:{os.environ["PATH"]}', TEST_ROOT=str(self.root))
 
-    def configure(self, legacy=''):
-        self.config.write_text(f"targets='{A} {B}'\nactive_target='{A}'\nlaunch_activity='{legacy}'\n")
+    def configure(self):
+        self.config.write_text(f"targets='{A} {B}'\nactive_target='{A}'\n")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -60,32 +60,18 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual((self.root / 'launched').read_text().strip(), f'start -n {info["effective_activity"]}')
 
     def test_switching_keeps_distinct_overrides_and_clear_stays_empty(self):
-        self.configure('.Legacy')
-        self.run_cmd('select-target', B)  # Migrates before changing target.
+        self.run_cmd('launch-set', A, '.Legacy')
+        self.run_cmd('select-target', B)
         self.assertEqual(self.info(A)['override_activity'], f'{A}/.Legacy')
         self.assertEqual(self.info(B)['override_activity'], '')
         self.run_cmd('set', 'launch_activity', '.Other')
         self.assertEqual(self.info(B)['override_activity'], f'{B}/.Other')
         self.run_cmd('select-target', A)
         self.run_cmd('launch-set', A, '')
-        self.run_cmd('launch-migrate')
         self.assertEqual(self.info(A)['override_activity'], '')
         self.assertEqual(self.info(B)['override_activity'], f'{B}/.Other')
-        self.assertEqual((self.data / 'launch/.legacy-activity').read_text().strip(), '.Legacy')
         self.run_cmd('launch')
         self.assertIn(f'{A}/.Default', (self.root / 'launched').read_text())
-
-    def test_mismatched_legacy_is_backed_up_and_never_used(self):
-        self.configure(f'{B}/.Wrong')
-        self.assertTrue(self.info()['warning'])
-        self.run_cmd('launch-migrate')
-        self.assertTrue(self.info()['warning'])
-        self.assertEqual(self.info()['override_activity'], '')
-        self.assertEqual((self.data / 'launch/.legacy-activity').read_text().strip(), f'{B}/.Wrong')
-        self.run_cmd('launch-set', A, '')
-        self.assertEqual(self.info()['warning'], '')
-        self.run_cmd('select-target', B)
-        self.assertEqual(self.info(B)['override_activity'], '')
 
     def test_rejects_invalid_or_cross_package_without_overwriting(self):
         self.run_cmd('launch-set', A, '.Good')
@@ -108,7 +94,6 @@ class LaunchTests(unittest.TestCase):
         extras = '--es mode "test value" --ez debug true'
         self.run_cmd('launch-set', A, '.Custom', extras)
         self.assertEqual(self.info()['extra_arguments'], extras)
-        self.assertTrue(self.info()['extra_arguments_supported'])
         self.assertEqual(self.info(B)['extra_arguments'], '')
         self.run_cmd('set', 'launch_activity', '.Other')
         self.assertEqual(self.info()['extra_arguments'], extras)

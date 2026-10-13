@@ -137,8 +137,6 @@ def main(argv=None):
         check('physical export preserves source hash',state['state']=='done' and state['sha256']==device.hash(selected['path'])==device.hash(part))
         device.run('capture','delete',selected['capture_id']); fixture_ids.remove(selected['capture_id'])
         check('physical delete only targets one ID',len([c for c in device.status()['captures'] if c['name']==name])==2)
-        check('physical scan uses dedicated deduplicated interface',len(json.loads(device.run('scan-layers').stdout)['layers'])==
-              len(set(json.loads(device.run('scan-layers').stdout)['layers'])))
         # Kernel locks arbitrate concurrent lifecycle entry points on the real device.
         device.root('for n in 1 2 3 4; do sh '+SH+' agent start >/dev/null 2>&1 & done; wait')
         agents=[line for line in device.root('ps -A -o PID,ARGS').stdout.splitlines() if line.strip().endswith('sh /data/adb/modules/parasite/bin/rdoc-agent.sh')]
