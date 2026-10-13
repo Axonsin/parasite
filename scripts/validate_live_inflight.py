@@ -1,15 +1,13 @@
 """Close the Android overlay while the selected real-game socket captures ten frames."""
 import concurrent.futures,json,shlex,time
-from pathlib import Path
-from validate_release import Device,snapshot,restore,APP
+from validate_release import Device,snapshot,restore,APP,make_check,make_publish
 from validate_live_overlay import UI,WORK
 
 def main():
  d=Device();ui=UI(d);before=snapshot(d);checks=[];owned=set();original={c['capture_id']:d.hash(c['path']) for c in before['status']['captures']}
  report={'checks':checks,'complete':False,'before':before}
- def publish():(WORK/'inflight-device-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  checks.append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,detail
+ publish=make_publish(WORK/'inflight-device-validation.json',report)
+ check=make_check(checks,publish)
  def state():return json.loads(d.run('target','status').stdout)
  def stop_agent():
   if not d.status()['agent']['running']:return

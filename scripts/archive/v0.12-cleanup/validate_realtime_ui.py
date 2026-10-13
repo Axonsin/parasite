@@ -1,22 +1,15 @@
 """Physical press/cancel, child-process switching, duplicate clicks and busy feedback."""
-import json,re,time,subprocess,concurrent.futures
+import json,re,time,concurrent.futures
 from PIL import Image,ImageChops,ImageStat
-from validate_release import Device,ROOT,APP
+from validate_release import Device,ROOT,make_check,make_wait,make_publish
 from validate_live_overlay import UI
 WORK=ROOT/'local/realtime-v0.10.0';PKG='com.rdcparasite.fixture.multiwindow'
 def main():
     d=Device();ui=UI(d);report={'checks':[],'complete':False}
-    def save():(WORK/'interaction.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
-    def check(name,value,detail=None):
-        report['checks'].append({'name':name,'passed':bool(value),'detail':detail});save();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,detail
+    save=make_publish(WORK/'interaction.json',report)
+    check=make_check(report['checks'],save,key='name')
     def state():return json.loads(d.run('target','status').stdout)
-    def wait(test,timeout=15):
-        end=time.monotonic()+timeout
-        while time.monotonic()<end:
-            result=test()
-            if result:return result
-            time.sleep(.1)
-        raise AssertionError(state())
+    wait=make_wait(15,.1,detail=lambda result:state())
     def bounds(label):
         ui.panel();found=re.findall(re.escape('button='+label)+r' bounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)',ui.logs())
         assert found,label

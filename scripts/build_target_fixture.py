@@ -1,5 +1,5 @@
 """Build the two-surface / two-process acceptance fixture with installed SDK tools only."""
-import subprocess,zipfile,shutil,os
+import subprocess,zipfile,os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SDK=Path(os.environ.get('ANDROID_HOME',str(Path.home()/'AppData/Local/Android/Sdk')))

@@ -1,6 +1,6 @@
 """Publish an external Vulkan capture through the App service and open Android sharing."""
-import json,re,shlex,time,uuid
-from validate_release import Device,APP,PRIVATE,snapshot,restore
+import json,shlex,time,uuid
+from validate_release import Device,APP,PRIVATE,snapshot,restore,make_check,make_wait,make_publish
 from validate_live_overlay import UI
 from release_spec import ROOT
 WORK=ROOT/'local/layer-v0.9.0';PKG='com.rdcparasite.fixture.vulkan'
@@ -11,16 +11,9 @@ def main():
   result=d.root('for f in '+PRIVATE+'/exports/*.json; do [ ! -f "$f" ] || { cat "$f";echo; };done')
   return [json.loads(line) for line in result.stdout.splitlines() if line]
  previous={r['id'] for r in records()}
- def publish():(WORK/'publish-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  report['checks'].append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,(name,detail)
- def wait(fn,seconds=80):
-  end=time.monotonic()+seconds
-  while time.monotonic()<end:
-   value=fn()
-   if value:return value
-   time.sleep(.4)
-  raise AssertionError('publish wait timed out')
+ publish=make_publish(WORK/'publish-validation.json',report)
+ check=make_check(report['checks'],publish,named=True)
+ wait=make_wait(80,detail=lambda value:'publish wait timed out')
  def live():return json.loads(d.run('target','status').stdout)
  try:
   d.adb('shell','am','force-stop',APP);d.run('agent','stop');d.run('disarm')

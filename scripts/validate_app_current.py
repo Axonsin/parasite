@@ -1,6 +1,5 @@
 """App/overlay/foreground-export acceptance using real Android UI and named fixtures."""
 import datetime,json,re,shlex,time,uuid,xml.etree.ElementTree as ET
-from pathlib import Path
 from validate_release import Device,APP,PRIVATE,COLLECT
 from release_spec import ROOT,release_spec
 WORK=ROOT/'local'/('repair-'+release_spec()['module_version'])

@@ -28,10 +28,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -119,7 +116,6 @@ class OverlayService : Service() {
     private val resultListener: (String, String) -> Unit = { id, message ->
         if (message.startsWith("结果已确认")) post { setCommandMessage("$message · $id"); refreshStatus() }
     }
-    private var logThread: Thread? = null
     private val logLines = ArrayDeque<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null

@@ -51,7 +51,6 @@ void main() {
     command = (_) async => reply(snapshot());
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'agentState') fail('Duplicate agent status probe');
           if (call.method == 'notificationState') return <String, dynamic>{};
           if (call.method == 'hasOverlayPermission' ||
               call.method == 'overlayRunning') {

@@ -13,7 +13,7 @@ class PropertyReceiptTests(unittest.TestCase):
             root=Path(folder);directory=root/'Android/media/com.example.game/files/RenderDoc';directory.mkdir(parents=True)
             (directory/'old.rdc').write_bytes(b'old')
             source=(ROOT/'module/bin/rdoc.sh').read_text(encoding='utf8')
-            source=source[source.index('trigger_prop() {'):source.index('wait_for_capture() {')]
+            source=source[source.index('trigger_prop() {'):source.index('trigger_socket() {')]
             source=source.replace('/sdcard/',str(root)+'/')
             script=root/'test.sh'
             script.write_text('''first_target() { echo com.example.game; }

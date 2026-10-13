@@ -1,14 +1,13 @@
 """Idle 1/5/15 minutes, lock/resume and broker recovery during a slow legacy request."""
 import json,time,concurrent.futures
-from validate_release import Device,ROOT,APP
+from validate_release import Device,ROOT,make_check,make_publish
 from validate_live_overlay import UI
 WORK=ROOT/'local/realtime-v0.10.0'
 def main():
     d=Device();ui=UI(d);report={'checks':[],'complete':False}
-    def save():(WORK/'idle.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
+    save=make_publish(WORK/'idle.json',report)
     def state():return json.loads(d.run('target','status').stdout)
-    def check(name,value,detail):
-        report['checks'].append({'name':name,'passed':bool(value),'detail':detail});save();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,detail
+    check=make_check(report['checks'],save,key='name')
     initial=state();assert initial['state']=='connected' and not initial['capturing']
     process=next(c['process'] for c in json.loads(d.run('target','list').stdout)['candidates'] if c['pid']==initial['pid'])
     activity='.RemoteActivity' if process.endswith(':secondary') else '.MainActivity'

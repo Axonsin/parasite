@@ -1,5 +1,5 @@
 """Install a rebuilt API 4 App/controller without changing target configuration or capture SO."""
-import hashlib,json,shlex,time,uuid
+import hashlib,json,uuid
 from validate_release import Device,ROOT,APP
 
 def main():

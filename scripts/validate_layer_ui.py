@@ -1,22 +1,15 @@
 """Real Flutter settings/source choices and external-layer native overlay acceptance."""
-import json,re,time
-from validate_release import Device,APP,snapshot,restore
+import json,time
+from validate_release import Device,APP,snapshot,restore,make_check,make_wait,make_publish
 from validate_live_overlay import UI
 from release_spec import ROOT
 WORK=ROOT/'local/layer-v0.9.0';PKG='com.rdcparasite.fixture.multiwindow'
 def main():
  d=Device();ui=UI(d);before=snapshot(d);owned=set();installed=False
  report={'checks':[],'complete':False,'before':before};original={c['capture_id']:d.hash(c['path']) for c in before['status']['captures']}
- def publish():(WORK/'ui-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  report['checks'].append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,(name,detail)
- def wait(fn,seconds=60):
-  end=time.monotonic()+seconds
-  while time.monotonic()<end:
-   value=fn()
-   if value:return value
-   time.sleep(.6)
-  raise AssertionError('UI wait timed out')
+ publish=make_publish(WORK/'ui-validation.json',report)
+ check=make_check(report['checks'],publish,named=True)
+ wait=make_wait(60,.6,detail=lambda value:'UI wait timed out')
  def matches(label):return [n for n in ui.nodes() if any(label in n.get(k,'') for k in ('text','content-desc'))]
  def reach(label):
   for _ in range(12):

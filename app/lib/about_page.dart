@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 
 import 'about_info.dart';
 import 'main.dart' show appState;
-// 足迹提示卡片暂时下线，恢复时取消下面导入与正文中的注释即可。
-// import 'pages.dart' show FootprintCard;
 import 'parasite.dart';
 import 'wallpaper_scaffold.dart';
 
@@ -302,7 +300,6 @@ class _AboutPageState extends State<AboutPage> {
                 ),
               ),
             ),
-            // const FootprintCard(),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),

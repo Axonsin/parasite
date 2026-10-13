@@ -1,7 +1,6 @@
 """Real overlay process chooser, takeover, independent lease and selected-target capture."""
-import datetime,json,re,shlex,time,xml.etree.ElementTree as ET,socket,struct,subprocess
-from pathlib import Path
-from validate_release import Device,APP,snapshot,restore
+import json,re,time,xml.etree.ElementTree as ET,socket,struct,subprocess
+from validate_release import Device,APP,snapshot,restore,make_check,make_wait,make_publish
 from release_spec import ROOT
 from test_native_trigger import packet,text
 WORK=ROOT/'local/live-v0.8.0';PKG='com.rdcparasite.fixture.multiwindow'
@@ -58,17 +57,10 @@ def main():
  log_file=(WORK/'overlay-logcat.txt').open('w',encoding='utf8')
  log_stream=subprocess.Popen(d.command+['logcat','-v','time','-s','ParasiteOverlay','AndroidRuntime'],stdout=log_file,stderr=subprocess.STDOUT)
  original={c['capture_id']:d.hash(c['path']) for c in before['status']['captures']}
- def publish():(WORK/'overlay-device-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  report['checks'].append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,detail
+ publish=make_publish(WORK/'overlay-device-validation.json',report)
+ check=make_check(report['checks'],publish)
  def state():return json.loads(d.run('target','status').stdout)
- def wait(predicate,seconds=40):
-  end=time.monotonic()+seconds
-  while time.monotonic()<end:
-   value=predicate()
-   if value:return value
-   time.sleep(.3)
-  raise AssertionError('wait timeout: '+str(state()))
+ wait=make_wait(40,.3,lambda value:'wait timeout: '+str(state()))
  def capture(label):
   old={c['capture_id'] for c in d.status()['captures']}
   log_before=ui.logs()

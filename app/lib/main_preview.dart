@@ -253,8 +253,6 @@ class _PreviewBackend {
         return null;
       case 'exec':
         return command((args['args'] as List).cast<String>());
-      case 'agentState':
-        return {'granted': true};
       case 'listActivities':
         final package = args['package'] as String;
         return [

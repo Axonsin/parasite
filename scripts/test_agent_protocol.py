@@ -1,5 +1,4 @@
 """Real shell-agent compatibility tests, without Android or root."""
-import json
 import os
 from pathlib import Path
 import subprocess

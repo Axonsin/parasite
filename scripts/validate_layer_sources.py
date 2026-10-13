@@ -1,7 +1,7 @@
 """Real Android source switches, layer hashes, protocol-9 capture, thumbnail and export."""
-import datetime,json,shlex,subprocess,time,uuid
+import json,shlex,subprocess,uuid
 from pathlib import Path
-from validate_release import Device,snapshot,restore,APP,PRIVATE
+from validate_release import Device,snapshot,restore,APP,PRIVATE,make_check,make_wait,make_publish
 from release_spec import ROOT
 WORK=ROOT/'local/layer-v0.9.0';PKG='com.rdcparasite.fixture.multiwindow'
 
@@ -10,16 +10,9 @@ def main():
  report={'checks':[],'complete':False,'before':before,'limitations':[]};owned=set();outputs=[];jobs=[];fixture=False
  manifest=json.loads(Path(baseline['backup']+'/captures/manifest.json').read_text(encoding='utf8'))
  expected={c['capture_id']:next(f['sha256'] for f in manifest['files'] if f['source']==c['path']) for c in baseline['status']['captures']}
- def publish():(WORK/'device-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  report['checks'].append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,(name,detail)
- def wait(predicate,seconds=35):
-  end=time.monotonic()+seconds
-  while time.monotonic()<end:
-   value=predicate()
-   if value:return value
-   time.sleep(.3)
-  raise AssertionError('wait timed out')
+ publish=make_publish(WORK/'device-validation.json',report)
+ check=make_check(report['checks'],publish,named=True)
+ wait=make_wait(35,.3)
  def live():return json.loads(d.run('target','status').stdout)
  def candidates():return json.loads(d.run('target','list').stdout)['candidates']
  def connect():

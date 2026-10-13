@@ -1,6 +1,6 @@
 # RenderDic NTE capture - attach to running target and save one frame.
 # usage: python capture_nte.py [ident]   (default ident 38920, from logcat "Listening for target control on XXXXX")
-import sys, os, time, importlib
+import sys, os, time
 
 RDPY_DIR = os.environ.get("RDPY_DIR", r"C:\Users\Danny\AppData\Local\Temp\rdoc0\rdpy")
 

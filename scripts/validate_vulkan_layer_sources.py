@@ -1,22 +1,15 @@
 """Physical Vulkan fixture acceptance for both libraries; owns all cleanup identities."""
-import json,shlex,time,uuid,subprocess
-from validate_release import Device,APP,PRIVATE,snapshot,restore
+import json,shlex,uuid,subprocess
+from validate_release import Device,APP,PRIVATE,snapshot,restore,make_check,make_wait,make_publish
 from release_spec import ROOT
 WORK=ROOT/'local/layer-v0.9.0';PKG='com.rdcparasite.fixture.vulkan'
 def main():
  d=Device();before=snapshot(d);owned=set();outputs=[];jobs=[];installed=False
  report={'checks':[],'complete':False,'before':before}
  original={c['capture_id']:d.hash(c['path']) for c in before['status']['captures']}
- def publish():(WORK/'vulkan-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  report['checks'].append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,(name,detail)
- def wait(fn,seconds=40):
-  end=time.monotonic()+seconds
-  while time.monotonic()<end:
-   value=fn()
-   if value:return value
-   time.sleep(.4)
-  raise AssertionError('wait timed out')
+ publish=make_publish(WORK/'vulkan-validation.json',report)
+ check=make_check(report['checks'],publish,named=True)
+ wait=make_wait(40)
  def live():return json.loads(d.run('target','status').stdout)
  try:
   d.adb('shell','am','force-stop',APP);d.run('agent','stop');d.run('disarm')

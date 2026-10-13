@@ -94,25 +94,6 @@ first_target() { echo "$ACTIVE_TARGET"; }
 
 _first_target_pid() { pidof "$(first_target)" 2>/dev/null | tr -d '\r' | awk '{print $1}'; }
 
-# newest capture across the target's capture folders (name + mtime), used to tell "a new capture
-# appeared" from "the layer replayed its existing list"
-newest_capture() {
-  _newest=""
-  for pkg in "$(first_target)"; do
-    for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
-      [ -d "$d" ] || continue
-      _f=$(ls -t "$d"/*.rdc 2>/dev/null | head -1)
-      [ -n "$_f" ] || continue
-      _m=$(stat -c %Y "$_f" 2>/dev/null)
-      if [ -z "$_newest" ] || [ "${_m:-0}" -gt "$_newest_m" ]; then
-        _newest=$_f
-        _newest_m=${_m:-0}
-      fi
-    done
-  done
-  echo "$_newest"
-}
-
 # Capabilities require an exact match with the packaged build's content hash.
 layer_supports_prop() {
   layer_has prop_trigger
@@ -583,22 +564,6 @@ property_capture_snapshot() {
       printf '%s:%s\n' "$(printf '%s' "$_prop_file" | base64 | tr -d '\n')" "$_prop_stat"
     done
   done
-}
-
-wait_for_capture() {
-  _prev=$1
-  _budget=$2
-  _t=0
-  while [ "$_t" -lt "$_budget" ]; do
-    sleep 1
-    _t=$((_t + 1))
-    _now=$(newest_capture)
-    if [ -n "$_now" ] && [ "$_now" != "$_prev" ]; then
-      echo "$_now"
-      return 0
-    fi
-  done
-  return 1
 }
 
 trigger_socket() {

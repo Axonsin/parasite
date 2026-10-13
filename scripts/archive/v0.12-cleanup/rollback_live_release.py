@@ -1,5 +1,5 @@
 """Verify/apply the v0.7.0 baseline saved before live target control. Preserves public RDCs."""
-import argparse,datetime,hashlib,json,shlex,uuid
+import argparse,hashlib,json,shlex,uuid
 from pathlib import Path
 from validate_release import Device,APP
 ROOT=Path(__file__).resolve().parents[1]

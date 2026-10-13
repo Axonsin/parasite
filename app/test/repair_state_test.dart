@@ -12,7 +12,6 @@ void main() {
         'pairip': true,
       });
       expect(s.incremental, isTrue);
-      expect(s.needsRepair, isTrue);
       expect(s.installer, 'com.android.shell');
       expect(s.pairip, isTrue);
     });
@@ -24,14 +23,12 @@ void main() {
         'pairip': false,
       });
       expect(s.incremental, isFalse);
-      expect(s.needsRepair, isFalse);
     });
 
     test('old modules without the probe default to unknown', () {
       const s = InstallState();
       expect(s.fs, 'none');
       expect(s.incremental, isFalse);
-      expect(s.needsRepair, isFalse);
     });
   });
 

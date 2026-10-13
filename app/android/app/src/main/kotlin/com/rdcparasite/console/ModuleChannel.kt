@@ -14,15 +14,11 @@ import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
-import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
-import java.io.InputStreamReader
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.TimeUnit
 import java.io.File
-import java.security.MessageDigest
 import org.json.JSONObject
 
 /**
@@ -309,8 +305,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 }
                 "overlayRunning" -> result.success(OverlayService.running)
                 "startLog" -> {
-                    val lines = call.argument<Int>("lines") ?: 200
-                    startLog(lines)
+                    startLog()
                     result.success(null)
                 }
                 "stopLog" -> {
@@ -525,26 +520,11 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
     // logcat needs root to see another process's entries, so it goes through the agent as a polled
     // tail (the file channel has no streaming)
-    private var logThread: Thread? = null
-
-    private fun startLog(lines: Int) {
+    private fun startLog() {
         stopLog()
         RuntimeLogs.subscribe(activity, this) { line ->
             activity.runOnUiThread { if (!disposed) logSink?.success(line) }
         }
-    }
-
-    /** `[MM-DD HH:MM:SS.mmm]` in device local time, matching the module's log line stamps. */
-    private fun logStamp(): String {
-        val c = java.util.Calendar.getInstance()
-        fun p(v: Int, w: Int = 2) = v.toString().padStart(w, '0')
-        val month = p(c.get(java.util.Calendar.MONTH) + 1)
-        val day = p(c.get(java.util.Calendar.DAY_OF_MONTH))
-        val hour = p(c.get(java.util.Calendar.HOUR_OF_DAY))
-        val minute = p(c.get(java.util.Calendar.MINUTE))
-        val second = p(c.get(java.util.Calendar.SECOND))
-        val millis = p(c.get(java.util.Calendar.MILLISECOND), 3)
-        return "[$month-$day $hour:$minute:$second.$millis]"
     }
 
     private fun stopLog() {

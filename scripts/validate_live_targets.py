@@ -1,8 +1,7 @@
 """Physical acceptance for persistent target control, registered GL windows, identity and leases."""
 import datetime,json,shlex,time,subprocess,socket,struct
-from pathlib import Path
 from PIL import Image,ImageStat
-from validate_release import Device,snapshot,restore,APP,PRIVATE
+from validate_release import Device,snapshot,restore,PRIVATE,make_check,make_wait,make_publish
 from release_spec import ROOT
 from test_native_trigger import packet,text
 WORK=ROOT/'local/live-v0.8.0';PKG='com.rdcparasite.fixture.multiwindow'
@@ -10,17 +9,10 @@ def main():
  d=Device();before=snapshot(d);checks=[];owned=set();fixture_installed=False
  initial={c['capture_id']:d.hash(c['path']) for c in before['status']['captures']}
  report={'date':datetime.datetime.now().astimezone().isoformat(),'before':before,'original_hashes':initial,'checks':checks,'complete':False}
- def publish():(WORK/'target-device-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  checks.append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,detail
+ publish=make_publish(WORK/'target-device-validation.json',report)
+ check=make_check(checks,publish)
  def status():return json.loads(d.run('target','status').stdout)
- def wait(predicate,seconds=20):
-  end=time.monotonic()+seconds;value=None
-  while time.monotonic()<end:
-   value=predicate()
-   if value:return value
-   time.sleep(.4)
-  raise AssertionError('wait failed: '+str(value))
+ wait=make_wait(20,.4,lambda value:'wait failed: '+str(value))
  def candidates():return json.loads(d.run('target','list').stdout)['candidates']
  def connect(candidate,force=0):
   return d.run('target','connect',str(candidate['pid']),candidate['start_time'],str(candidate['port']),'manual',str(force),check=False,timeout=40)

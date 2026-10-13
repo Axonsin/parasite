@@ -104,17 +104,6 @@ class Bridge {
         .toList();
   }
 
-  /// True when the module's root-side agent answered. There is no su to probe on this ROM: an app
-  /// process cannot exec it at all, so the module serves privileged commands itself (see rdoc-agent.sh).
-  static Future<bool> agentReady() async {
-    try {
-      final r = await _ch.invokeMethod('agentState');
-      return ((r as Map)['granted'] as bool?) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
-
   static Future<bool> hasOverlayPermission() async =>
       (await _ch.invokeMethod('hasOverlayPermission') as bool?) ?? false;
 
@@ -141,8 +130,7 @@ class Bridge {
     'com.rdcparasite.console/log',
   );
 
-  static Future<void> startLog({int lines = 300}) =>
-      _ch.invokeMethod('startLog', {'lines': lines});
+  static Future<void> startLog() => _ch.invokeMethod('startLog');
 
   static Future<void> stopLog() => _ch.invokeMethod('stopLog');
 
@@ -168,22 +156,16 @@ class ExecResult {
 class AppEntry {
   final String package;
   final String label;
-  final int uid;
-  final bool system;
   final Uint8List? icon;
   const AppEntry({
     required this.package,
     required this.label,
-    required this.uid,
-    required this.system,
     this.icon,
   });
 
   factory AppEntry.fromMap(Map<String, dynamic> m) => AppEntry(
     package: m['package'] as String,
     label: (m['label'] as String?) ?? m['package'] as String,
-    uid: (m['uid'] as num?)?.toInt() ?? 0,
-    system: (m['system'] as bool?) ?? false,
     icon: m['icon'] as Uint8List?,
   );
 }
@@ -203,9 +185,6 @@ class InstallState {
 
   /// Play streamed installs put the app dir on incremental-fs, which arm cannot write to.
   bool get incremental => fs.startsWith('incremental');
-
-  /// PairIP apps kill themselves at launch when the installer is not the store.
-  bool get needsRepair => incremental;
 
   factory InstallState.fromMap(Map<String, dynamic> m) => InstallState(
     fs: (m['fs'] as String?) ?? 'none',
@@ -500,7 +479,6 @@ class ParasiteState {
 
 /// Thin wrapper over the module's rdoc.sh commands.
 class Parasite {
-  static const String script = '${ModulePaths.moduleDir}/bin/rdoc.sh';
   static const int supportedApi = 4;
   static const String repairStore = 'com.android.vending';
   static int triggerWait = 90;
@@ -630,12 +608,7 @@ class Parasite {
       timeoutMs: 45000,
     );
     if (!r.ok) {
-      final m = RegExp(r'ERROR: ([a-z_]+)[:：]').firstMatch(r.text);
-      return RepairStartResult(
-        ok: false,
-        errorCode: m?.group(1) ?? 'repair_failed',
-        message: r.text,
-      );
+      return RepairStartResult(ok: false, message: r.text);
     }
     final json = r.stdout.trim().isEmpty
         ? null
@@ -712,13 +685,11 @@ class RepairStartResult {
   final bool ok;
   final String jobId;
   final RepairPlan plan;
-  final String errorCode;
   final String message;
   const RepairStartResult({
     required this.ok,
     this.jobId = '',
     this.plan = const RepairPlan(),
-    this.errorCode = '',
     this.message = '',
   });
 }
@@ -776,10 +747,4 @@ class RepairJobState {
     total: (m['total'] as num?)?.toInt() ?? 0,
     spoof: (m['spoof'] as bool?) ?? false,
   );
-}
-
-/// Paths that must match ModuleChannel.kt.
-class ModulePaths {
-  static const String moduleDir = '/data/adb/modules/parasite';
-  static const String dataDir = '/data/adb/parasite';
 }

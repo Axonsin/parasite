@@ -1,5 +1,5 @@
 """Independent native APK/ELF checks and source switch/deployment regressions."""
-import hashlib,json,os,shutil,struct,subprocess,tempfile,unittest,zipfile
+import hashlib,json,os,struct,subprocess,tempfile,unittest,zipfile
 from pathlib import Path
 from test_layer_deployment import DeploymentTests,ROOT,SOURCE
 

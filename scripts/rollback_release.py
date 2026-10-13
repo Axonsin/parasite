@@ -1,7 +1,7 @@
 """Restore the prepared baseline while retaining RDCs and public exports. --check is read-only."""
-import argparse, datetime, hashlib, json, shlex, shutil, uuid
+import argparse, datetime, hashlib, json, shlex, uuid
 from pathlib import Path
-from validate_release import Device, APP, SH
+from validate_release import Device, APP
 from release_spec import ROOT
 
 WORK=ROOT/'local/repair-v0.7.0'

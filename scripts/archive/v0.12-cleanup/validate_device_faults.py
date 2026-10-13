@@ -1,6 +1,5 @@
 """Fault acceptance on Android's real shell/native runtime, isolated from production state."""
 import json, shlex, time
-from pathlib import Path
 from validate_release import Device
 from release_spec import ROOT
 WORK=ROOT/'local/repair-v0.7.0'; SB='/data/local/tmp/parasite-api4-faults'

@@ -769,7 +769,7 @@ class _LogPageState extends State<LogPage> {
       },
     );
     try {
-      await Bridge.startLog(lines: 300);
+      await Bridge.startLog();
     } catch (e) {
       if (!mounted) return;
       _lines.add('log stream error: $e');
@@ -1256,42 +1256,6 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
                 '${item['source']} · ${item['package']}\n${item['version']}\n${item['sha256']}',
           ),
       ],
-    );
-  }
-}
-
-class FootprintCard extends StatelessWidget {
-  const FootprintCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.visibility_outlined, size: 18),
-                const SizedBox(width: 6),
-                Text('足迹提示', style: Theme.of(context).textTheme.titleSmall),
-              ],
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '· 附加：向目标应用的 lib/arm64 写入层 .so；设 ro.force.debuggable=1 与 gpu_debug_* settings\n'
-              '· 解除：删掉层、还原属性与 settings，但附加期间的痕迹无法追溯抹除\n'
-              '· 截帧：产物归集到 Parasite 自己的 Android/media/<包名>/files/RenderDoc，约 0.6 GB/帧\n'
-              '· 日志：模块按天写在 Android/media/<包名>/files/logs，层日志页「日志文件夹」可直接打开\n'
-              '· 悬浮窗：系统悬浮窗与层内 overlay 不是一回事，前者对游戏/反作弊是另一类可见窗口\n'
-              '· 导出到 Download/RDCParasite 并支持系统分享；原始 RDC 保留\n'
-              '· 本应用不需要存储权限：通过系统下载目录发布文件',
-              style: TextStyle(fontSize: 12.5, height: 1.5),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

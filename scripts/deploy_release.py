@@ -1,7 +1,7 @@
 """Stage/verify a complete module before installing the matching signed APK and activating API 4."""
-import datetime, hashlib, json, re, shlex, time, zipfile
+import datetime, hashlib, json, shlex, time, zipfile
 from pathlib import Path
-from validate_release import Device, APP, SH, snapshot
+from validate_release import Device, APP
 from release_spec import ROOT, release_spec
 WORK=ROOT/'local'/('repair-'+release_spec()['module_version'])
 

@@ -1,5 +1,5 @@
 """Upgrade quiescence executes actual process checks against an isolated filesystem."""
-import json, os, shlex, subprocess, tempfile, unittest
+import json, subprocess, tempfile, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch

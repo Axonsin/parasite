@@ -1,16 +1,15 @@
 """On-device native extraction and missing/update simulation in an isolated Root directory."""
-import json,shlex,tempfile,uuid,zipfile,hashlib
+import json,shlex,tempfile,uuid,zipfile
 from pathlib import Path
-from validate_release import Device
+from validate_release import Device,make_check,make_publish
 from release_spec import ROOT
 WORK=ROOT/'local/layer-v0.9.0';SOURCE='libVkLayer_GLES_RenderDoc.so'
 def main():
  d=Device();base='/data/local/tmp/parasite-layer-sandbox-'+uuid.uuid4().hex
  report={'checks':[],'complete':False,'sandbox':base};tool='/data/adb/modules/parasite/bin/rdoc-layer'
  original=json.loads(d.run('layer','scan').stdout)['candidates'][0];sourcehash=d.hash(original['input']);bundledhash=d.hash('/data/adb/modules/parasite/tools/'+SOURCE)
- def publish():(WORK/'sandbox-validation.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
- def check(name,value,detail=None):
-  report['checks'].append({'check':name,'passed':bool(value),'detail':detail});publish();print(('PASS ' if value else 'FAIL ')+name,flush=True);assert value,(name,detail)
+ publish=make_publish(WORK/'sandbox-validation.json',report)
+ check=make_check(report['checks'],publish,named=True)
  def native(*args):return d.root(tool+' '+' '.join(map(shlex.quote,args)),check=False)
  def run(command):return d.root('sh '+base+'/harness.sh '+command,check=False)
  try:

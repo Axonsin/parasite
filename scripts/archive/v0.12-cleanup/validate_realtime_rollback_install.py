@@ -1,5 +1,5 @@
 """Rehearse only rollback APK replacement, retaining current module, configuration and App data."""
-import json,time,hashlib
+import json,hashlib
 from validate_release import Device,ROOT,APP
 WORK=ROOT/'local/realtime-v0.10.0'
 def main():

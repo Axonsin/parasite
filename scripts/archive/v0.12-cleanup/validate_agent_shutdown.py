@@ -1,6 +1,5 @@
 """Stop the real agent while its initial sync waits on a controlled operation lock."""
-import concurrent.futures,json,time,shlex
-from pathlib import Path
+import concurrent.futures,json,time
 from validate_release import Device
 from release_spec import ROOT
 WORK=ROOT/'local/live-v0.8.0'

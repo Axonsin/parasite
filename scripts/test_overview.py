@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import unittest
 from test_layer_deployment import DeploymentTests
 

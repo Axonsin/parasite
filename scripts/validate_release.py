@@ -4,7 +4,6 @@ import base64
 import datetime
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shlex
@@ -69,6 +68,36 @@ def restore(device,before):
     for key,value in before['settings'].items():
         device.root('settings '+('delete global '+key if value in ('null','') else 'put global '+key+' '+shlex.quote(value)))
     device.run('agent','start' if before['status']['agent']['running'] else 'stop')
+
+
+def make_check(checks,publish,key='check',named=False):
+    """Shared acceptance check: record, persist, print PASS/FAIL, then assert.
+
+    Variants kept as parameters instead of being unified: report key ('check' vs 'name')
+    and the assertion payload (detail vs (name,detail)).
+    """
+    def check(name,value,detail=None):
+        checks.append({key:name,'passed':bool(value),'detail':detail});publish()
+        print(('PASS ' if value else 'FAIL ')+name,flush=True)
+        assert value,((name,detail) if named else detail)
+    return check
+
+def make_wait(seconds,interval=.4,detail=None):
+    """Shared poll loop. `detail(value)` builds the timeout AssertionError payload;
+    the default message is 'wait timed out' when detail is omitted."""
+    def wait(predicate,override=None):
+        end=time.monotonic()+(seconds if override is None else override);value=None
+        while time.monotonic()<end:
+            value=predicate()
+            if value:return value
+            time.sleep(interval)
+        raise AssertionError(detail(value) if detail else 'wait timed out')
+    return wait
+
+def make_publish(path,report):
+    """Shared report persistence for the physical acceptance scripts."""
+    def publish():path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
+    return publish
 
 
 def main(argv=None):
