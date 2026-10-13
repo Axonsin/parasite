@@ -80,11 +80,13 @@ object CaptureNotifications {
         if (!enabled(ctx)) return
         val preferences = ctx.getSharedPreferences("capture_notifications", 0)
         if (preferences.contains(key)) return
-        var indexed: JSONObject?
+        // One scheduler for both goals (index pickup + thumbnail): the initial
+        // attempt waits up to the receipt deadline, later attempts back off.
+        var indexed: JSONObject? = null
         do {
             indexed = resolve(ctx, file)
             if (indexed != null || SystemClock.elapsedRealtime() >= deadline) break
-            Thread.sleep(500)
+            Thread.sleep(2000)
         } while (true)
         val payload = JSONObject(file.toString()).put("capture_id", indexed?.optString("capture_id") ?: "")
         val image = indexed?.let { runCatching { ThumbnailCache.get(ctx, it.getString("capture_id")) }.getOrNull() }
@@ -106,7 +108,7 @@ object CaptureNotifications {
                 val withImage = image != null && post(ctx, JSONObject(file.toString()).put("capture_id", indexed.getString("capture_id")), key, image.absolutePath, true)
                 if (!withImage) retry(ctx, file, key, attempt + 1)
             }.onFailure { Log.w("ParasiteNotification", "Cannot update capture notice", it) }
-        }, 30, TimeUnit.SECONDS)
+        }, if (attempt < 3) 10 else 30, TimeUnit.SECONDS)
     }
     private fun post(ctx: Context, file: JSONObject, key: String, image: String?, update: Boolean): Boolean {
         if (!enabled(ctx)) return false

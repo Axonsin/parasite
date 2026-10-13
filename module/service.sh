@@ -10,11 +10,6 @@ CONF=/data/adb/parasite/config.sh
 
 [ "$agent" = "1" ] || exit 0
 
-# wait for the app's private dir to exist (the app may not have run yet on a fresh install; the
-# agent tolerates a missing dir and picks the token up later)
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  [ -d /data/data/com.rdcparasite.console/files ] && break
-  sleep 2
-done
-
+# The agent itself tolerates a missing app dir and picks the token up on its
+# next loop, so there is no boot-time wait here.
 sh "$MODDIR/bin/rdoc.sh" agent start >/dev/null 2>&1

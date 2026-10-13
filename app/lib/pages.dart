@@ -71,6 +71,8 @@ class CapturesPageState extends State<CapturesPage>
   }
   Future<void>? _syncTask;
   String? _syncSummary;
+  String? _syncRequestId;
+  int _syncTicks = 0;
   void _showSync(String message) {
     if (mounted) {
       setState(() {
@@ -88,39 +90,44 @@ class CapturesPageState extends State<CapturesPage>
       return;
     }
     final accepted = jsonDecode(result.stdout) as Map;
-    final id = accepted['request_id'];
+    _syncRequestId = '${accepted['request_id']}';
+    _syncTicks = 0;
     _showSync('后台同步已排队，产物列表仍可使用');
-    var complete = false;
-    for (var i = 0; i < 600 && mounted; i++) {
-      await Future<void>.delayed(const Duration(seconds: 1));
-      if (!_foreground || !widget.active) continue;
-      final status = await Parasite.syncStatus(id.toString());
-      if (!status.ok) {
-        _showSync('暂时读不到同步进度，已保留产物列表');
-        continue;
-      }
-      final value = jsonDecode(status.stdout) as Map;
-      if (value['request_id'] != id) continue;
-      final progress = value['progress'] as Map?;
-      final processed = progress?['processed'];
-      _showSync(
-        value['state'] == 'queued'
-            ? '后台同步已排队，产物列表仍可使用'
-            : '正在后台同步${processed is num ? ' · 已处理 $processed 项' : ''}',
-      );
-      if (value['state'] == 'done' || value['state'] == 'error') {
-        final failed = value['state'] == 'error';
-        _showSync(failed ? '后台同步失败，已保留产物列表，可重新刷新' : '后台同步完成');
-        if (failed) appState.setOutput('后台同步失败，可重新刷新');
-        complete = true;
-        break;
-      }
-    }
-    if (!complete) {
+    await _pollSync();
+  }
+
+  /// Progress polling rides the page's 1s lifecycle timer: no wakeups while the
+  /// app is backgrounded or the artifacts tab is hidden.
+  Future<void> _pollSync() async {
+    final id = _syncRequestId;
+    if (id == null || !mounted || !_foreground || !widget.active) return;
+    if (++_syncTicks >= 600) {
+      _syncRequestId = null;
       _showSync('后台同步仍在进行，可刷新查询，已保留产物列表');
       appState.setOutput('后台同步仍在进行，已保留产物列表');
+      return;
     }
-    await appState.refresh();
+    final status = await Parasite.syncStatus(id);
+    if (_syncRequestId != id || !mounted) return;
+    if (!status.ok) {
+      _showSync('暂时读不到同步进度，已保留产物列表');
+      return;
+    }
+    final value = jsonDecode(status.stdout) as Map;
+    if (value['request_id'].toString() != id) return;
+    final processed = (value['progress'] as Map?)?['processed'];
+    _showSync(
+      value['state'] == 'queued'
+          ? '后台同步已排队，产物列表仍可使用'
+          : '正在后台同步${processed is num ? ' · 已处理 $processed 项' : ''}',
+    );
+    if (value['state'] == 'done' || value['state'] == 'error') {
+      final failed = value['state'] == 'error';
+      _showSync(failed ? '后台同步失败，已保留产物列表，可重新刷新' : '后台同步完成');
+      if (failed) appState.setOutput('后台同步失败，可重新刷新');
+      _syncRequestId = null;
+      await appState.refresh();
+    }
   }
 
   bool _foreground = true;
@@ -170,6 +177,7 @@ class CapturesPageState extends State<CapturesPage>
           _notifications = notifications;
         });
       }
+      await _pollSync();
     } catch (_) {
     } finally {
       _polling = false;
