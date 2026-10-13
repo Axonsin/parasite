@@ -146,12 +146,6 @@ class _PreviewBackend {
 
   Map<String, dynamic> snapshot() => {
     'api': 4,
-    'capabilities': {
-      'fast_control': true,
-      'layer_sources': true,
-      'about': true,
-      'launch_profiles': true,
-    },
     'module': {'version': 'v0.7.0', 'dir': '/data/adb/modules/parasite'},
     'config': {
       ...config,
@@ -412,9 +406,6 @@ class _PreviewBackend {
         await Future<void>.delayed(const Duration(milliseconds: 350));
         armed = args[1] == 'arm';
         return reply({'code': 0, 'output': '模拟操作完成', 'state': snapshot()});
-      case 'arm':
-      case 'disarm':
-        armed = args.first == 'arm';
       case 'launch-info':
         return reply({
           'package': args[1],
@@ -422,8 +413,6 @@ class _PreviewBackend {
               '${args[1]}/com.unity3d.player.UnityPlayerActivity',
           'override_activity': launchProfiles[args[1]] ?? '',
           'extra_arguments': launchArguments[args[1]] ?? '',
-          'extra_arguments_supported': true,
-          'extra_arguments_toggle_supported': true,
           'extra_arguments_enabled': launchArgumentsEnabled[args[1]] == true
               ? 1
               : 0,

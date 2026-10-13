@@ -12,9 +12,8 @@ import 'package:parasite_console/settings_widgets.dart';
 import 'package:parasite_console/parasite.dart';
 
 final sha = 'a' * 64;
-Map<String, dynamic> statusFixture({bool about = true, String? hash}) => {
+Map<String, dynamic> statusFixture({String? hash}) => {
   'api': 4,
-  'capabilities': {'about': about},
   'module': {'version': 'v0.5.0', 'dir': '/data/adb/modules/parasite'},
   'config': {
     'targets': 'com.example.a',
@@ -251,18 +250,6 @@ void main() {
     expect(controller.snapshot.errors, contains('App / 手机环境'));
     controller.dispose();
   });
-  test('old module reads status without invoking unsupported about', () async {
-    currentStatus = statusFixture(about: false)..['api'] = 3;
-    final controller = AboutController();
-    await controller.refresh();
-    expect(controller.snapshot.status, null);
-    expect(controller.snapshot.errors['模块'], contains('升级'));
-    expect(
-      calls.where((c) => (c.arguments as Map?)?['args']?.first == 'about'),
-      isEmpty,
-    );
-    controller.dispose();
-  });
   test('refresh invalidates provenance after SO replacement and never mutates module', () async {
     final controller = AboutController();
     await controller.refresh();
@@ -272,10 +259,7 @@ void main() {
     expect(controller.snapshot.provenance.verified, false);
     for (final call in calls.where((c) => c.method == 'exec')) {
       final args = call.arguments as Map;
-      expect(
-        (args['args'] as List?)?.first ?? args['cmd'],
-        anyOf('status', 'about'),
-      );
+      expect((args['args'] as List?)?.first ?? args['cmd'], 'about');
     }
     controller.dispose();
   });

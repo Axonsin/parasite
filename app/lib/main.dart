@@ -89,7 +89,6 @@ class AppState extends ChangeNotifier {
 
   /// Detects an install repair that is still running module-side (app relaunch, resume).
   Future<void> checkRepairJob() async {
-    if (state?.repairInstall != true) return;
     if (_repairPolling) return; // a poll loop is already attached
     try {
       final s = await Parasite.repairStatus();
@@ -327,28 +326,22 @@ class AppState extends ChangeNotifier {
     output = '$label …';
     notifyListeners();
     try {
+      final r = await Parasite.control(desired);
+      Map<String, dynamic>? response;
+      try {
+        response = (jsonDecode(r.stdout) as Map).cast<String, dynamic>();
+      } catch (_) {}
+      output = '$label\n${response?['output'] ?? r.text}';
       var applied = false;
-      if (operationState?.fastControl == true) {
-        final r = await Parasite.control(desired);
-        Map<String, dynamic>? response;
-        try {
-          response = (jsonDecode(r.stdout) as Map).cast<String, dynamic>();
-        } catch (_) {}
-        output = '$label\n${response?['output'] ?? r.text}';
-        if (response?['state'] is Map) {
-          state = operationState!.withControl(
-            (response!['state'] as Map).cast<String, dynamic>(),
-          );
-          statusError = '';
-          agentReady = true;
-          _statusRevision++;
-          applied = r.ok && state?.armed == desired;
-        } else {
-          await _refreshAfterMutation();
-        }
+      if (response?['state'] is Map) {
+        state = operationState!.withControl(
+          (response!['state'] as Map).cast<String, dynamic>(),
+        );
+        statusError = '';
+        agentReady = true;
+        _statusRevision++;
+        applied = r.ok && state?.armed == desired;
       } else {
-        final r = await (desired ? Parasite.arm() : Parasite.disarm());
-        output = '$label\n${r.text}';
         await _refreshAfterMutation();
         applied = r.ok && state?.armed == desired;
       }
@@ -542,12 +535,6 @@ class ControlPage extends StatelessWidget {
         children: [
           if (appState.statusError.isNotEmpty)
             WarningCard(text: '${appState.statusError}${appState.statusUpdatedAt == null ? '' : '\n最近有效状态：${appState.statusUpdatedAt!.toLocal()}'}'),
-          if (s != null && s.api < Parasite.supportedApi)
-            WarningCard(
-              text:
-                  '模块 API 版本 ${s.api} 太旧（本应用需要 ${Parasite.supportedApi}）。'
-                  '请重新刷入最新的模块 zip，然后重启本应用。',
-            ),
           if (s != null && !s.layerPropTrigger)
             const WarningCard(
               text:
@@ -708,7 +695,6 @@ class _Actions extends StatefulWidget {
 Future<bool> showRepairConfirmDialog(
   BuildContext context,
   InstallState install, {
-  required bool repairSupported,
   bool pairipUnknown = false,
 }) {
   // the reinstall itself may rewrite the installer attribution (even for store installs), so
@@ -725,8 +711,7 @@ Future<bool> showRepairConfirmDialog(
         '但需要约 2 倍安装包大小的临时空间。'
         '${spoofNeeded ? '\n\n${pairipUnknown ? '该应用的 PairIP 状态未知' : '该应用带 PairIP 启动校验'}：重装可能改写安装来源，届时需要恢复，'
             '期间系统界面会黑屏约 30–60 秒，本应用会被系统关闭，完成后重新打开即可。' : ''}'
-        '\n\n${repairSupported ? '开始后请保持设备通电，流程结束前不要强行重启。'
-            : '当前模块版本过旧，不支持自动修复，请先升级模块至 v0.11+ 并重启本应用。'}',
+        '\n\n开始后请保持设备通电，流程结束前不要强行重启。',
       ),
       actions: [
         TextButton(
@@ -734,7 +719,7 @@ Future<bool> showRepairConfirmDialog(
           child: const Text('取消'),
         ),
         FilledButton(
-          onPressed: repairSupported ? () => Navigator.of(context).pop(true) : null,
+          onPressed: () => Navigator.of(context).pop(true),
           child: const Text('开始修复'),
         ),
       ],
@@ -834,7 +819,6 @@ class _RepairBanner extends StatelessWidget {
                 final proceed = await showRepairConfirmDialog(
                   context,
                   install,
-                  repairSupported: current.repairInstall,
                   pairipUnknown: probe == null || probe.pairipUnknown,
                 );
                 if (proceed) await appState.startRepair(current.first!.package);
@@ -902,7 +886,6 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
         final proceed = await showRepairConfirmDialog(
           context,
           install,
-          repairSupported: appState.state?.repairInstall ?? false,
           pairipUnknown: install.pairipUnknown,
         );
         if (!proceed || !context.mounted) return;
@@ -937,9 +920,6 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
     );
     if (picked != null && !appState.busy && appState.state?.armed == false) {
       await appState.run('设置目标 ${picked.package}', () async {
-        if ((state?.api ?? 0) < 3) {
-          return Parasite.setKey('targets', picked.package);
-        }
         final added = await Parasite.addTarget(picked.package);
         if (!added.ok) return added;
         return Parasite.selectTarget(picked.package);
@@ -1018,7 +998,6 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               LaunchActivityEditor(
                 key: _activityKey,
                 package: state!.first!.package,
-                supported: state!.launchProfiles,
                 busy: busy,
                 refreshToken: state,
                 onSave: _saveActivity,

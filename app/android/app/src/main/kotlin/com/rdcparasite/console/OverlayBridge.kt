@@ -2,7 +2,6 @@ package com.rdcparasite.console
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.graphics.Color
 import android.text.SpannableString
 import android.text.Spanned
@@ -61,7 +60,7 @@ object OverlayBridge {
                 "connecting" -> "连接中"
                 "busy" -> "上次连接被 ${control.optString("client", "其他客户端")} 占用"
                 "error" -> "连接状态读取失败"
-                else -> if (j.optJSONObject("capabilities")?.optBoolean("live_target_control") != true) "连接控制需升级 v0.8.0 模块" else control?.optString("message").orEmpty().ifBlank { "未连接" }
+                else -> control?.optString("message").orEmpty().ifBlank { "未连接" }
             }
             val apis = control?.optJSONArray("apis")
             val apiText = (0 until (apis?.length() ?: 0)).joinToString(" · ") {
@@ -85,12 +84,7 @@ object OverlayBridge {
     }
 
     fun start(context: Context) {
-        val i = Intent(context, OverlayService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(i)
-        } else {
-            context.startService(i)
-        }
+        context.startForegroundService(Intent(context, OverlayService::class.java))
     }
 
     fun stop(context: Context) {

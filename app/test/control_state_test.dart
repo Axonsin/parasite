@@ -6,9 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
 
-Map<String, dynamic> snapshot({bool armed = false, bool fast = true}) => {
+Map<String, dynamic> snapshot({bool armed = false}) => {
   'api': 4,
-  'capabilities': {'fast_control': fast},
   'armed': armed,
   'config': {
     'targets': 'com.example.game',
@@ -137,24 +136,10 @@ void main() {
     model.dispose();
   });
 
-  test(
-    'legacy module confirms the operation using one fresh full snapshot',
-    () async {
-      command = (args) async => args['cmd'] == 'arm'
-          ? reply('legacy arm')
-          : reply(snapshot(armed: true, fast: false));
-      final model = AppState()
-        ..state = ParasiteState.fromJson(snapshot(fast: false));
-      await model.setArmed(true);
-      expect(model.state!.armed, true);
-      expect(execs.map((e) => e['cmd']), ['arm', 'status']);
-      model.dispose();
-    },
-  );
   test('failed refresh during arm preserves operation snapshot and successful control wins', () async {
     final completion = Completer<Map<String, dynamic>>();
     command = (args) => args['cmd'] == 'status'
-      ? Future.value(reply('', code: -2)) : completion.future;
+        ? Future.value(reply('', code: -2)) : completion.future;
     final model = AppState()..state = ParasiteState.fromJson(snapshot());
     final operation = model.setArmed(true);
     await model.refresh();

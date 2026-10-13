@@ -195,7 +195,7 @@ class AppEntry {
   );
 }
 
-/// Install-source probe of one target (rdoc.sh status targets[].install). Old modules omit it.
+/// Install-source probe of one target (rdoc.sh status targets[].install).
 class InstallState {
   final String fs; // none | normal | incremental-fs
   final String installer; // recorded installer package, 'none' when absent
@@ -229,14 +229,14 @@ class TargetState {
   final bool deployed;
   final String libdir;
   final String pid;
-  final InstallState? install;
+  final InstallState install;
   const TargetState({
     required this.package,
     required this.installed,
     required this.deployed,
     required this.libdir,
     required this.pid,
-    this.install,
+    required this.install,
   });
 
   bool get running => pid.isNotEmpty;
@@ -247,9 +247,9 @@ class TargetState {
     deployed: (m['deployed'] as bool?) ?? false,
     libdir: (m['libdir'] as String?) ?? '',
     pid: ((m['pid'] as String?) ?? '').trim(),
-    install: (m['install'] as Map?) == null
-        ? null
-        : InstallState.fromMap((m['install'] as Map).cast<String, dynamic>()),
+    install: InstallState.fromMap(
+      ((m['install'] as Map?) ?? const {}).cast<String, dynamic>(),
+    ),
   );
 }
 
@@ -348,19 +348,14 @@ class LaunchInfo {
   final String overrideActivity;
   final String warning;
   final String extraArguments;
-  final bool extraArgumentsSupported;
   final bool extraArgumentsEnabled;
-  final bool extraArgumentsToggleSupported;
   LaunchInfo.fromJson(Map<String, dynamic> value)
     : package = value['package'] as String,
       defaultActivity = value['default_activity'] as String? ?? '',
       overrideActivity = value['override_activity'] as String? ?? '',
       warning = value['warning'] as String? ?? '',
       extraArguments = value['extra_arguments'] as String? ?? '',
-      extraArgumentsSupported = value['extra_arguments_supported'] == true,
-      extraArgumentsEnabled = value['extra_arguments_enabled'] == 1,
-      extraArgumentsToggleSupported =
-          value['extra_arguments_toggle_supported'] == true;
+      extraArgumentsEnabled = value['extra_arguments_enabled'] == 1;
 }
 
 /// Parsed `rdoc.sh status` snapshot.
@@ -392,7 +387,6 @@ class ParasiteState {
   final String configuredOverlay;
   final String launchActivity;
   final bool agentEnabled;
-  final bool fastControl;
   final Map<String, dynamic> snapshot;
 
   const ParasiteState({
@@ -423,7 +417,6 @@ class ParasiteState {
     this.configuredOverlay = 'unset',
     this.launchActivity = '',
     this.agentEnabled = true,
-    this.fastControl = false,
     this.snapshot = const {},
   });
 
@@ -446,21 +439,17 @@ class ParasiteState {
     });
   }
 
-  bool get layerSources => (snapshot['capabilities'] as Map?)?['layer_sources'] == true;
-  Map<String, dynamic> get layerSelection => (snapshot['layer_selection'] as Map?)?.cast<String, dynamic>() ?? {};
-  bool layerFeature(String feature) {
-    if (!layerSources) return feature == 'prop_trigger' ? layerPropTrigger : true;
-    final features = layerSelection['features'] as Map? ?? {};
-    return features[feature] == true;
-  }
-  String get effectiveTriggerMode => layerSelection['effective_trigger_mode'] as String? ?? triggerMode;
+  Map<String, dynamic> get layerSelection =>
+      (snapshot['layer_selection'] as Map?)?.cast<String, dynamic>() ?? {};
 
-  bool get launchProfiles =>
-      (snapshot['capabilities'] as Map?)?['launch_profiles'] == true;
-
-  /// Module advertises the repair-start/status/cancel command family (v0.11+).
-  bool get repairInstall =>
-      (snapshot['capabilities'] as Map?)?['repair_install'] == true;
+  /// Layer features of the currently selected source (rdoc.sh layer_selection.features).
+  bool layerFeature(String feature) =>
+      ((snapshot['layer_selection'] as Map?)?['features'] as Map?)?[feature] ==
+      true;
+  String get effectiveTriggerMode =>
+      (snapshot['layer_selection'] as Map?)?['effective_trigger_mode']
+          as String? ??
+      triggerMode;
 
   InstallState? get activeInstall => first?.install;
 
@@ -478,7 +467,6 @@ class ParasiteState {
     String asStr(dynamic v) => v == null ? '' : '$v';
     return ParasiteState(
       snapshot: Map.unmodifiable(j),
-      fastControl: (j['capabilities'] as Map?)?['fast_control'] == true,
       api: asInt(j['api']),
       moduleVersion: asStr(mod['version']),
       moduleDir: asStr(mod['dir']),
@@ -570,8 +558,6 @@ class Parasite {
     }
   }
 
-  static Future<ExecResult> arm() => _run('arm', timeoutMs: 90000);
-  static Future<ExecResult> disarm() => _run('disarm', timeoutMs: 60000);
   static Future<ExecResult> control(bool armed) => Bridge.moduleArgs([
     'control',
     armed ? 'arm' : 'disarm',
@@ -643,7 +629,7 @@ class Parasite {
 
   static Future<ExecResult> deleteAll() =>
       Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);
-  static Future<ExecResult> syncCaptures({bool realtime = false}) => _run(realtime ? 'capture sync-start' : 'capture sync');
+  static Future<ExecResult> syncCaptures() => _run('capture sync-start');
   static Future<ExecResult> syncStatus([String? requestId]) => Bridge.moduleArgs(['capture', 'sync-status', ?requestId]);
 
   /// Starts the install-repair job for [package]. The command returns as soon as the precheck
@@ -771,8 +757,14 @@ class RepairJobState {
     this.spoof = false,
   });
 
+  /// An empty state means the payload was not a repair job at all (e.g. another
+  /// command's JSON), never an in-flight job - the module always reports a
+  /// concrete state for a real job.
   bool get active =>
-      state != 'done' && state != 'error' && state != 'cancelled';
+      state.isNotEmpty &&
+      state != 'done' &&
+      state != 'error' &&
+      state != 'cancelled';
 
   String get phaseText {
     const names = {

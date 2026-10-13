@@ -315,26 +315,13 @@ class AboutController extends ChangeNotifier {
       }(),
       () async {
         try {
-          var known = snapshot.status ?? statusHint?.call();
-          if (infoMap(known?.snapshot['capabilities'])['about'] != true) {
-            known = await Parasite.status();
-            if (known == null) {
-              errors['模块'] = Parasite.statusError;
-              return;
-            }
+          final result = await Bridge.moduleArgs(['about'], timeoutMs: 30000);
+          if (result.code != 0) throw StateError(result.text);
+          detail = infoMap(jsonDecode(result.stdout));
+          if (detail['schema'] != 1 || detail['status'] is! Map) {
+            throw const FormatException('模块关于信息格式无效');
           }
-          if (infoMap(known?.snapshot['capabilities'])['about'] == true) {
-            final result = await Bridge.moduleArgs(['about'], timeoutMs: 30000);
-            if (result.code != 0) throw StateError(result.text);
-            detail = infoMap(jsonDecode(result.stdout));
-            if (detail['schema'] != 1 || detail['status'] is! Map) {
-              throw const FormatException('模块关于信息格式无效');
-            }
-            status = ParasiteState.fromJson(infoMap(detail['status']));
-          } else {
-            status = known;
-            errors['模块扩展信息'] = '当前模块不支持 about，请升级模块；已有状态仍可查看。';
-          }
+          status = ParasiteState.fromJson(infoMap(detail['status']));
         } catch (e) {
           errors['模块'] = '$e';
         }

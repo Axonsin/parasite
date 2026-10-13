@@ -45,11 +45,11 @@ void main() {
         'pid': '',
         'install': {'fs': 'incremental-fs', 'installer': 'none', 'pairip': true},
       });
-      expect(t.install?.incremental, isTrue);
-      expect(t.install?.pairip, isTrue);
+      expect(t.install.incremental, isTrue);
+      expect(t.install.pairip, isTrue);
     });
 
-    test('tolerates modules that omit install', () {
+    test('an empty probe object reads as unknown filesystem', () {
       final t = TargetState.fromMap({
         'package': 'com.example.game',
         'installed': true,
@@ -57,16 +57,16 @@ void main() {
         'libdir': '/data/app/x/lib/arm64',
         'pid': '123',
       });
-      expect(t.install, isNull);
+      expect(t.install.fs, 'none');
+      expect(t.install.incremental, isFalse);
     });
   });
 
-  group('ParasiteState repair capability', () {
-    test('exposes repair_install and the active target probe', () {
+  group('ParasiteState active target probe', () {
+    test('exposes the active target probe', () {
       final s = ParasiteState.fromJson({
         'api': 4,
         'armed': false,
-        'capabilities': {'repair_install': true},
         'config': {
           'targets': 'com.example.game',
           'active_target': 'com.example.game',
@@ -86,20 +86,8 @@ void main() {
           },
         ],
       });
-      expect(s.repairInstall, isTrue);
       expect(s.activeInstall?.incremental, isTrue);
       expect(s.activeInstall?.pairip, isTrue);
-    });
-
-    test('absent capability reads as unsupported', () {
-      final s = ParasiteState.fromJson({
-        'api': 4,
-        'armed': false,
-        'capabilities': <String, dynamic>{},
-        'config': {'targets': 'com.example.game'},
-      });
-      expect(s.repairInstall, isFalse);
-      expect(s.activeInstall, isNull);
     });
   });
 

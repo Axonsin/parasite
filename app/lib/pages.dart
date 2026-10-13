@@ -63,50 +63,46 @@ class CapturesPageState extends State<CapturesPage>
     }
   }
 
-  Future<void> _startSync(bool realtime) async {
+  Future<void> _startSync() async {
     _showSync('正在准备后台同步…');
-    final result = await Parasite.syncCaptures(realtime: realtime);
+    final result = await Parasite.syncCaptures();
     if (!result.ok) {
       _showSync('后台同步未提交，已保留产物列表');
       appState.setOutput(result.text);
       return;
     }
-    if (realtime) {
-      final accepted = jsonDecode(result.stdout) as Map;
-      final id = accepted['request_id'];
-      _showSync('后台同步已排队，产物列表仍可使用');
-      var complete = false;
-      for (var i = 0; i < 600 && mounted; i++) {
-        await Future<void>.delayed(const Duration(seconds: 1));
-        if (!_foreground || !widget.active) continue;
-        final status = await Parasite.syncStatus(id.toString());
-        if (!status.ok) {
-          _showSync('暂时读不到同步进度，已保留产物列表');
-          continue;
-        }
-        final value = jsonDecode(status.stdout) as Map;
-        if (value['request_id'] != id) continue;
-        final progress = value['progress'] as Map?;
-        final processed = progress?['processed'];
-        _showSync(
-          value['state'] == 'queued'
-              ? '后台同步已排队，产物列表仍可使用'
-              : '正在后台同步${processed is num ? ' · 已处理 $processed 项' : ''}',
-        );
-        if (value['state'] == 'done' || value['state'] == 'error') {
-          final failed = value['state'] == 'error';
-          _showSync(failed ? '后台同步失败，已保留产物列表，可重新刷新' : '后台同步完成');
-          if (failed) appState.setOutput('后台同步失败，可重新刷新');
-          complete = true;
-          break;
-        }
+    final accepted = jsonDecode(result.stdout) as Map;
+    final id = accepted['request_id'];
+    _showSync('后台同步已排队，产物列表仍可使用');
+    var complete = false;
+    for (var i = 0; i < 600 && mounted; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!_foreground || !widget.active) continue;
+      final status = await Parasite.syncStatus(id.toString());
+      if (!status.ok) {
+        _showSync('暂时读不到同步进度，已保留产物列表');
+        continue;
       }
-      if (!complete) {
-        _showSync('后台同步仍在进行，可刷新查询，已保留产物列表');
-        appState.setOutput('后台同步仍在进行，已保留产物列表');
+      final value = jsonDecode(status.stdout) as Map;
+      if (value['request_id'] != id) continue;
+      final progress = value['progress'] as Map?;
+      final processed = progress?['processed'];
+      _showSync(
+        value['state'] == 'queued'
+            ? '后台同步已排队，产物列表仍可使用'
+            : '正在后台同步${processed is num ? ' · 已处理 $processed 项' : ''}',
+      );
+      if (value['state'] == 'done' || value['state'] == 'error') {
+        final failed = value['state'] == 'error';
+        _showSync(failed ? '后台同步失败，已保留产物列表，可重新刷新' : '后台同步完成');
+        if (failed) appState.setOutput('后台同步失败，可重新刷新');
+        complete = true;
+        break;
       }
-    } else {
-      _showSync('后台同步完成');
+    }
+    if (!complete) {
+      _showSync('后台同步仍在进行，可刷新查询，已保留产物列表');
+      appState.setOutput('后台同步仍在进行，已保留产物列表');
     }
     await appState.refresh();
   }
@@ -177,16 +173,11 @@ class CapturesPageState extends State<CapturesPage>
   Widget build(BuildContext context) {
     final state = appState.state;
     final caps = state?.captures ?? const <CaptureFile>[];
-    final modern = (state?.api ?? 0) == 4;
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     return RefreshIndicator(
       onRefresh: () async {
         await appState.refresh();
-        final realtime =
-            (appState.state?.snapshot['capabilities']
-                as Map?)?['realtime_control'] ==
-            true;
-        _syncTask ??= _startSync(realtime)
+        _syncTask ??= _startSync()
             .catchError((Object error) {
               _showSync('暂时读不到同步结果，已保留产物列表，可刷新查询');
               appState.setOutput('后台同步失败：$error');
@@ -211,7 +202,7 @@ class CapturesPageState extends State<CapturesPage>
                     ),
                   ),
                   TextButton.icon(
-                    onPressed: appState.busy || caps.isEmpty || !modern
+                    onPressed: appState.busy || caps.isEmpty
                         ? null
                         : () async {
                             final ok = await showDialog<bool>(
@@ -257,13 +248,7 @@ class CapturesPageState extends State<CapturesPage>
               padding: EdgeInsets.all(24),
               child: Center(child: Text('还没有截帧产物')),
             ),
-          if (!modern)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('请同步升级 App 与模块至 API 4 后操作产物'),
-            ),
-          if (modern &&
-              _notifications.isNotEmpty &&
+          if (_notifications.isNotEmpty &&
               (_notifications['enabled'] != true ||
                   _notifications['exportChannelEnabled'] != true))
             Padding(
@@ -276,8 +261,7 @@ class CapturesPageState extends State<CapturesPage>
             ),
           ...buildCaptureTimeline(
             caps,
-            modern ? _jobs : const <Map<String, dynamic>>[],
-            modern: modern,
+            _jobs,
             captureWrapper: (file, tile) => Container(
               key: _captureKeys.putIfAbsent(file.identity, GlobalKey.new),
               decoration: _highlighted == file.identity
@@ -296,12 +280,10 @@ class CapturesPageState extends State<CapturesPage>
 /// The artifacts page is one timeline: capture tiles and export records
 /// interleaved by their timestamps, newest first, every target together. A tie
 /// puts the export record first because exporting a capture always happens
-/// after the capture itself. Export records only join on API 3 (the store the
-/// modern export flow writes); older modules keep the plain capture list.
+/// after the capture itself.
 List<Widget> buildCaptureTimeline(
   Iterable<CaptureFile> captures,
   Iterable<Map<String, dynamic>> jobs, {
-  bool modern = true,
   Widget Function(CaptureFile, Widget)? captureWrapper,
 }) {
   final entries = <(int, int, Widget)>[
@@ -309,7 +291,7 @@ List<Widget> buildCaptureTimeline(
       (
         c.mtime,
         1,
-        captureWrapper?.call(c, CaptureTile(key: ValueKey(c.identity), capture: c, modern: modern)) ?? CaptureTile(key: ValueKey(c.identity), capture: c, modern: modern),
+        captureWrapper?.call(c, CaptureTile(key: ValueKey(c.identity), capture: c)) ?? CaptureTile(key: ValueKey(c.identity), capture: c),
       ),
     for (final j in jobs)
       (
@@ -323,8 +305,7 @@ List<Widget> buildCaptureTimeline(
 
 class CaptureTile extends StatefulWidget {
   final CaptureFile capture;
-  final bool modern;
-  const CaptureTile({super.key, required this.capture, required this.modern});
+  const CaptureTile({super.key, required this.capture});
   @override
   State<CaptureTile> createState() => _CaptureTileState();
 }
@@ -334,9 +315,7 @@ class _CaptureTileState extends State<CaptureTile> {
   @override
   void initState() {
     super.initState();
-    if (widget.modern) {
-      _thumbnail = Bridge.thumbnail(widget.capture).catchError((_) => null);
-    }
+    _thumbnail = Bridge.thumbnail(widget.capture).catchError((_) => null);
   }
 
   @override
@@ -345,7 +324,7 @@ class _CaptureTileState extends State<CaptureTile> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onLongPress: widget.modern ? _showActions : null,
+        onLongPress: _showActions,
         child: Column(
           children: [
             ListTile(
@@ -403,17 +382,16 @@ class _CaptureTileState extends State<CaptureTile> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    if (widget.modern)
-                      IconButton(
-                        key: const ValueKey('capture-more'),
-                        tooltip: '更多操作 ${c.name}',
-                        icon: const Icon(Icons.more_vert),
-                        onPressed: appState.busy ? null : _showActions,
-                      ),
+                    IconButton(
+                      key: const ValueKey('capture-more'),
+                      tooltip: '更多操作 ${c.name}',
+                      icon: const Icon(Icons.more_vert),
+                      onPressed: appState.busy ? null : _showActions,
+                    ),
                     IconButton(
                       icon: const Icon(Icons.delete_outline),
                       tooltip: '删除 ${c.name}',
-                      onPressed: appState.busy || !widget.modern
+                      onPressed: appState.busy
                           ? null
                           : () => appState.run(
                               '删除 ${c.name}',
@@ -1047,29 +1025,28 @@ class SettingsPage extends StatelessWidget {
               subtitle: '当前捕获层需要 bundled 扩展，原设置已保留',
               enabled: false,
             ),
-          if ((s.snapshot['capabilities'] as Map?)?['compatibility'] == true)
-            CompatibilitySettings(
-              state:
-                  (s.snapshot['compatibility'] as Map?)
-                      ?.cast<String, dynamic>() ??
-                  {},
-              disabled: appState.busy,
-              armed: s.armed,
-              shortHookSupported: s.layerFeature('short_hook'),
-              pending: appState.compatPending(s.activeTarget),
-              onChanged: (key, value) {
-                appState.run('保存兼容设置', () async {
-                  final result = await Bridge.moduleArgs([
-                    'compat-set',
-                    s.activeTarget,
-                    key,
-                    value,
-                  ]);
-                  if (result.ok) appState.markCompatEdited(s.activeTarget);
-                  return result;
-                });
-              },
-            ),
+          CompatibilitySettings(
+            state:
+                (s.snapshot['compatibility'] as Map?)
+                    ?.cast<String, dynamic>() ??
+                {},
+            disabled: appState.busy,
+            armed: s.armed,
+            shortHookSupported: s.layerFeature('short_hook'),
+            pending: appState.compatPending(s.activeTarget),
+            onChanged: (key, value) {
+              appState.run('保存兼容设置', () async {
+                final result = await Bridge.moduleArgs([
+                  'compat-set',
+                  s.activeTarget,
+                  key,
+                  value,
+                ]);
+                if (result.ok) appState.markCompatEdited(s.activeTarget);
+                return result;
+              });
+            },
+          ),
           SettingsSection(
             title: '捕获层管理',
             children: [
@@ -1119,19 +1096,18 @@ class SettingsPage extends StatelessWidget {
             title: '后台与通知',
             children: [
               _captureNotificationRow(),
-              if (s.api >= 3)
-                SettingsToggle(
-                  key: const ValueKey('agent'),
-                  label: '开机启动 root 代理',
-                  description: '后续开机时自动启动；关闭不会停止当前正在运行的代理',
-                  value: s.agentEnabled,
-                  onChanged: appState.busy
-                      ? null
-                      : (enabled) => appState.run(
-                          '开机代理 = ${enabled ? 1 : 0}',
-                          () => Parasite.setKey('agent', enabled ? '1' : '0'),
-                        ),
-                ),
+              SettingsToggle(
+                key: const ValueKey('agent'),
+                label: '开机启动 root 代理',
+                description: '后续开机时自动启动；关闭不会停止当前正在运行的代理',
+                value: s.agentEnabled,
+                onChanged: appState.busy
+                    ? null
+                    : (enabled) => appState.run(
+                        '开机代理 = ${enabled ? 1 : 0}',
+                        () => Parasite.setKey('agent', enabled ? '1' : '0'),
+                      ),
+              ),
               SettingsRow(
                 title: '系统通知设置',
                 subtitle: '管理通知权限与通知渠道',
@@ -1216,11 +1192,7 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
     final s = appState.state!;
     final selected = s.layerSelection;
     final locked =
-        appState.busy ||
-        s.armed ||
-        selected['locked'] == true ||
-        !s.layerSources ||
-        _scanning;
+        appState.busy || s.armed || selected['locked'] == true || _scanning;
     final deployments = selected['deployments'] as List? ?? [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1235,12 +1207,6 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
           },
           onChanged: (value) => _select(value),
         ),
-        if (!s.layerSources)
-          const SettingsRow(
-            title: '来源选择需要升级模块',
-            subtitle: '请升级至支持捕获层来源的模块',
-            enabled: false,
-          ),
         if (s.armed || selected['locked'] == true)
           const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标附加并断开连接'),
         if (selected['source'] == 'extended') ...[
@@ -1286,11 +1252,6 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
             title: '实际已投送 · ${(item as Map)['target']}',
             subtitle:
                 '${item['source']} · ${item['package']}\n${item['version']}\n${item['sha256']}',
-          ),
-        if ((selected['migration_notice'] ?? '').toString().isNotEmpty)
-          SettingsRow(
-            title: '升级提示',
-            subtitle: '${selected['migration_notice']}',
           ),
       ],
     );

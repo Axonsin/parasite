@@ -59,17 +59,7 @@ def main():
   path=COLLECT+'/'+prefix+'.rdc';d.root('cp '+shlex.quote(source['path'])+' '+path);d.run('capture','sync')
   fixture=next(c for c in d.status()['captures'] if c['path']==path)
   d.root('mkdir -p '+PRIVATE+'/exports')
-  # Old records: only an exact unique match gains an ID; ambiguous history stays visible.
-  legacy=dict(fixture,id=uuid.uuid4().hex,state='copying');legacy.pop('capture_id');jobs.append(legacy['id']);write_record(legacy)
-  ambiguous=dict(legacy,id=uuid.uuid4().hex,state='done',name='old-ambiguous.rdc');jobs.append(ambiguous['id']);write_record(ambiguous)
-  for record in [legacy,ambiguous]:d.root('touch -m -t 202001010000 '+PRIVATE+'/exports/'+record['id']+'.json')
   d.adb('shell','am','start','-f','0x10008000','-n',APP+'/.MainActivity');time.sleep(3)
-  for _ in range(40):
-   migrated={r['id']:r for r in records()}
-   if migrated[legacy['id']].get('identity_migrated'):break
-   time.sleep(.5)
-  check('historical unique match migrates and unfinished task is upgrade-aborted',migrated[legacy['id']].get('capture_id')==fixture['capture_id'] and migrated[legacy['id']]['state']=='error',migrated[legacy['id']])
-  check('ambiguous historical record and timestamp are retained',migrated[ambiguous['id']].get('identity_ambiguous') and migrated[ambiguous['id']]['state']=='done' and int(d.root('stat -c %Y '+PRIVATE+'/exports/'+ambiguous['id']+'.json').stdout)==1577808000)
   check('App sees coordinated API 4',any('API 4' in n.get('content-desc','') for n in ui()))
   tap('产物',True);time.sleep(2)
   tap('更多操作 '+fixture['name']);tap('导出到 Download');time.sleep(.3)
@@ -80,7 +70,7 @@ def main():
    if kind=='bad':record.pop('part')
    jobs.append(identity);write_record(record);service(identity)
   for _ in range(90):
-   current=records();new=[r for r in current if r['id'] not in before_ids and r['id'] not in [legacy['id'],ambiguous['id']]]
+   current=records();new=[r for r in current if r['id'] not in before_ids]
    if len(new)>=3 and all(r['state'] in ['done','error','cancelled'] for r in new):break
    time.sleep(.5)
   jobs.extend(r['id'] for r in new if r['id'] not in jobs)

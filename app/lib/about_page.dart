@@ -89,11 +89,8 @@ class _AboutPageState extends State<AboutPage> {
       final snapshot = widget.controller.snapshot;
       final result = await Bridge.moduleArgs([
         'diagnostics',
-        if (infoMap(snapshot.status?.snapshot['capabilities'])['about'] ==
-            true) ...[
-          '--app-summary-base64',
-          base64Encode(utf8.encode(snapshot.summary)),
-        ],
+        '--app-summary-base64',
+        base64Encode(utf8.encode(snapshot.summary)),
       ], timeoutMs: 60000);
       if (mounted) {
         setState(() {

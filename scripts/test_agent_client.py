@@ -39,7 +39,7 @@ fun main(args: Array<String>) {
      if(command=="arm") armCount++
      if(mode=="timeout" && command=="arm" && armCount==1) continue
      if(mode=="queue" && command=="arm") Thread.sleep(800)
-     val body=if(command=="status") "{\"api\":${if(mode=="old")3 else 4},\"config\":{\"trigger_wait\":120,\"trigger_mode\":\"socket\"}}" else "done"
+     val body=if(command=="status") "{\"api\":4,\"config\":{\"trigger_wait\":120,\"trigger_mode\":\"socket\"}}" else "done"
      if(mode=="late" && modern) {
       File(folder,"peer.tmp").writeText(lines[0]+"\n@protocol=4\n@request=wrong-id\n0\nwrong\n")
       Files.move(File(folder,"peer.tmp").toPath(),res.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE); Thread.sleep(180)
@@ -54,7 +54,6 @@ fun main(args: Array<String>) {
  try {
   when(mode) {
    "old-api4" -> { check(AgentClient.exec(ctx,"target list",1000).code == -5); check(commands.toList()==listOf("status")) }
-   "old" -> { check(AgentClient.exec(ctx,"arm",1000).code == -5); check(commands.toList()==listOf("status")) }
    "timeout" -> {
     check(AgentClient.exec(ctx,"arm",1000).code == -2)
     check(AgentClient.exec(ctx,"arm",1000).code == -6); check(armCount==1)
@@ -91,7 +90,6 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
   result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'AgentHarnessKt',name],capture_output=True,text=True,timeout=12)
   self.assertEqual(result.returncode,0,result.stderr); self.assertIn('PASS '+name,result.stdout)
  def test_old_api4_disables_only_new_target_commands(self): self.run_case('old-api4')
- def test_old_module_rejects_mutations(self): self.run_case('old')
  def test_timeout_needs_readonly_reprobe_and_never_retries_mutation(self): self.run_case('timeout')
  def test_bridge_and_agent_queue_use_one_deadline(self): self.run_case('queue')
  def test_late_wrong_request_response_is_ignored(self): self.run_case('late')

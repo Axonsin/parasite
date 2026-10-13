@@ -43,25 +43,6 @@ object ExportStore {
             runCatching { JSONObject(it.readText()).put("updated", it.lastModified() / 1000) }
                 .getOrNull()
         }
-    @Synchronized fun migrate(ctx: Context, captures: org.json.JSONArray) {
-        val current = (0 until captures.length()).map { captures.getJSONObject(it) }
-        for (record in list(ctx)) {
-            if (record.optString("capture_id").isNotEmpty() || record.optBoolean("identity_migrated")) continue
-            val timestamp = file(ctx, record.getString("id")).lastModified()
-            val matches = current.filter { capture ->
-                listOf("package", "origin", "name").all { record.optString(it) == capture.optString(it) } &&
-                    record.optLong("size", -1) == capture.optLong("size") &&
-                    record.optLong("mtime", -1) == capture.optLong("mtime")
-            }
-            if (matches.size == 1) record.put("capture_id", matches.first().getString("capture_id"))
-            else record.put("identity_ambiguous", true)
-            if (record.optString("state") in listOf("queued", "copying", "publishing"))
-                record.put("state", "error").put("error", "升级中止，请重新选择文件导出")
-            record.put("identity_migrated", true)
-            write(ctx, record.getString("id"), record)
-            file(ctx, record.getString("id")).setLastModified(timestamp)
-        }
-    }
     @Synchronized fun delete(ctx: Context, id: String): Boolean {
         // Only terminal records may go: an active job still owns its part file and worker,
         // and its record is the only handle the recovery path has to it.

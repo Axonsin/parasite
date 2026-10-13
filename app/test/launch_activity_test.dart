@@ -20,7 +20,6 @@ void main() {
   late String active;
   late bool armed;
   Future<Map<String, dynamic>> Function(String)? read;
-  bool supported = true;
 
   Map<String, dynamic> info(String package) => {
     'package': package,
@@ -28,13 +27,10 @@ void main() {
     'override_activity': profiles[package] ?? '',
     'warning': '',
     'extra_arguments': arguments[package] ?? '',
-    'extra_arguments_supported': true,
-    'extra_arguments_toggle_supported': true,
     'extra_arguments_enabled': argumentsEnabled[package] == true ? 1 : 0,
   };
   Map<String, dynamic> snapshot() => {
     'api': 4,
-    'capabilities': {'launch_profiles': supported},
     'config': {'targets': '$a $b', 'active_target': active},
     'armed': armed,
     'targets': [
@@ -51,7 +47,6 @@ void main() {
   setUp(() {
     active = a;
     armed = false;
-    supported = true;
     read = null;
     profiles = {};
     arguments = {};
@@ -131,7 +126,6 @@ void main() {
           body: LaunchActivityEditor(
             key: editorKey,
             package: package,
-            supported: supported,
             busy: false,
             onSave: Parasite.setLaunchActivity,
           ),
@@ -277,11 +271,6 @@ void main() {
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(field(tester).decoration!.hintText, '$a/com.engine.DefaultActivity');
-    supported = false;
-    await editor(tester);
-    await tester.pumpAndSettle();
-    expect(field(tester).enabled, false);
-    expect(find.text('保存'), findsNothing);
   });
 
   testWidgets('pending draft supports cancel, save and discard', (
@@ -382,7 +371,6 @@ void main() {
             body: SingleChildScrollView(
               child: LaunchActivityEditor(
                 package: a,
-                supported: true,
                 busy: false,
                 onSave: Parasite.setLaunchActivity,
               ),

@@ -76,7 +76,7 @@ void main() {
 
   Future<void> pumpTile(WidgetTester tester) => tester.pumpWidget(
     const MaterialApp(
-      home: Scaffold(body: SizedBox(width: 400, child: CaptureTile(capture: fixture, modern: true))),
+      home: Scaffold(body: SizedBox(width: 400, child: CaptureTile(capture: fixture))),
     ),
   );
 
@@ -92,7 +92,7 @@ void main() {
   testWidgets('capture timestamp remains readable against a dark card', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: ThemeData.dark(useMaterial3: true),
-      home: const Scaffold(body: CaptureTile(capture: fixture, modern: true)),
+      home: const Scaffold(body: CaptureTile(capture: fixture)),
     ));
     final stamp = tester.widget<Text>(find.text(fixture.stampText));
     final theme = Theme.of(tester.element(find.text(fixture.stampText)));
@@ -129,7 +129,7 @@ void main() {
   testWidgets('collected capture shares straight from the parasite folder', (tester) async {    await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: SizedBox(width: 400, child: CaptureTile(capture: collectedFixture, modern: true)),
+          body: SizedBox(width: 400, child: CaptureTile(capture: collectedFixture)),
         ),
       ),
     );
@@ -201,7 +201,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    // the timeline only merges export records on API 3
     appState.state = ParasiteState.fromJson({
       'api': 4,
       'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},

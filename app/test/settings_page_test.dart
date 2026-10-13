@@ -243,21 +243,9 @@ void main() {
   );
 
   testWidgets(
-    'old module hides unsupported settings; unavailable module retains about',
+    'unavailable module keeps notification settings and about reachable',
     (tester) async {
-      snapshot['api'] = 2;
-      snapshot['capabilities'] = {};
-      appState.state = ParasiteState.fromJson(snapshot);
-      await show(tester);
-      await reach(tester, find.text('后台与通知'));
-      expect(find.byKey(const ValueKey('agent')), findsNothing);
-      expect(find.text('目标应用兼容'), findsNothing);
-      await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
-      await tester.pumpAndSettle();
-      await reach(tester, find.text('来源选择需要升级模块'));
-      expect(find.text('来源选择需要升级模块'), findsOneWidget);
       appState.state = null;
-      await tester.pumpWidget(const SizedBox());
       await show(tester);
       await reach(tester, find.textContaining('读不到模块状态'));
       expect(find.textContaining('读不到模块状态'), findsOneWidget);

@@ -15,7 +15,6 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.content.res.ColorStateList
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -172,11 +171,11 @@ class OverlayService : Service() {
 
     private fun buildNotification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
-            val ch = NotificationChannel(CHANNEL_ID, "悬浮窗", NotificationManager.IMPORTANCE_LOW)
-            ch.description = "Parasite 悬浮窗运行中"
-            nm.createNotificationChannel(ch)
-        }
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "悬浮窗", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Parasite 悬浮窗运行中"
+            }
+        )
         val stop = PendingIntent.getService(
             this, 1, Intent(this, OverlayService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE
@@ -185,8 +184,7 @@ class OverlayService : Service() {
             this, 2, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(this)
+        val b = Notification.Builder(this, CHANNEL_ID)
         return b.setContentTitle("Parasite 悬浮窗")
             .setContentText("点通知回到应用，或在这里关闭悬浮窗")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
@@ -205,12 +203,8 @@ class OverlayService : Service() {
      * button bounds are logged; absent agent requests alone do not diagnose input dispatch.
      */
     private fun baseParams(w: Int, h: Int, flagsExtra: Int): WindowManager.LayoutParams {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else
-            @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val p = WindowManager.LayoutParams(
-            w, h, type,
+            w, h, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or flagsExtra,
             PixelFormat.TRANSLUCENT
@@ -612,7 +606,6 @@ class OverlayService : Service() {
         if (destroyed) return
         if (captureRequestPending || liveStatus.optBoolean("capturing")) { setCommandMessage("正在截帧，完成后请重新选择"); return }
         if (busy) { setCommandMessage("正在执行操作，完成后请重新选择进程"); return }
-        if (!AgentClient.liveTargetControl) { setCommandMessage("请同步升级到 v0.8.0 模块"); return }
         if (liveStatus.optString("state") == "busy" && selectedCandidate != null) {
             val candidate = selectedCandidate!!
             showDialog(AlertDialog.Builder(this).setTitle("接管连接")

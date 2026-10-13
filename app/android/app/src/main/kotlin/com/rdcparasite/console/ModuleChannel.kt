@@ -186,10 +186,6 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                         val r = if (call.argument<Boolean>("fresh") == true && (args == listOf("status") || cmd == "status")) AgentClient.exec(activity, listOf("status", "fresh"), timeout, requestStarted)
                             else if (args != null) AgentClient.exec(activity, args, timeout, requestStarted)
                             else AgentClient.exec(activity, cmd, timeout, requestStarted)
-                        if (r.ok && (args == listOf("status") || cmd == "status")) {
-                            val captures = JSONObject(r.stdout).optJSONArray("captures")
-                            if (captures != null) ExportStore.migrate(activity, captures)
-                        }
                         activity.runOnUiThread {
                             result.success(mapOf("code" to r.code, "stdout" to r.stdout, "stderr" to r.stderr))
                         }
@@ -517,11 +513,10 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
     // ---------------------------------------------------------------- overlay permission
 
-    private fun canDrawOverlays(): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(activity)
+    private fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(activity)
 
     private fun requestOverlayPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(activity)) {
+        if (!Settings.canDrawOverlays(activity)) {
             val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}"))
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             activity.startActivity(i)

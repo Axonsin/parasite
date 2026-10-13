@@ -7,7 +7,6 @@ import 'activity_picker.dart';
 /// Owns the draft separately from the module snapshot and asynchronous default lookup.
 class LaunchActivityEditor extends StatefulWidget {
   final String package;
-  final bool supported;
   final bool busy;
   final Object? refreshToken;
   final Future<ExecResult> Function(
@@ -21,7 +20,6 @@ class LaunchActivityEditor extends StatefulWidget {
   const LaunchActivityEditor({
     super.key,
     required this.package,
-    required this.supported,
     required this.busy,
     required this.onSave,
     this.refreshToken,
@@ -57,8 +55,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
   @override
   void didUpdateWidget(LaunchActivityEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.package != oldWidget.package ||
-        widget.supported != oldWidget.supported) {
+    if (widget.package != oldWidget.package) {
       _controller.clear();
       _argumentsController.clear();
       _savedArguments = '';
@@ -77,7 +74,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
   Future<void> _load() async {
     final generation = ++_generation;
     final package = widget.package;
-    _loading = widget.supported && package.isNotEmpty;
+    _loading = package.isNotEmpty;
     _error = '';
     if (!_loading) return;
     try {
@@ -105,7 +102,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
   }
 
   Future<bool> _save({bool automatic = false}) async {
-    if (_saving || widget.busy || !widget.supported || _info == null) {
+    if (_saving || widget.busy || _info == null) {
       return false;
     }
     final package = widget.package;
@@ -116,12 +113,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
       _error = '';
     });
     try {
-      final result = await widget.onSave(
-        package,
-        value,
-        _info!.extraArgumentsSupported ? arguments : null,
-        _info!.extraArgumentsToggleSupported ? _useArguments : null,
-      );
+      final result = await widget.onSave(package, value, arguments, _useArguments);
       if (!mounted || package != widget.package) return false;
       if (!result.ok) throw Exception(result.text);
       _saved = value;
@@ -211,15 +203,8 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final disabled =
-        !widget.supported ||
-        widget.busy ||
-        _saving ||
-        _loading ||
-        _info == null;
-    final hint = !widget.supported
-        ? '更新模块以按应用保存启动 Activity'
-        : _loading
+    final disabled = widget.busy || _saving || _loading || _info == null;
+    final hint = _loading
         ? '正在解析…'
         : _info?.defaultActivity.isNotEmpty == true
         ? _info!.defaultActivity
@@ -251,10 +236,6 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
                   .withValues(alpha: 0.65),
             ),
             border: const OutlineInputBorder(),
-            helperText: widget.supported
-                ? null
-                : '更新模块以按应用保存启动 Activity',
-            helperMaxLines: 2,
           ),
         ),
         SwitchListTile(
@@ -262,33 +243,26 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
           contentPadding: EdgeInsets.zero,
           title: const Text('使用额外启动参数'),
           value: _useArguments,
-          onChanged: disabled || _info?.extraArgumentsToggleSupported != true
+          onChanged: disabled
               ? null
               : (value) => setState(() => _useArguments = value),
-          subtitle: _info != null && !_info!.extraArgumentsToggleSupported
-              ? const Text('更新模块以使用额外启动参数开关')
-              : null,
         ),
         if (_useArguments) ...[
           const SizedBox(height: 8),
           TextField(
             key: const ValueKey('launch-extra-arguments'),
             controller: _argumentsController,
-            enabled: !disabled && _info?.extraArgumentsSupported == true,
+            enabled: !disabled,
             minLines: 1,
             maxLines: 3,
             autocorrect: false,
             enableSuggestions: false,
             onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               labelText: '额外启动参数',
               floatingLabelBehavior: FloatingLabelBehavior.always,
               hintText: '--es key "value" --ez debug true',
-              border: const OutlineInputBorder(),
-              helperText: _info != null && !_info!.extraArgumentsSupported
-                  ? '更新模块以使用额外启动参数'
-                  : null,
-              helperMaxLines: 2,
+              border: OutlineInputBorder(),
             ),
           ),
         ],
@@ -299,35 +273,34 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         if (_info?.warning.isNotEmpty == true) Text(_info!.warning),
-        if (widget.supported)
-          Wrap(
-            spacing: 8,
-            children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(
+              onPressed: disabled || !_dirty ? null : () => _save(),
+              child: Text(_saving ? '保存中…' : '保存'),
+            ),
+            TextButton(
+              onPressed: disabled || (_saved.isEmpty && !_dirty)
+                  ? null
+                  : () => _save(automatic: true),
+              child: const Text('恢复默认'),
+            ),
+            if (!_loading &&
+                (_info == null ||
+                    _info!.defaultActivity.isEmpty ||
+                    _error.isNotEmpty))
               TextButton(
-                onPressed: disabled || !_dirty ? null : () => _save(),
-                child: Text(_saving ? '保存中…' : '保存'),
-              ),
-              TextButton(
-                onPressed: disabled || (_saved.isEmpty && !_dirty)
+                onPressed: widget.busy || _saving
                     ? null
-                    : () => _save(automatic: true),
-                child: const Text('恢复默认'),
+                    : () {
+                        setState(() {});
+                        _load();
+                      },
+                child: const Text('重试'),
               ),
-              if (!_loading &&
-                  (_info == null ||
-                      _info!.defaultActivity.isEmpty ||
-                      _error.isNotEmpty))
-                TextButton(
-                  onPressed: widget.busy || _saving
-                      ? null
-                      : () {
-                          setState(() {});
-                          _load();
-                        },
-                  child: const Text('重试'),
-                ),
-            ],
-          ),
+          ],
+        ),
       ],
     );
   }
