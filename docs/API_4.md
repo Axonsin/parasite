@@ -1,6 +1,6 @@
 # Parasite v0.7.0 / API 4 / App 0.3.0+3
 
-模块、App、WebUI 和本地工具必须同步更新。App 仅允许 API 4 的操作；旧模块只可读取状态确认版本。通用 `shell` 通道已移除，层扫描使用 `scan-layers`。
+模块、App、WebUI 和本地工具必须同步更新。App 仅允许 API 4 的操作；旧模块只可读取状态确认版本。
 
 ## 捕获身份和存储
 
@@ -15,13 +15,12 @@
 | 操作 | 命令 |
 | --- | --- |
 | 只读完整状态 | `status` |
-| 目录同步/迁移恢复 | `capture sync` / `capture migrate` |
+| 目录同步 | `capture sync` |
 | 删除唯一文件 | `capture delete ID` |
 | 删除全部/按应用删除 | `capture delete-all --all` / `capture delete-all PACKAGE` |
 | 缩略图 | `capture thumbnail ID EXISTING_PRIVATE_OUTPUT` |
 | 导出 | `capture export-start ID EXISTING_PRIVATE_OUTPUT JOB_ID` |
 | 查询/取消导出 | `capture export-status JOB_ID` / `capture export-cancel JOB_ID` |
-| 扫描可导入层 | `scan-layers`，返回 `{ "layers": [...] }` |
 
 全部删除返回 `deleted`、`failed` ID 数组；部分失败返回非零退出码。缩略图/导出输出只能是 App 私有 captures 目录下已有的非符号链接文件。导出持续持有文件描述符占用锁，覆盖复制、源属性复核和两端 SHA-256；被占用文件不能删除、暂不归集。进程退出释放锁，查询可恢复死亡 worker 的错误状态。
 
@@ -45,11 +44,11 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 
 ## 捕获层来源
 
-v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除附加；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
+`layer scan|status|select` 管理来源选择；来源切换需先解除附加。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
 
 ## 安装修复
 
-v0.12.0 / App 0.7.1+8 将四类日志（agent / collect / control / runtime）的落盘位置迁到 App 可见的 `Android/media/com.rdcparasite.console/files/logs/`（写入走 `/data/media/0` lower 路径，0755/0644，免 root 可读），agent 启动时一次性迁移旧目录并留 `relocated` 标记，存储不可用窗口回退旧目录；status / overview 的 `module` 对象与 about 的 `module_details` 新增 `log_dir`（/sdcard 视图路径）。
+四类日志（agent / collect / control / runtime）落盘在 App 可见的 `Android/media/com.rdcparasite.console/files/logs/`（写入走 `/data/media/0` lower 路径，0755/0644，免 root 可读；存储不可用窗口回退到模块数据目录 logs/）；status / overview 的 `module` 对象与 about 的 `module_details` 新增 `log_dir`（/sdcard 视图路径）。
 
 ## 安装修复
 

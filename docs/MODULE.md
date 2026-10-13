@@ -61,11 +61,10 @@ action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作�
 | `active_target` | 第一项目标 | 当前控制目标 |
 | `settings_gate` | `1` | 附加时写入 gpu_debug_* settings，并设置 `debug.gles.layers` 属性供 EGL 加载器装载 GLES 层 |
 | `force_debuggable` | `1` | 附加时打开 ro.force.debuggable |
-| `so_file` | `libVkLayer_GLES_RenderDoc.so` | 模块 tools 下的投送层 |
 | `trigger_mode` | `auto` | auto / prop / socket |
 | `trigger_wait` | `90` | 写入等待上限，1–600 秒 |
 | `overlay` | `unset` | 1 / 0 / unset，层内文字开关 |
-| `launch_activity` | 空 | 旧配置迁移来源；status 中返回当前应用的覆盖值，`set` 写当前应用独立配置 |
+| `launch_activity` | 空 | status 中返回当前应用的覆盖值，`set` 写当前应用独立配置 |
 | `agent` | `1` | 开机启动代理；当前运行状态另由 agent start/stop 控制 |
 
 `prop` 使用层的 `debug.rdoc.capturenow`；`socket` 连接抽象 Unix socket `@renderdoc_<port>`（协议 9）。流协议 chunk 64 字节对齐，握手与触发必须分开写入；详见 `src/rdoc_trigger.c`。auto 优先支持属性触发的层，失败再走 socket。游戏必须持续出帧。
@@ -88,7 +87,6 @@ set launch_activity ''
 launch-info com.example.game
 launch-set com.example.game 'com.example.game/.MainActivity'
 launch-set com.example.game ''
-launch-migrate
 target-add com.example.game
 select-target com.example.game
 target-remove com.example.game
@@ -101,15 +99,12 @@ capture thumbnail PACKAGE media NAME.rdc APP_PRIVATE_EXISTING_JPG
 capture export-start PACKAGE media NAME.rdc APP_PRIVATE_EXISTING_PART UUID
 capture export-status UUID
 capture export-cancel UUID
-import-layer /sdcard/Download/libVkLayer_new.so
 diagnostics
 ```
 
-`capabilities.launch_profiles=true` 表示支持按应用保存启动入口。`launch-info [PACKAGE]` 只读返回 `package`、`default_activity`、`override_activity`、`effective_activity`、`warning`；解析失败时默认入口为空。查询和实际启动共用系统 LAUNCHER 解析，无法解析时启动保留 monkey 回退。`launch-set PACKAGE ACTIVITY [EXTRA_ARGUMENTS] [0|1]` 接受完整组件、完整类名或相对类名，完整组件的包名必须匹配目标；空字符串恢复自动。额外参数输入使用单行 `am start` 语法（例如 `--es mode "test value" --ez debug true`），支持引号、空值和反斜杠转义；按参数数组传递，不执行命令替换或通配符展开，禁止覆盖目标组件、包名和用户。省略第三个参数保留已保存参数，传空字符串清空。无法解析默认入口且存在参数时提示选择明确 Activity，避免 monkey 回退丢失参数。配置保存在 `/data/adb/parasite/launch/PACKAGE`，第一行组件、第二行额外参数、第三行启用状态（0/1），纯文本、不作为 shell 执行，使用操作锁和原子替换。
+`launch-info [PACKAGE]` 只读返回 `package`、`default_activity`、`override_activity`、`effective_activity`、`warning`；解析失败时默认入口为空。查询和实际启动共用系统 LAUNCHER 解析，无法解析时启动保留 monkey 回退。`launch-set PACKAGE ACTIVITY [EXTRA_ARGUMENTS] [0|1]` 接受完整组件、完整类名或相对类名，完整组件的包名必须匹配目标；空字符串恢复自动。额外参数输入使用单行 `am start` 语法（例如 `--es mode "test value" --ez debug true`），支持引号、空值和反斜杠转义；按参数数组传递，不执行命令替换或通配符展开，禁止覆盖目标组件、包名和用户。省略第三个参数保留已保存参数，传空字符串清空。无法解析默认入口且存在参数时提示选择明确 Activity，避免 monkey 回退丢失参数。配置保存在 `/data/adb/parasite/launch/PACKAGE`，第一行组件、第二行额外参数、第三行启用状态（0/1），纯文本、不作为 shell 执行，使用操作锁和原子替换。
 
-安装或首次有锁操作会执行一次迁移，将旧全局入口绑定到切换前的当前目标；原值保存在 `.legacy-activity`，原目标在 `.legacy-target`。不匹配的旧入口不生效，通过 `warning` 提示重新确认，保存该应用的新配置后清除提示。`.migrated` 防止清空配置后旧值复活。只读查询不触发磁盘迁移。旧 `set launch_activity` 命令仍可用，但只作用于当前应用；修改 config.sh 的旧全局字段不再覆盖已迁移的配置。
-
-App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实默认组件，下方“使用额外启动参数”开关默认关闭，开启后才展示参数框；开关、参数与 Activity 共用保存并按应用恢复，关闭保留参数但启动不传递；未记录启用状态的旧配置也默认关闭；“恢复自动入口”只重置 Activity，保留额外参数；存在草稿时，切换或启动前需保存、放弃或取消。未声明该能力的模块显示升级提示并禁用编辑。输入框右侧的选择图标通过 Android PackageManager 扫描该应用声明的全部 Activity（含别名和内部入口）；灰黑渐变遮罩上的窗口支持搜索、标记默认入口和禁用已停用项。选择仅填写草稿，不会启动应用或自动保存。
+App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实默认组件，下方“使用额外启动参数”开关默认关闭，开启后才展示参数框；开关、参数与 Activity 共用保存并按应用恢复，关闭保留参数但启动不传递；未记录启用状态的旧配置也默认关闭；“恢复自动入口”只重置 Activity，保留额外参数；存在草稿时，切换或启动前需保存、放弃或取消。输入框右侧的选择图标通过 Android PackageManager 扫描该应用声明的全部 Activity（含别名和内部入口）；灰黑渐变遮罩上的窗口支持搜索、标记默认入口和禁用已停用项。选择仅填写草稿，不会启动应用或自动保存。
 
 产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target、collect；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
 
@@ -123,7 +118,7 @@ App 的附加 / 解除按钮高亮当前实际状态；WebUI 在首页使用带�
 
 export-start 立即返回 job ID，长期复制不占用 agent。App 提供持久 UUID；同一 ID 重复请求只返回已有任务，避免恢复时重复复制。export-status 返回 state、bytes、total；完成时附 SHA-256。worker 分块复制、响应取消、校验源 / 副本哈希及源大小 / 时间未变。原 RDC 保留，导出不使用 ePacket_CopyCapture，也不把原产物标记为已取回。App 完成 MediaStore 发布、校验和分享。
 
-设置、附加、解除、导入和产物命令共用目录锁，加载配置前取得锁；死进程锁可回收。agent 启停另用 agent-control.lock，防止并发重复启动，也能在长截帧命令期间停止代理。复制期间拒绝删除产物。安全导入验证 ELF64 / LE / AArch64 / ET_DYN 和层入口，暂存成功后备份原 SO，再替换；失败保持原 SO 和哈希。诊断复用层日志筛选，含配置、版本、SO 哈希和 agent 日志。
+设置、附加、解除和产物命令共用目录锁，加载配置前取得锁；死进程锁可回收。agent 启停另用 agent-control.lock，防止并发重复启动，也能在长截帧命令期间停止代理。复制期间拒绝删除产物。诊断复用层日志筛选，含配置、版本、SO 哈希和 agent 日志。
 
 请求通道见 [APP.md](APP.md)：token、UUID、原子提交、队列与兼容旧响应。agent 发布响应前匹配 App 属主 / 600 权限 / SELinux 标签，不依赖管理器的 umask。
 
@@ -165,4 +160,4 @@ Lima 构建在编译前记录 RenderDic 实际提交、源码修改状态、版�
 
 ## 捕获层来源
 
-v0.9.0 / App 0.5.0+5 新增 `capabilities.layer_sources` 及专用 `layer scan|status|select|migrate`。来源切换需先解除附加；通用 SO 导入停用。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
+`layer scan|status|select` 管理来源选择；来源切换需先解除附加。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。

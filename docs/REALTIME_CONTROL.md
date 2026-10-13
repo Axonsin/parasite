@@ -30,7 +30,7 @@ Android 冻结目标进程时，轻量状态通过 cgroup.events 和 wchan 报�
 
 悬浮窗按钮和进程项共享圆角水波纹、按下背景。反馈同步于 Android 触摸事件，取消或松手恢复；面板收到按下事件时取消捕获后的自动收起计时器。捕获期间切换明确拒绝并保持连接，完成后需用户重新选择。刷新合并，收起/隐藏不受普通操作锁阻塞。打开目录使用已核验产物父目录的 document URI 与 ACTION_VIEW；优先系统 FilesActivity，不授予未持有权限，不再回退到文件夹授权选择器。失败显示原因并提供复制路径。
 
-日志按当地日期保存在 App 可见目录 `Android/media/com.rdcparasite.console/files/logs/`(写入走 lower 路径 `/data/media/0/...`,目录 0755、文件 0644,文件管理器免 root 可读;`RDOC_LOG_DIR` 供回归 harness 覆盖;存储不可用窗口回退到旧 `模块数据目录 logs/`)。v0.12.0 起 agent 启动时一次性把旧目录全部 `.log` 原样迁入新目录并留 `relocated` 标记。按当地日期保存 `agent-YYYY-MM-DD.log`、`control-YYYY-MM-DD.log`、`collect-YYYY-MM-DD.log`、`runtime-YYYY-MM-DD.log`。跨午夜切换，同日重启追加，全部历史保留。旧固定日志一次性原样归档为 `legacy-原名-migrated-日期`，不伪造原始日期。诊断只读取当天日志的尾部；App 和悬浮窗订阅同一后台源。runtime 落盘只运行一个增量 logcat 流，过滤授权信息及会造成布局日志反馈循环的调试消息。原生控制事件通过非阻塞 pipe 交给后台写日志。SO 原日志和 RDC 内嵌日志保持现状。
+日志按当地日期保存在 App 可见目录 `Android/media/com.rdcparasite.console/files/logs/`(写入走 lower 路径 `/data/media/0/...`,目录 0755、文件 0644,文件管理器免 root 可读;`RDOC_LOG_DIR` 供回归 harness 覆盖;存储不可用窗口回退到旧 `模块数据目录 logs/`)。按当地日期保存 `agent-YYYY-MM-DD.log`、`control-YYYY-MM-DD.log`、`collect-YYYY-MM-DD.log`、`runtime-YYYY-MM-DD.log`。跨午夜切换，同日重启追加，全部历史保留。诊断只读取当天日志的尾部；App 和悬浮窗订阅同一后台源。runtime 落盘只运行一个增量 logcat 流，过滤授权信息及会造成布局日志反馈循环的调试消息。原生控制事件通过非阻塞 pipe 交给后台写日志。SO 原日志和 RDC 内嵌日志保持现状。
 
 ## 构建环境
 

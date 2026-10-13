@@ -10,10 +10,9 @@ rdoc.sh layer status
 rdoc.sh layer select bundled
 rdoc.sh layer select extended
 rdoc.sh layer select extended org.renderdoc.renderdoccmd.arm64
-rdoc.sh layer migrate
 ```
 
-API 仍为 4，新增 `capabilities.layer_sources`。`layer_selection` 包含所选 source/package/version/input/sha256、available/reason/locked、features、effective_trigger_mode 和实际 deployments。完整 status 和 control 响应使用完整记录；overview 保持轻量，不读取 SO 哈希或解压 APK，只检查来源是否存在，最终是否可注入以附加前完整校验为准。
+`layer_selection` 包含所选 source/package/version/input/sha256、available/reason/locked、features、effective_trigger_mode 和实际 deployments。完整 status 和 control 响应使用完整记录；overview 保持轻量，不读取 SO 哈希或解压 APK，只检查来源是否存在，最终是否可注入以附加前完整校验为准。
 
 scan/status 不保存配置、不生成暂存文件、不连接游戏。无候选允许保存 extended，但附加明确失败。一个有效候选可自动选择；多个候选需指定包。已选择的包卸载后不自动换用其他包，也不回退 bundled。
 
@@ -36,9 +35,5 @@ scan/status 不保存配置、不生成暂存文件、不连接游戏。无候�
 协议兼容性在实际握手时确认，当前只支持协议 9。未连接显示待验证；不兼容返回明确升级／兼容错误。RenderDocCmd 来源不代表官方身份。官方缺少 fork 的 Hook 或句柄修复时，部分游戏仍可能无法捕获。
 
 rdoc-capture 继续加载内置匹配库，不随 extended 改变。外部捕获的缩略图／回放可能存在版本兼容限制，失败必须显示错误，原始文件和按字节导出不受影响。
-
-## 升级与恢复
-
-安装或显式 layer migrate 归档旧配置、旧层及备份，重复执行不会覆盖归档。旧自定义层停用并提示，默认 bundled。通用 import-layer 和 set so_file 写入已停用；旧 scan-layers 仅保留只读兼容性。
 
 每次发布保存源码、设备配置／状态、同签名同 versionCode 基线回滚 APK、模块及 Root 状态归档，并按清单备份全部 RDC。验收仅删除本轮夹具和产物，复核已有 RDC／Download 哈希，恢复原目标与服务。回滚脚本默认仅核对；显式 --apply 才恢复基线。

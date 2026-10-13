@@ -51,3 +51,16 @@ P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALID
 - `D:/Projects/renderdoc/docs/HANDLE_GUARD_ANDROID.md`：当前 SO 与历史守卫版审计。
 
 GitHub 操作、依赖安装前设置 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY 为 `http://127.0.0.1:7897`。测试部署无需重启设备。
+
+## 2026-10-14 过度防御清理重构
+
+未发布状态下以简洁为目标移除全部旧版本兼容层，共 9 个提交（fix×2 / refactor×6 / chore×1）：
+
+- 修复防御代码未覆盖的真实缺陷：`$_pkg_fs` 笔误、collect pin 失败误计、OverlayService 气泡赋值顺序、AgentClient 第三重 deadline 丢弃晚到响应、customize.sh 缺 rdoc-control 执行位、capture sync 前台空转 9.5 分钟。
+- 删除兼容垫片：API 版本死分支、8 个能力位（fast_control / layer_sources / launch_profiles / repair_install / about / compatibility / realtime_control 及 install 可空）、AgentClient 旧协议探测（v4=false + token 轮换 + -5 报错）、ExportStore 迁移、minSdk 26 恒真分支、模块侧 layer/launch/日志目录三条迁移链路、tombstone 命令（delete / import-layer / shell / scan-layers / capture migrate）、so_file 配置键。
+- C 侧：lease_alive 旧客户端 mtime 兜底、rt_request 与调用方重复的 .req 校验、恒真 range()、抵消的 +8192 条件；rdoc-control 以 NDK r30(30.0.16248370)/android-26 静态重建（-Wall -Wextra -Werror 通过），rdoc-trigger / rdoc-layer 以 NDK r16b/android-23 重建；rdoc-capture 未改动不重编。
+- 收窄吞异常：_consumeCapture try 收窄、OverlayService 六处空 catch 删除、notifyAll 共享通知带日志、repair 解析失败不再静默归无。
+- 去重：Bridge.module 委托 moduleArgs（原生 exec 仅 args 形态）、JSONArray?.objects()/isStatus/captureRejection()/showDirectoryError/try_、json_escape+install_mount_type+resetprop_tool 入 rdoc-platform.sh、验收脚本 make_check/make_wait/make_publish 入 validate_release 共享层、33+ 处未用 import。
+- 轮询：产物页同步进度并入 1s 生命周期定时器；通知 deliver 忙等 500ms→2s、缩略图重试改 10s×3+30s 退避；service.sh 删除开机 20 秒等待。
+- 行为变更（仅开发机可感知）：旧 dev 模块配新 App 直接报模块错误；capture sync shell 侧上限 50s；通知重试节奏变化。
+- 归档 15 个一次性验收脚本至 scripts/archive/v0.12-cleanup/（rollback_release 因发布流程依赖保留原地）。

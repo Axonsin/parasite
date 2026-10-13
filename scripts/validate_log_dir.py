@@ -80,16 +80,15 @@ pages = text('app/lib/pages.dart')
 check('LogPage header has the folder button', "label: const Text('日志文件夹')" in pages)
 check('_openLogFolder surfaces the directory via the clipboard SnackBar',
       '_openLogFolder' in pages and "['directory']" in pages and '复制目录路径' in pages)
-check('footprint card documents the log location', 'files/logs' in pages and '日志文件夹' in pages)
 check('about page shows the log dir row', "'日志目录': text(module['log_dir'])" in text('app/lib/about_info.dart'))
 
 check('module.prop is v0.12.0 / code 12',
       'version=v0.12.0\nversionCode=12' in text('module/module.prop'))
 check('pubspec is 0.7.1+8', 'version: 0.7.1+8' in text('app/pubspec.yaml'))
-check('REALTIME_CONTROL.md documents the new location and relocation',
-      'files/logs' in text('docs/REALTIME_CONTROL.md') and 'relocated' in text('docs/REALTIME_CONTROL.md'))
+check('REALTIME_CONTROL.md documents the log location',
+      'files/logs' in text('docs/REALTIME_CONTROL.md'))
 api4 = text('docs/API_4.md')
-check('API_4.md documents v0.12.0 and log_dir', 'v0.12.0' in api4 and 'log_dir' in api4)
+check('API_4.md documents log_dir', 'log_dir' in api4)
 
 failed = [name for name, ok in CHECKS if not ok]
 for name, ok in CHECKS:
