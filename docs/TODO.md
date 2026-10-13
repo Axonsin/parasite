@@ -7,8 +7,10 @@ P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALID
 - [x] 將行程出生時間檢查改為 shell 直接讀取 `/proc/PID/stat`；支援的 shell 直接讀取 NUL 分隔 cmdline，保留前後出生時間核對以防 PID 重用。
 - [x] 維護掃描沿用 30 秒週期，合併重複的 `catalog_sync` 與索引發布；成功收集後才發布同步完成結果。cleanup 不再無條件觸發索引重建。
 - [x] 減少索引路徑的 basename、空值 base64 解碼與不必要的欄位解碼；歷史 metadata、鎖定與搬移日誌仍保留。普通 ASCII JSON 字串走快速路徑，特殊字元沿用原編碼。
-- 離線驗證：WSL Ubuntu 執行 `test_low_fork`、`test_maintenance_worker`、`test_capture_collect`、`test_api4_regressions`、`test_agent_protocol`、`test_daily_logs`、`test_capture_notifications`、`test_property_capture_receipt`，unittest 回報 `Ran 50 tests / OK (skipped=1)`；通知測試類別因缺少 Gradle Kotlin compiler cache 跳過。Android mksh 與實機效能尚未驗證，核心存量記憶體不會因本修正自動回收。
-- [ ] 設備接回後：核對部署檔案雜湊，測量完整維護週期內的 fork 速率與 slab 增量，驗證 App 狀態、手動同步、收集、agent 重啟。離線測試不能取代 Android mksh 實測。
+- 離線驗證：WSL Ubuntu 執行 `test_low_fork`、`test_maintenance_worker`、`test_capture_collect`、`test_api4_regressions`、`test_agent_protocol`、`test_daily_logs`、`test_capture_notifications`、`test_property_capture_receipt`，unittest 回報 `Ran 50 tests / OK (skipped=1)`；通知測試類別因缺少 Gradle Kotlin compiler cache 跳過。當時 Android mksh 與實機效能尚未驗證，後續結果見下；核心存量記憶體不會因本修正自動回收。
+- [x] 實機部署 `27a2a26` 的四個腳本；Android sh 語法檢查、部署 SHA-256、agent 停止／啟動、API 4 狀態、手動同步均通過。即時狀態與索引快取的 20 個 capture ID 一致；配置 SHA-256 前後一致，未主動觸發捕獲或刪除捕獲檔。
+- 實測：同一重啟後設備，全系統約 90 秒取樣，fork 193.85 → 70.60 次/秒（降低 63.58%）；kmalloc-256 活躍物件增長 194.07 → 71.40 個/秒（降低 63.21%）。取樣包含其他系統活動及量測開銷，非 Parasite 獨立歸因；核心仍累積，不能宣稱已治本。原始記錄：`local/low-fork-verification/deployment.json`。
+- [ ] 尚未覆蓋：App GUI、新增捕獲的實機端到端收集／通知、長時間穩定性。本輪只對既有索引與 CLI／快取執行驗證。
 - [ ] **TODO(KERNEL-SCX-FORK-LEAK)**：本次僅降低 Parasite 產生子行程的負擔，沒有修復 kernel。先前短時追蹤顯示 `scx_pre_fork` 的 256-byte 配置在觀測期間未釋放，累積物件數與 fork 數接近；仍需核心維護者確認確切缺陷並驗證修復。不要將短時速率外推成確定的耗盡時間。
 - [ ] 更換／修復核心後，以重複 fork/exit、延遲回收等待及長時間 slab 觀測確認不再累積；確認後刪除程式碼中的 `TODO(KERNEL-SCX-FORK-LEAK)` 註記。一般效能改善仍應保留，不要一併回退。
 
