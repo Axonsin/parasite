@@ -35,11 +35,13 @@ CONF=$DATADIR/config.sh
 _operation=$1
 [ "$1" != control ] || _operation=$2
 case "$_operation" in
-  agent) ;;
   trigger)
     # The broker owns admission for a live session. Do not hold its admission lock while waiting.
     if ! pid_record_alive "$DATADIR/realtime.pid" rdoc-control || ! pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control; then operation_lock || exit 1; fi ;;
-  launch|launch-set|compat-set|arm|disarm|set|select-target|target-add|target-remove|overlay|action)
+esac
+case "$_operation:$2" in
+  repair:start|launch:*|launch-set:*|compat-set:*|arm:*|disarm:*|set:*|select-target:*|target-add:*|target-remove:*|overlay:*|action:*)
+    # repair start holds the operation lock only for its precheck; the worker runs unheld afterwards
     if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json" 2>/dev/null; then echo '正在截帧，完成后请重新操作'; exit 1; fi
     [ ! -f "$DATADIR/stopping" ] || [ "$_operation" = disarm ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
     operation_lock || exit 1
@@ -47,14 +49,6 @@ case "$_operation" in
 esac
 # File readers and export jobs use per-capture pins; they must never gate a live socket command.
 case "$_operation:$2" in capture:delete|capture:delete-all) operation_lock || exit 1 ;; esac
-# repair start holds the operation lock only for its precheck; the worker runs unheld afterwards
-case "$_operation:$2" in
-  repair:start)
-    if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json"; then echo '正在截帧，完成后请重新操作'; exit 1; fi
-    [ ! -f "$DATADIR/stopping" ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
-    operation_lock || exit 1
-    _lock=$DATADIR/operation.lock ;;
-esac
 
 # ---- defaults, overridden by config.sh -------------------------------------------------------
 # config.sh uses lowercase keys (they are what the WebUI writes); the rest of the script works with
@@ -87,12 +81,7 @@ esac
 # the phone app checks this to know which commands/fields it can rely on
 API_VERSION=4
 
-resetprop_tool() {
-  for t in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop resetprop; do
-    [ -x "$t" ] && { echo "$t"; return 0; }
-  done
-  command -v resetprop 2>/dev/null || echo ""
-}
+# ---- defaults, overridden by config.sh -------------------------------------------------------
 
 # property write; an empty value clears it. resetprop when available because plain setprop cannot
 # touch some props from a normal root shell on some ROMs.
@@ -175,21 +164,6 @@ remove_deployed_layer() {
 }
 
 file_sha() { [ -f "$1" ] && sha256sum "$1" 2>/dev/null | cut -d' ' -f1 || echo ""; }
-
-json_escape() {
-  # Printable ASCII excluding JSON metacharacters needs no od/awk pipeline.
-  # Keep the byte-oriented fallback for controls, quotes, backslashes and UTF-8.
-  case "$1" in
-    *[!\ -~]*|*[\"\\]*|-*) ;;
-    *) if [ -n "${KSH_VERSION:-}" ]; then print -rn -- "$1";
-       else printf '%s' "$1"; fi; return ;;
-  esac
-  printf '%s' "$1" | od -An -tu1 | LC_ALL=C awk '{ for (i=1; i<=NF; i++) {
-    n=$i; if (n==34 || n==92) printf "\\%c", n;
-    else if (n<32) printf "\\u%04x", n;
-    else printf "%c", n;
-  }}'
-}
 
 # The layer listens on an abstract unix socket ("renderdoc_<port>"), not a TCP port, so the trigger
 # goes through bin/rdoc-trigger. See module/src/rdoc_trigger.c for the wire format and the two
@@ -666,12 +640,12 @@ cmd_captures() {
   for pkg in $TARGETS; do
     for d in /sdcard/Android/media/$pkg/files/RenderDoc /sdcard/Android/data/$pkg/files/RenderDoc; do
       [ -d "$d" ] || continue
-      ls -lt "$d"/*.rdc 2>/dev/null | head -"$_n" | while read -r line; do echo "$line"; done
+      ls -lt "$d"/*.rdc 2>/dev/null | head -n "$_n"
       _count=1
     done
   done
   if [ -d "$COLLECT_DIR" ]; then
-    ls -lt "$COLLECT_DIR"/*.rdc 2>/dev/null | head -"$_n" | while read -r line; do echo "$line"; done
+    ls -lt "$COLLECT_DIR"/*.rdc 2>/dev/null | head -n "$_n"
     _count=1
   fi
   [ "$_count" = 0 ] && echo "(no capture folders yet)"

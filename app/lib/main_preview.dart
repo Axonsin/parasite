@@ -252,10 +252,7 @@ class _PreviewBackend {
       case 'openProject':
         return null;
       case 'exec':
-        return command(
-          (args['args'] as List?)?.cast<String>() ??
-              (args['cmd'] as String).split(' '),
-        );
+        return command((args['args'] as List).cast<String>());
       case 'agentState':
         return {'granted': true};
       case 'listActivities':

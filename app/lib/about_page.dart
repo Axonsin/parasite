@@ -160,23 +160,18 @@ class _AboutPageState extends State<AboutPage> {
       final snapshot = controller.snapshot;
       final groups = snapshot.groups;
       final canExport =
-          !controller.loading &&
-          !appState.busy &&
-          snapshot.status != null &&
-          snapshot.status!.api >= 3;
+          !controller.loading && !appState.busy && snapshot.status != null;
       Widget icon = const Icon(Icons.bug_report_outlined, size: 48);
-      try {
-        final encoded = snapshot.app['icon_base64'];
-        if (encoded is String) {
-          icon = Image.memory(
-            base64Decode(encoded),
-            width: 48,
-            height: 48,
-            errorBuilder: (_, _, _) =>
-                const Icon(Icons.bug_report_outlined, size: 48),
-          );
-        }
-      } catch (_) {}
+      final encoded = snapshot.app['icon_base64'];
+      if (encoded is String) {
+        icon = Image.memory(
+          base64Decode(encoded),
+          width: 48,
+          height: 48,
+          errorBuilder: (_, _, _) =>
+              const Icon(Icons.bug_report_outlined, size: 48),
+        );
+      }
       return RefreshIndicator(
         onRefresh: controller.refresh,
         child: ListView(

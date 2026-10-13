@@ -19,7 +19,9 @@ class WallpaperSettings {
   final double blur;
   final double cardTransparency;
 
-  bool get available => path != null && File(path!).existsSync();
+  /// fromMap validated the file at load time; a later deletion is handled by the
+  /// scaffold's image errorBuilder, so this must not stat on every build.
+  bool get available => path != null;
   bool get visible => enabled && available && opacity > 0;
 
   WallpaperSettings copyWith({bool? enabled, double? opacity, double? blur, double? cardTransparency}) =>
@@ -74,7 +76,7 @@ class WallpaperController extends ChangeNotifier {
       );
       _settings = WallpaperSettings.fromMap(result ?? {});
     } catch (_) {
-      _settings = const WallpaperSettings();
+      // Keep the defaults; widget tests run without the channel.
     }
     _saved = _settings;
     notifyListeners();

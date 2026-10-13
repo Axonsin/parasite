@@ -17,6 +17,22 @@ import 'wallpaper_scaffold.dart';
 
 // ---------------------------------------------------------------- captures
 
+/// A failed folder open offers the directory path for copy instead of a dead end.
+void showDirectoryError(BuildContext context, PlatformException e) {
+  final path = (e.details as Map?)?['directory'] as String?;
+  if (path != null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(e.message ?? '无法打开目录'),
+        action: SnackBarAction(
+          label: '复制目录路径',
+          onPressed: () => Clipboard.setData(ClipboardData(text: path)),
+        ),
+      ),
+    );
+  }
+}
+
 class CapturesPage extends StatefulWidget {
   final bool active;
   const CapturesPage({super.key, this.active = true});
@@ -427,18 +443,7 @@ class _CaptureTileState extends State<CaptureTile> {
         try {
           await Bridge.openFolder(widget.capture.path);
         } on PlatformException catch (e) {
-          final path = (e.details as Map?)?['directory'] as String?;
-          if (mounted && path != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(e.message ?? '无法打开目录'),
-                action: SnackBarAction(
-                  label: '复制目录路径',
-                  onPressed: () => Clipboard.setData(ClipboardData(text: path)),
-                ),
-              ),
-            );
-          }
+          if (mounted) showDirectoryError(context, e);
           rethrow;
         }
         return const ExecResult(code: 0, stdout: '已打开文件管理器', stderr: '');
@@ -793,18 +798,7 @@ class _LogPageState extends State<LogPage> {
     try {
       await Bridge.openLogFolder();
     } on PlatformException catch (e) {
-      final path = (e.details as Map?)?['directory'] as String?;
-      if (mounted && path != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message ?? '无法打开目录'),
-            action: SnackBarAction(
-              label: '复制目录路径',
-              onPressed: () => Clipboard.setData(ClipboardData(text: path)),
-            ),
-          ),
-        );
-      }
+      if (mounted) showDirectoryError(context, e);
     }
   }
 

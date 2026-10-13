@@ -1,6 +1,5 @@
 """Offline regressions for low-fork helpers; no adb/device access."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -31,8 +30,8 @@ class LowForkTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_json_fast_path_preserves_escaping_and_unicode(self):
-        source = (ROOT / 'module/bin/rdoc.sh').read_text(encoding='utf-8')
-        function = source[source.index('json_escape() {'):source.index('\n# The layer listens')]
+        source = (ROOT / 'module/bin/rdoc-platform.sh').read_text(encoding='utf-8')
+        function = source[source.index('json_escape() {'):source.index('\n# longest mount-point')]
         values = ['', 'plain/path with space.rdc', '-n', 'quote"slash\\',
                   'line\nreturn\rtab\t', '\x01\x1f', '繁體中文 é 😀']
         for value in values:

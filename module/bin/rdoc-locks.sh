@@ -97,6 +97,10 @@ file_identity() {
 }
 
 # Include exact package and package:child, never a similarly named package.
+# Android's ps wants uppercase columns; procps needs lowercase and may fail with
+# either a non-zero exit or an empty listing, so fall back on an empty result too.
 package_pids() {
-  ps -A -o PID,ARGS 2>/dev/null | awk -v pkg="$1" '$2 == pkg || index($2,pkg ":") == 1 {print $1}'
+  _pp_ps=$(ps -A -o PID,ARGS 2>/dev/null)
+  [ -n "$_pp_ps" ] || _pp_ps=$(ps -A -o pid,args 2>/dev/null)
+  printf '%s\n' "$_pp_ps" | awk -v pkg="$1" '$2 == pkg || index($2,pkg ":") == 1 {print $1}'
 }

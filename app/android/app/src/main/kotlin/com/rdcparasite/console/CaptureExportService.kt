@@ -21,7 +21,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 object ExportStore {
-    private fun folder(ctx: Context) = File(ctx.filesDir, "captures/exports").apply { mkdirs() }
+    internal fun folder(ctx: Context) = File(ctx.filesDir, "captures/exports").apply { mkdirs() }
     private fun file(ctx: Context, id: String): File {
         require(id.matches(Regex("[a-f0-9-]+"))) { "invalid export id" }
         return File(folder(ctx), "$id.json")
@@ -72,8 +72,8 @@ class CaptureExportService : Service() {
             val available = StatFs(ctx.filesDir.absolutePath).availableBytes - reserved
             require(size > 0 && size < (available - 16 * 1024 * 1024) / 2) { "空间不足：需要暂存与导出两份产物" }
             val id = UUID.randomUUID().toString()
-            val part = File(ctx.filesDir, "captures/exports/$id.part")
-            check(part.parentFile!!.mkdirs() || part.parentFile!!.isDirectory); check(part.createNewFile())
+            val part = File(ExportStore.folder(ctx), "$id.part")
+            check(part.createNewFile())
             val json = JSONObject(args).put("id", id).put("state", "queued").put("bytes", 0)
                 .put("total", size).put("part", part.absolutePath).put("cancel", false)
             if (uri != null) json.put("uri", uri)

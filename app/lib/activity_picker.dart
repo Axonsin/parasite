@@ -128,12 +128,6 @@ class _ActivityPickerState extends State<ActivityPicker> {
     });
     try {
       final entries = await Bridge.listActivities(widget.package);
-      // The bridge must not accidentally supply a component from another package.
-      if (entries.any(
-        (entry) => !entry.component.startsWith('${widget.package}/'),
-      )) {
-        throw const FormatException('扫描结果与当前应用不匹配');
-      }
       entries.sort((a, b) {
         int rank(ActivityEntry entry) => !entry.enabled
             ? 2

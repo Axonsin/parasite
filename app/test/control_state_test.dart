@@ -74,7 +74,7 @@ void main() {
     final model = AppState();
     await model.refresh();
     expect(model.agentReady, true);
-    expect(execs.single['cmd'], 'status');
+    expect(execs.single['args'], ['status']);
     model.dispose();
   });
 
@@ -104,7 +104,7 @@ void main() {
       final requested = Completer<void>();
       final oldStatus = Completer<Map<String, dynamic>>();
       command = (args) async {
-        if (args['cmd'] == 'status') {
+        if ((args['args'] as List?)?.first == 'status') {
           requested.complete();
           return oldStatus.future;
         }
@@ -138,7 +138,7 @@ void main() {
 
   test('failed refresh during arm preserves operation snapshot and successful control wins', () async {
     final completion = Completer<Map<String, dynamic>>();
-    command = (args) => args['cmd'] == 'status'
+    command = (args) => (args['args'] as List?)?.first == 'status'
         ? Future.value(reply('', code: -2)) : completion.future;
     final model = AppState()..state = ParasiteState.fromJson(snapshot());
     final operation = model.setArmed(true);

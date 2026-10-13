@@ -2,37 +2,12 @@
 # repair worker: reinstall a Play streamed (incremental-fs) app through a pm install session so
 # its lib dir becomes writable again, then restore the installer attribution for PairIP apps.
 # Created by rdoc.sh repair start; polled via repair status; see docs/REPAIR_INSTALL.md.
-#
-# The rdoc.sh helpers cannot be sourced here (sourcing it runs the command dispatcher), so the
-# two small helpers this worker needs are duplicated below and must be kept in sync with
-# bin/rdoc-repair.sh.
 MODDIR=$1; DATADIR=$2; JOBDIR=$3; TMPD=$4
 PATH=/system/bin:/system/xbin:/data/adb/ksu/bin:$PATH
 export PATH
 SCRIPT=$MODDIR/bin/rdoc.sh
 . "$MODDIR/bin/rdoc-locks.sh"
 . "$MODDIR/bin/rdoc-platform.sh"
-
-json_escape() {
-  printf '%s' "$1" | od -An -tu1 | LC_ALL=C awk '{ for (i=1; i<=NF; i++) {
-    n=$i; if (n==34 || n==92) printf "\\%c", n;
-    else if (n<32) printf "\\u%04x", n;
-    else printf "%c", n;
-  }}'
-}
-
-# longest mount-point prefix of <dir> wins; echo the fstype (empty when nothing matched)
-install_mount_type() {
-  _imt_dir=$1
-  _imt_type=""; _imt_best=0
-  while read -r _imt_dev _imt_mnt _imt_fstype _imt_rest; do
-    case "$_imt_dir" in "$_imt_mnt"|$_imt_mnt/*)
-      _imt_len=${#_imt_mnt}
-      [ "$_imt_len" -gt "$_imt_best" ] && { _imt_best=$_imt_len; _imt_type=$_imt_fstype; } ;;
-    esac
-  done < /proc/mounts
-  echo "$_imt_type"
-}
 
 . "$JOBDIR/plan.env"
 

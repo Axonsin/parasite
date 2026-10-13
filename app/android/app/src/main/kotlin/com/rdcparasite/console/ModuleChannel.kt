@@ -136,7 +136,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                         requireNotNull(call.argument<Boolean>("enabled")),
                         requireNotNull(call.argument<Number>("opacity")).toDouble(),
                         requireNotNull(call.argument<Number>("blur")).toDouble(),
-                        call.argument<Number>("cardTransparency")?.toDouble() ?: (wallpapers.get()["cardTransparency"] as Double),
+                        requireNotNull(call.argument<Number>("cardTransparency")).toDouble(),
                     ))
                 }
                 "resetWallpaper" -> submit(result) { result.success(wallpapers.reset()) }
@@ -177,13 +177,12 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     result.success(null)
                 } catch (e: Exception) { result.error("OPEN_PROJECT", e.message, null) }
                 "exec" -> {
-                    val cmd = call.argument<String>("cmd") ?: ""
+                    val args = requireNotNull(call.argument<List<String>>("args"))
                     val timeout = (call.argument<Int>("timeoutMs") ?: 15000).toLong()
                     submit(result) {
-                        val args = call.argument<List<String>>("args")
-                        val r = if (call.argument<Boolean>("fresh") == true && (args == listOf("status") || cmd == "status")) AgentClient.exec(activity, listOf("status", "fresh"), timeout, requestStarted)
-                            else if (args != null) AgentClient.exec(activity, args, timeout, requestStarted)
-                            else AgentClient.exec(activity, cmd, timeout, requestStarted)
+                        val r = if (call.argument<Boolean>("fresh") == true && args == listOf("status"))
+                            AgentClient.exec(activity, listOf("status", "fresh"), timeout, requestStarted)
+                        else AgentClient.exec(activity, args, timeout, requestStarted)
                         activity.runOnUiThread {
                             result.success(mapOf("code" to r.code, "stdout" to r.stdout, "stderr" to r.stderr))
                         }

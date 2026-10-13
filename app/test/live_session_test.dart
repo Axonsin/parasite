@@ -17,7 +17,7 @@ void main() {
         .setMockMethodCallHandler(channel, (call) async {
           final args = call.arguments as Map;
           requests.add(args);
-          if (args['cmd'] == 'status') {
+          if ((args['args'] as List?)?.first == 'status') {
             return {
               'code': 0,
               'stdout': jsonEncode({
@@ -61,7 +61,7 @@ void main() {
       connection = {};
       await Parasite.status();
       await Parasite.trigger(mode: 'auto');
-      expect(requests.last['cmd'], 'trigger 1 auto');
+      expect((requests.last['args'] as List).join(' '), 'trigger 1 auto');
       expect(requests.last['timeoutMs'], 180000);
     },
   );

@@ -28,10 +28,14 @@ class Bridge {
     'com.rdcparasite.console/module',
   );
 
-  /// Runs a module command line, e.g. "status" or "trigger 1 prop".
-  static Future<ExecResult> module(String cmd, {int timeoutMs = 15000, bool fresh = false}) async {
+  /// Runs a module command with already-tokenized arguments.
+  static Future<ExecResult> moduleArgs(
+    List<String> args, {
+    int timeoutMs = 15000,
+    bool fresh = false,
+  }) async {
     final r = await _ch.invokeMethod('exec', {
-      'cmd': cmd,
+      'args': args,
       'timeoutMs': timeoutMs,
       if (fresh) 'fresh': true,
     });
@@ -43,21 +47,9 @@ class Bridge {
     );
   }
 
-  static Future<ExecResult> moduleArgs(
-    List<String> args, {
-    int timeoutMs = 15000,
-  }) async {
-    final r = await _ch.invokeMethod('exec', {
-      'args': args,
-      'timeoutMs': timeoutMs,
-    });
-    final m = (r as Map).cast<String, dynamic>();
-    return ExecResult(
-      code: (m['code'] as num).toInt(),
-      stdout: m['stdout'] ?? '',
-      stderr: m['stderr'] ?? '',
-    );
-  }
+  /// Runs a module command line, e.g. "status" or "trigger 1 prop".
+  static Future<ExecResult> module(String cmd, {int timeoutMs = 15000, bool fresh = false}) =>
+      moduleArgs(cmd.trim().split(RegExp(r'\s+')), timeoutMs: timeoutMs, fresh: fresh);
 
   static Future<Map<String, dynamic>> notificationState() async =>
       ((await _ch.invokeMethod('notificationState')) as Map)

@@ -52,8 +52,9 @@ class LayerProvenance {
       }
       for (final value in record['artifacts'] as List) {
         final artifact = infoMap(value);
-        if (artifact['sha256'] is String &&
-            (artifact['sha256'] as String).toLowerCase() == sha.toLowerCase()) {
+        final artifactSha = artifact['sha256'];
+        if (artifactSha is String &&
+            artifactSha.toLowerCase() == sha.toLowerCase()) {
           return LayerProvenance('已匹配 SHA-256', record, artifact);
         }
       }
@@ -186,9 +187,12 @@ class AboutSnapshot {
             : '${storage['path']}/RDCParasite',
         '导出存储总量': infoBytes(storage['total_bytes']),
         '导出存储可用空间': infoBytes(storage['available_bytes']),
-        '开机时长': device['uptime_ms'] is num
-            ? '${((device['uptime_ms'] as num) / 3600000).toStringAsFixed(2)} 小时'
-            : text(null),
+        '开机时长': switch (device['uptime_ms']) {
+          final num uptime
+              when uptime > 0 =>
+            '${(uptime / 3600000).toStringAsFixed(2)} 小时',
+          _ => '未知（未提供）',
+        },
       },
       '图形与运行状态': {
         'GPU / OpenGL 驱动（系统报告）': text(root['gles']),

@@ -5,7 +5,7 @@ BUNDLED=$MODDIR/tools/libVkLayer_GLES_RenderDoc.so
 LAYER_SOURCE=${layer_source:-bundled}
 LAYER_PACKAGE=${layer_package:-}
 layer_known_hash() { cat "$MODDIR/tools/BUNDLED_SHA256" 2>/dev/null; }
-layer_hash() { sha256sum "$1" 2>/dev/null | awk '{print $1}'; }
+layer_hash() { file_sha "$1"; }
 layer_caps() {
   _lc_hash=$1
   if [ -n "$_lc_hash" ] && [ "$_lc_hash" = "$(layer_known_hash)" ]; then

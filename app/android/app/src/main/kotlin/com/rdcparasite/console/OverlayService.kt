@@ -357,8 +357,9 @@ class OverlayService : Service() {
         row1.addView(button("启动") { runCmd("启动", "launch") }, rowParams())
         captureButton = button("截帧") {
             val session = liveStatus.optString("session")
-            if (canCapture()) runCmd("截帧", "target trigger $session 1")
-            else setCommandMessage(if (busy || liveStatus.optBoolean("capturing")) "正在执行操作，完成后请重新截帧" else if (liveStatus.optBoolean("target_frozen")) "目标进程被系统冻结，请先恢复目标前台" else if (AgentClient.realtimeControl && RealtimeClient.marker(this) == null) "实时控制服务暂未就绪，请刷新或稍后重试" else "请先连接可捕获的进程")
+            val rejection = captureRejection()
+            if (rejection == null) runCmd("截帧", "target trigger $session 1")
+            else setCommandMessage(rejection)
         }
         row1.addView(captureButton, rowParams())
         val rowConnection = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -532,9 +533,11 @@ class OverlayService : Service() {
         setCommandMessage(if (args == "disarm") "0 秒 · 正在结束应用并解除附加…" else "$label …")
         Log.i("ParasiteOverlay", "execute=$args")
         val requestStarted = SystemClock.elapsedRealtime()
+        val isTarget = args.startsWith("target")
+        val capture = isCaptureCommand(args.trim().split(Regex("\\s+")))
+        // AgentClient re-derives the capture budget itself; non-capture commands use the plain cap.
         submit {
-            val timeout = if (args.startsWith("target trigger")) AgentClient.captureTimeout("socket") else if (args.startsWith("trigger")) AgentClient.captureTimeout() else 90000L
-            val reply = AgentClient.exec(this, args, timeout, requestStarted) { post { setCommandMessage("命令已发送 · PID ${liveStatus.optInt("pid")}") } }
+            val reply = AgentClient.exec(this, args, 90000L, requestStarted) { post { setCommandMessage("命令已发送 · PID ${liveStatus.optInt("pid")}") } }
             val text = reply.text
             post {
                 busy = false; captureRequestPending = false
@@ -546,7 +549,7 @@ class OverlayService : Service() {
                     Log.i("ParasiteTiming", "capture request=${result.optString("request_id")} started=$requestStarted sent=${result.optDouble("sent_elapsed_ms")} completed=${result.optDouble("completed_elapsed_ms")} ready=${SystemClock.elapsedRealtime()}")
                 }
                 if (args.startsWith("target connect") && result?.has("state") == true) applyLiveControl(result)
-                else if (args.startsWith("target") && !reply.ok)
+                else if (isTarget && !reply.ok)
                     OverlayBridge.statusReadError = text
                 else if (args.startsWith("target release"))
                     applyLiveControl(JSONObject().put("state", "disconnected").put("windows", JSONObject.NULL))
@@ -557,7 +560,7 @@ class OverlayService : Service() {
                 refreshStatus()
             }
             // a capture just landed: give the user a moment to read the result, then get out of the way
-            if (args.startsWith("trigger") || args.startsWith("target trigger")) {
+            if (capture) {
                 handler.removeCallbacks(collapseAfterCapture)
                 handler.postDelayed(collapseAfterCapture, AUTO_HIDE_MS)
             }
@@ -570,18 +573,24 @@ class OverlayService : Service() {
         if (::captureView.isInitialized) captureView.text = message
     }
 
-    private fun canCapture(): Boolean {
-        val apis = liveStatus.optJSONArray("apis")
-        return !busy && !liveStatus.optBoolean("target_frozen") && (!AgentClient.realtimeControl || RealtimeClient.marker(this) != null) && (!AgentClient.statusProbeRequired || RealtimeClient.marker(this) != null) && liveStatus.optString("state") == "connected" && !liveStatus.optBoolean("capturing") &&
-            liveStatus.optInt("windows", 0) > 0 && (0 until (apis?.length() ?: 0)).any {
-                apis!!.getJSONObject(it).let { api -> api.optBoolean("presenting") && api.optBoolean("supported") }
-            }
+    /** null when a capture may start, else the human-readable rejection reason. */
+    private fun captureRejection(): String? {
+        if (busy || liveStatus.optBoolean("capturing")) return "正在执行操作，完成后请重新截帧"
+        if (liveStatus.optBoolean("target_frozen")) return "目标进程被系统冻结，请先恢复目标前台"
+        if ((AgentClient.realtimeControl || AgentClient.statusProbeRequired) && RealtimeClient.marker(this) == null)
+            return "实时控制服务暂未就绪，请刷新或稍后重试"
+        if (liveStatus.optString("state") != "connected" || liveStatus.optInt("windows", 0) == 0 ||
+            liveStatus.optJSONArray("apis").objects().none { it.optBoolean("presenting") && it.optBoolean("supported") })
+            return "请先连接可捕获的进程"
+        return null
     }
 
     private fun updateControlButtons() {
         // Keep touch feedback and an explicit rejection available even while the operation is busy.
-        captureButton?.alpha = if (canCapture()) 1f else 0.4f
-        val canCycle = !busy && !liveStatus.optBoolean("target_frozen") && (!AgentClient.statusProbeRequired || RealtimeClient.marker(this) != null) && liveStatus.optString("state") == "connected" &&
+        captureButton?.alpha = if (captureRejection() == null) 1f else 0.4f
+        val canCycle = !busy && !liveStatus.optBoolean("target_frozen") &&
+            (!AgentClient.statusProbeRequired || RealtimeClient.marker(this) != null) &&
+            liveStatus.optString("state") == "connected" &&
             !liveStatus.optBoolean("capturing") && liveStatus.optInt("windows", 0) > 1
         cycleButton?.alpha = if (canCycle) 1f else 0.4f
     }
@@ -605,7 +614,7 @@ class OverlayService : Service() {
                 busy = false
                 if (!result.ok) { setCommandMessage(result.text); updateControlButtons(); return@post }
                 val items = runCatching { JSONObject(result.stdout).optJSONArray("candidates") }.getOrNull()
-                candidates = (0 until (items?.length() ?: 0)).map { items!!.getJSONObject(it) }
+                candidates = items.objects()
                 showConnectionChoices()
             }
         }
@@ -633,6 +642,8 @@ class OverlayService : Service() {
         if (destroyed) return
         if (captureRequestPending || liveStatus.optBoolean("capturing")) { setCommandMessage("正在截帧，完成后请重新选择"); return }
         if (busy) { setCommandMessage("正在执行上一操作，完成后请重新选择"); return }
+        // The idempotent guard must run before any state mutation below (backoff, messages).
+        if (liveStatus.optString("state") == "connected" && liveStatus.optInt("pid") == candidate.optInt("pid") && liveStatus.optString("start_time") == candidate.optString("start_time")) { setCommandMessage("已连接此进程"); return }
         selectedCandidate = candidate
         if (candidate.optBoolean("frozen")) { setCommandMessage("PID ${candidate.optInt("pid")} 被系统冻结，请先恢复目标前台"); return }
         attemptedCandidate = "${candidate.optInt("pid")}:${candidate.optString("start_time")}:${candidate.optInt("port")}"
@@ -640,7 +651,6 @@ class OverlayService : Service() {
         reconnectAt = SystemClock.elapsedRealtime() + longArrayOf(1000, 2000, 5000, 10000)[minOf(reconnectAttempt++, 3)]
         val command = "target connect ${candidate.optInt("pid")} ${candidate.optString("start_time")} ${candidate.optInt("port")} $leaseOwner ${if (force) 1 else 0}"
         setCommandMessage("正在连接 PID ${candidate.optInt("pid")}…")
-        if (liveStatus.optString("state") == "connected" && liveStatus.optInt("pid") == candidate.optInt("pid") && liveStatus.optString("start_time") == candidate.optString("start_time")) { setCommandMessage("已连接此进程"); return }
         if (liveStatus.optString("state") == "connected") {
             busy = true; controlVersion++; updateControlButtons()
             val session = liveStatus.optString("session")
@@ -678,7 +688,7 @@ class OverlayService : Service() {
                     else OverlayBridge.statusReadError = controlResult.text
                     if (list.isNotEmpty()) {
                         val items = runCatching { JSONObject(list).optJSONArray("candidates") }.getOrNull()
-                        candidates = (0 until (items?.length() ?: 0)).map { items!!.getJSONObject(it) }
+                        candidates = items.objects()
                     }
                     if (panel != null) statusView.text = OverlayBridge.stateSummary()
                     updateControlButtons()

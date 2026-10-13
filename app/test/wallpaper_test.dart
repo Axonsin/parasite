@@ -96,7 +96,9 @@ void main() {
     expect(wallpaperController.settings.cardTransparency, 1);
     failure = 'getWallpaperSettings';
     await wallpaperController.load();
-    expect(wallpaperController.settings.blur, 0);
+    // A failed reload keeps the last good settings instead of dropping the wallpaper.
+    expect(wallpaperController.settings.blur, 20);
+    expect(wallpaperController.settings.visible, isFalse);
   });
 
   test('enabling without a file picks it, cancelled or failed replacement keeps original', () async {

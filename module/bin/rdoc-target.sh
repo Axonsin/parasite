@@ -32,8 +32,7 @@ target_list() {
   fi
   _tl_json=''; _tl_sockets=$(awk '$4 == "00010000" && $5 == "0001" && $8 ~ /^@renderdoc_3892[0-7]$/ {print $7, substr($8,12)}' /proc/net/unix)
   [ -n "$_tl_sockets" ] || { echo '{"candidates":[]}'; return 0; }
-  _tl_ps=$(ps -A -o PID,ARGS 2>/dev/null || ps -A -o pid,args 2>/dev/null) || { echo '无法枚举目标进程'; return 1; }
-  _tl_pids=$(printf '%s\n' "$_tl_ps" | awk -v pkg="$ACTIVE_TARGET" '$2 == pkg || index($2,pkg ":") == 1 {print $1}')
+  _tl_pids=$(package_pids "$ACTIVE_TARGET")
   for _tl_pid in $_tl_pids; do
     case "$_tl_pid" in ''|*[!0-9]*) continue ;; esac
     _tl_proc=/proc/$_tl_pid; _tl_start=$(process_start "$_tl_pid")

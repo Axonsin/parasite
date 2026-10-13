@@ -111,7 +111,7 @@ catalog_json() {
   for _cj_meta in "$INDEX"/*.meta; do
     [ -f "$_cj_meta" ] || continue
     _cj_id=${_cj_meta##*/}; catalog_read "${_cj_id%.meta}" existing || continue
-    [ -f "$CPATH" ] && [ ! -L "$CPATH" ] && [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
+    [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
     _cj_size=$(stat -c %s "$CPATH" 2>/dev/null) || continue
     _cj_mtime=$(stat -c %Y "$CPATH" 2>/dev/null) || continue
     case "$_cj_size:$_cj_mtime" in ''|*[!0-9:]*) continue ;; esac

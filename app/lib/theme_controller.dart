@@ -17,7 +17,7 @@ class ThemeController extends ChangeNotifier {
         orElse: () => ThemeMode.system,
       );
     } catch (_) {
-      _mode = ThemeMode.system;
+      // Keep the default mode; widget tests run without the channel.
     }
     notifyListeners();
   }

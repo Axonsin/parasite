@@ -46,7 +46,7 @@ main_dart = read('app/lib/main.dart')
 check('rdoc.sh dispatches repair', re.search(r"repair\) shift; cmd_repair", rdoc) is not None)
 check('rdoc.sh sources rdoc-repair.sh', 'bin/rdoc-repair.sh' in rdoc)
 check('repair-start holds the operation lock',
-      re.search(r"repair:start\)", rdoc) is not None and '_lock=$DATADIR/operation.lock' in rdoc)
+      re.search(r"repair:start\|", rdoc) is not None and '_lock=$DATADIR/operation.lock' in rdoc)
 check('usage mentions repair', 'repair start PKG' in rdoc)
 
 # capabilities + probe fields

@@ -38,7 +38,7 @@ void main() {
           if (args != null) commands.add(args);
           return {
             'code': 0,
-            'stdout': arguments['cmd'] == 'status' || args?.first == 'status'
+            'stdout': args?.first == 'status'
                 ? jsonEncode(snapshot)
                 : 'ok',
             'stderr': '',

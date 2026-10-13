@@ -11,19 +11,6 @@ REPAIR_TMP=$DATADIR/repair-tmp
 REPAIR_STORE=com.android.vending
 REPAIR_PROBE_CACHE=$DATADIR/install-probe.cache
 
-# longest mount-point prefix of <dir> wins; echo the fstype (empty when nothing matched)
-install_mount_type() {
-  _imt_dir=$1
-  _imt_type=""; _imt_best=0
-  while read -r _imt_dev _imt_mnt _imt_fstype _imt_rest; do
-    case "$_imt_dir" in "$_imt_mnt"|$_imt_mnt/*)
-      _imt_len=${#_imt_mnt}
-      [ "$_imt_len" -gt "$_imt_best" ] && { _imt_best=$_imt_len; _imt_type=$_imt_fstype; } ;;
-    esac
-  done < /proc/mounts
-  echo "$_imt_type"
-}
-
 # probe one target; sets REPAIR_FS / REPAIR_INSTALLER / REPAIR_PAIRIP / REPAIR_PAIRIP_UNKNOWN.
 # <libdir> may be empty (then pm path is consulted). REPAIR_FS: none|normal|incremental-fs.
 # Results are cached per pkg+apk size+mtime so the frequent status call does not rescan every

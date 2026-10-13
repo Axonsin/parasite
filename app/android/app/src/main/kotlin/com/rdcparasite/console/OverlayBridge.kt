@@ -45,12 +45,12 @@ object OverlayBridge {
             val armed = j.optBoolean("armed", false)
             val targets = j.optJSONArray("targets")
             val active = j.optJSONObject("config")?.optString("active_target") ?: ""
-            val target = (0 until (targets?.length() ?: 0)).map { targets!!.getJSONObject(it) }
-                .firstOrNull { it.optString("package") == active } ?: targets?.optJSONObject(0)
+            val target = targets.objects().firstOrNull { it.optString("package") == active }
+                ?: targets?.optJSONObject(0)
             val pkg = target?.optString("package") ?: runCatching { JSONObject(liveTargetJson).optString("package") }.getOrDefault("").ifBlank { "目标状态未知" }
             val captures = j.optJSONArray("captures")
-            val caps = (0 until (captures?.length() ?: 0)).count {
-                val owner = captures!!.getJSONObject(it).optString("package")
+            val caps = captures.objects().count { item ->
+                val owner = item.optString("package")
                 owner.isEmpty() || owner == pkg
             }
             val control = if (liveTargetJson.isNotEmpty()) JSONObject(liveTargetJson) else j.optJSONObject("target_control")
@@ -63,15 +63,14 @@ object OverlayBridge {
                 else -> control?.optString("message").orEmpty().ifBlank { "未连接" }
             }
             val apis = control?.optJSONArray("apis")
-            val apiText = (0 until (apis?.length() ?: 0)).joinToString(" · ") {
-                val api = apis!!.getJSONObject(it)
+            val apiText = apis.objects().joinToString(" · ") { api ->
                 val state = if (!api.optBoolean("supported")) "不支持捕获" else if (api.optBoolean("presenting")) "Presenting" else "未 Present"
                 "${api.optString("name")} ($state)" + api.optString("supportMessage").let { msg -> if (msg.isEmpty()) "" else ": $msg" }
             }.ifEmpty { "等待 API 上报" }
             val count = if (control == null || control.isNull("windows")) "等待上报" else control.optInt("windows").toString()
             val selection = j.optJSONObject("layer_selection")
             val deployments = selection?.optJSONArray("deployments")
-            val actual = (0 until (deployments?.length() ?: 0)).map { deployments!!.getJSONObject(it) }.firstOrNull { it.optString("target") == pkg }
+            val actual = deployments.objects().firstOrNull { it.optString("target") == pkg }
             val source = actual?.optString("source") ?: selection?.optString("source", "来源未知") ?: "来源未知"
             val armedText = if (!j.has("armed")) "附加状态未知" else if (armed) "已附加" else "未附加"
             val stamp = if (liveUpdatedAt == 0L) "未知" else java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(liveUpdatedAt))

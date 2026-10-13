@@ -52,7 +52,7 @@ object AgentClient {
                 realtimeControl = true
                 liveTargetControl = true
                 val fast = RealtimeClient.exec(ctx, args, deadline, marker, onSent)
-                if (args == listOf("status") && fast.ok) {
+                if (isStatus(args) && fast.ok) {
                     protocolReady = true
                     needsStatus = false
                     updateConfig(fast.stdout)

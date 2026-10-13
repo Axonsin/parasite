@@ -19,15 +19,13 @@ class WallpaperStore(private val context: Context) {
 
     @Synchronized fun get(): Map<String, Any?> {
         val image = ownedFile(preferences.getString("wallpaper_path", null))?.takeIf { it.isFile }
-        val opacity = preferences.getFloat("wallpaper_opacity", 0.6f).toDouble()
-        val blur = preferences.getFloat("wallpaper_blur", 0f).toDouble()
-        val cards = preferences.getFloat("wallpaper_card_transparency", 0.12f).toDouble()
+        // Every write goes through commit()'s range require, so plain coercion is enough here.
         return mapOf(
             "path" to image?.absolutePath,
             "enabled" to (image != null && preferences.getBoolean("wallpaper_enabled", false)),
-            "opacity" to if (opacity.isFinite()) opacity.coerceIn(0.0, 1.0) else 0.6,
-            "blur" to if (blur.isFinite()) blur.coerceIn(0.0, 20.0) else 0.0,
-            "cardTransparency" to if (cards.isFinite()) cards.coerceIn(0.0, 1.0) else 0.12,
+            "opacity" to preferences.getFloat("wallpaper_opacity", 0.6f).toDouble().coerceIn(0.0, 1.0),
+            "blur" to preferences.getFloat("wallpaper_blur", 0f).toDouble().coerceIn(0.0, 20.0),
+            "cardTransparency" to preferences.getFloat("wallpaper_card_transparency", 0.12f).toDouble().coerceIn(0.0, 1.0),
         )
     }
 

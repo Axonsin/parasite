@@ -247,15 +247,9 @@ class AppState extends ChangeNotifier {
     bool? permission;
     bool? running;
     Map<String, dynamic>? notificationState;
-    try {
-      permission = await Bridge.hasOverlayPermission();
-    } catch (_) {}
-    try {
-      running = await Bridge.overlayRunning();
-    } catch (_) {}
-    try {
-      notificationState = await Bridge.notificationState();
-    } catch (_) {}
+    permission = await try_(Bridge.hasOverlayPermission);
+    running = await try_(Bridge.overlayRunning);
+    notificationState = await try_(Bridge.notificationState);
     if (revision != _environmentRevision) return;
     if (permission != null) overlayPermission = permission;
     if (running != null && eventRevision == _overlayEventRevision) {
@@ -398,6 +392,15 @@ class AppState extends ChangeNotifier {
 
 final appState = AppState();
 final aboutState = AboutController(statusHint: () => appState.state);
+
+/// Failure keeps the caller's previous value; the next refresh retries.
+Future<T?> try_<T>(Future<T> Function() f) async {
+  try {
+    return await f();
+  } catch (_) {
+    return null;
+  }
+}
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -818,7 +821,7 @@ class _RepairBanner extends StatelessWidget {
                 // source-restore restart instead of surprising the user mid-job
                 await appState.refresh(fresh: true);
                 if (!context.mounted) return;
-                final current = appState.state ?? state;
+                final current = appState.state!;
                 final probe = current.activeInstall;
                 final install = probe ?? const InstallState(fs: 'incremental-fs');
                 final proceed = await showRepairConfirmDialog(
@@ -873,8 +876,8 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
   }
 
   Future<void> _launch() async {
-    if (!await (_activityKey.currentState?.confirmPending() ??
-        Future.value(true))) {
+    final editor = _activityKey.currentState;
+    if (editor != null && !await editor.confirmPending()) {
       return;
     }
     if (!mounted || appState.busy) return;
@@ -903,8 +906,8 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
 
   Future<void> _pickTarget(BuildContext context) async {
     if (appState.busy || state?.armed != false) return;
-    if (!await (_activityKey.currentState?.confirmPending() ??
-        Future.value(true))) {
+    final editor = _activityKey.currentState;
+    if (editor != null && !await editor.confirmPending()) {
       return;
     }
     if (!context.mounted) return;

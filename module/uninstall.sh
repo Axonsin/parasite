@@ -66,8 +66,7 @@ for pkg in $TARGETS; do
   done
 done
 [ "$failed" = 0 ] || { echo 'Deployment cleanup incomplete; recovery state retained'; exit 1; }
-rp=$(command -v resetprop)
-for tool in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop; do [ ! -x "$tool" ] || { rp=$tool; break; }; done
+rp=$(resetprop_tool)
 if [ -n "$rp" ]; then "$rp" ro.force.debuggable 0 || failed=1; else setprop ro.force.debuggable 0 || failed=1; fi
 settings put global enable_gpu_debug_layers 0 || failed=1
 for key in gpu_debug_app gpu_debug_layer_app gpu_debug_layers gpu_debug_layers_gles; do settings delete global "$key" || failed=1; done

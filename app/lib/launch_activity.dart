@@ -79,7 +79,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
     if (!_loading) return;
     try {
       final info = await Parasite.launchInfo(package);
-      if (!mounted || generation != _generation || package != widget.package) {
+      if (!mounted || generation != _generation) {
         return;
       }
       if (info.package != package) throw const FormatException('启动入口返回了错误的应用');

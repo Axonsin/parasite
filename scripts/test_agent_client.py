@@ -17,7 +17,7 @@ class JSONObject(private val body: String) {
  fun optString(key: String, default: String): String = Regex("\""+key+"\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1) ?: default
  fun optJSONObject(key: String): JSONObject? = if (body.contains("\""+key+"\"")) this else null
 }
-class JSONArray(val body: String)
+class JSONArray(val body: String) { fun length(): Int = 0; fun getJSONObject(i: Int): JSONObject = JSONObject(body) }
 '''
 HARNESS=r'''import android.content.Context
 import com.rdcparasite.console.AgentClient
@@ -85,7 +85,7 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
   extra=[]
   for name,source in [('Context.kt',CONTEXT),('Log.kt',LOG),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AgentHarness.kt',HARNESS)]:
    path=folder/name; path.write_text(source,encoding='utf-8'); extra.append(str(path))
-  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt')]+extra,capture_output=True,text=True,timeout=60)
+  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Json.kt')]+extra,capture_output=True,text=True,timeout=60)
   if result.returncode: raise RuntimeError(result.stdout+result.stderr)
  def run_case(self,name):
   result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'AgentHarnessKt',name],capture_output=True,text=True,timeout=12)
