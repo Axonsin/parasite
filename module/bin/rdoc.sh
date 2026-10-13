@@ -40,7 +40,7 @@ case "$_operation" in
     # The broker owns admission for a live session. Do not hold its admission lock while waiting.
     if ! pid_record_alive "$DATADIR/realtime.pid" rdoc-control || ! pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control; then operation_lock || exit 1; fi ;;
   launch|launch-migrate|launch-set|compat-set|arm|disarm|set|select-target|target-add|target-remove|import-layer|overlay|action)
-    if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json"; then echo '正在截帧，完成后请重新操作'; exit 1; fi
+    if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json" 2>/dev/null; then echo '正在截帧，完成后请重新操作'; exit 1; fi
     [ ! -f "$DATADIR/stopping" ] || [ "$_operation" = disarm ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
     operation_lock || exit 1
     _lock=$DATADIR/operation.lock ;;
@@ -408,7 +408,7 @@ _cmd_arm_impl() {
     _pkg_fs=$(install_mount_type "$_libdir")
     case "$_pkg_fs" in
       incremental*)
-        echo "  ERROR: install_incremental: $pkg lib 目录位于 $_pkgfs（Play 流式安装不可写），请先执行 rdoc.sh repair start $pkg"; return 1 ;;
+        echo "  ERROR: install_incremental: $pkg lib 目录位于 $_pkg_fs（Play 流式安装不可写），请先执行 rdoc.sh repair start $pkg"; return 1 ;;
     esac
     if ! touch "$_libdir/.parasite-probe" 2>/dev/null; then
       echo "  ERROR: libdir_unwritable: $pkg ($_libdir)"; return 1

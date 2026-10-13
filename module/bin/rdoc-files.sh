@@ -71,7 +71,9 @@ _collect_one() {
   _co_src=$1
   _co_origin=media; case "$1" in */Android/data/*) _co_origin=data ;; esac
   catalog_register "$1" "$pkg" "$_co_origin" source || return 1
-  capture_pin "$CID" >/dev/null 2>&1 || return 0
+  # Pin failure means "skip this file, not moved" - the caller counts only
+  # clean moves, so a lock hiccup must not inflate the collected tally.
+  capture_pin "$CID" >/dev/null 2>&1 || return 2
   mkdir -p "$COLLECT_DIR" || { exec 7>&-; return 1; }
   CTARGET=$COLLECT_DIR/$CNAME
   [ ! -e "$CTARGET" ] || CTARGET=$COLLECT_DIR/${CNAME%.rdc}--$CID.rdc

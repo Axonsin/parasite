@@ -50,10 +50,16 @@ process_matches() {
   case "$_process_command" in *"$3"*) return 0 ;; *) return 1 ;; esac
 }
 write_pid() { printf '%s %s\n' "$$" "$(process_start $$)" > "$1.tmp.$$" && mv -f "$1.tmp.$$" "$1"; }
-pid_record_alive() {
+# Both helpers leave the verified identity in _rp_pid/_rp_start for callers
+# that need to act on the same process the check approved.
+read_pid_record() {
+  _rp_pid=; _rp_start=
   [ -f "$1" ] || return 1
-  read -r _pr_pid _pr_start < "$1"
-  process_matches "$_pr_pid" "$_pr_start" "$2"
+  read -r _rp_pid _rp_start < "$1"
+  [ -n "$_rp_pid" ] && [ -n "$_rp_start" ]
+}
+pid_record_alive() {
+  read_pid_record "$1" && process_matches "$_rp_pid" "$_rp_start" "$2"
 }
 stop_process_tree() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$(process_start "$1")" = "$2" ] || return 0

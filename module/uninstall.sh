@@ -28,7 +28,7 @@ for job in "$DATADIR/export-jobs"/*; do
   [ -d "$job" ] || continue
   touch "$job/cancel" || exit 1
   if pid_record_alive "$job/worker.pid" rdoc-export-worker.sh; then
-    worker_pid=$_pr_pid; worker_start=$_pr_start
+    worker_pid=$_rp_pid; worker_start=$_rp_start
     count=0
     while process_matches "$worker_pid" "$worker_start" rdoc-export-worker.sh; do
       count=$((count + 1))
@@ -42,7 +42,7 @@ for job in "$DATADIR/export-jobs"/*; do
     done
   fi
   if pid_record_alive "$job/copy.pid" rdoc-capture; then
-    copy_pid=$_pr_pid; copy_start=$_pr_start
+    copy_pid=$_rp_pid; copy_start=$_rp_start
     stop_process_tree "$copy_pid" "$copy_start"
     count=0
     while process_matches "$copy_pid" "$copy_start" rdoc-capture; do

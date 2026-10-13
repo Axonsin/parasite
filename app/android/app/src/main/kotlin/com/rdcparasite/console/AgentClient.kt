@@ -125,7 +125,6 @@ object AgentClient {
             res.delete(); check(pending.renameTo(req)) { "无法提交代理请求" }
             while (SystemClock.elapsedRealtime()<deadline) {
                 Thread.sleep(minOf(100L, (deadline-SystemClock.elapsedRealtime()).coerceAtLeast(1)))
-                if (SystemClock.elapsedRealtime() >= deadline) break
                 if (!res.exists() || res.length()==0L) continue
                 val reply=res.readText().split('\n')
                 if (reply.firstOrNull()!=token) continue

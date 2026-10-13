@@ -17,7 +17,7 @@ if [ "$1" = --stop ]; then
   . "$MODDIR/bin/rdoc-target.sh"
   target_stop || { echo '控制器尚未停止，已保留状态，请检查后重试'; exit 1; }
   if pid_record_alive "$PIDFILE" rdoc-agent.sh; then
-    kill "$_pr_pid" || { echo '无法停止已核验代理，请刷新进程状态后重试'; exit 1; }
+    kill "$_rp_pid" || { echo '无法停止已核验代理，请刷新进程状态后重试'; exit 1; }
     _stop_wait=0
     while pid_record_alive "$PIDFILE" rdoc-agent.sh; do
       _stop_wait=$((_stop_wait+1)); [ "$_stop_wait" -lt 300 ] || { echo '代理停止未完成，已保留 PID 和管理状态，请检查后重试'; exit 1; }; sleep 0.1

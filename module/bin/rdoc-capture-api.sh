@@ -38,7 +38,9 @@ cmd_capture() {
         _sync_task=$(printf '%s' "$_sync_start" | sed -n 's/.*"request_id":"\([a-zA-Z0-9-]*\)".*/\1/p')
         [ -n "$_sync_task" ] || { printf '%s\n' "$_sync_start"; return 1; }
         _sync_wait=0
-        while [ "$_sync_wait" -lt 3000 ]; do
+        # The app-side caller times out after 30s; polling far past that only burns
+        # a forked rdoc-control per round with nobody left to read the answer.
+        while [ "$_sync_wait" -lt 250 ]; do
           _sync_result=$("$MODDIR/bin/rdoc-control" --call "$DATADIR" capture sync-status "$_sync_task")
           case "$_sync_result" in
             *'"state":"done"'*) return 0 ;;
@@ -97,8 +99,9 @@ cmd_capture() {
       case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
       _dir=$DATADIR/export-jobs/$1
       [ -f "$_dir/state.json" ] || return 1
-      if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/worker.pid" ] && ! pid_record_alive "$_dir/worker.pid" rdoc-export-worker.sh && grep -q '"state":"copying"' "$_dir/state.json"; then
-        if pid_record_alive "$_dir/copy.pid" rdoc-capture; then stop_process_tree "$_pr_pid" "$_pr_start"; fi
+      if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/worker.pid" ] && ! pid_record_alive "$_dir/worker.pid" rdoc-export-worker.sh; then
+        # pid_record_alive leaves the verified identity in _rp_pid/_rp_start
+        if pid_record_alive "$_dir/copy.pid" rdoc-capture; then stop_process_tree "$_rp_pid" "$_rp_start"; fi
         printf '{"state":"error","bytes":0,"total":0,"code":-1,"error":"export worker stopped"}\n' > "$_dir/state.tmp"
         mv "$_dir/state.tmp" "$_dir/state.json"
       fi

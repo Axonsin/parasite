@@ -14,6 +14,7 @@ set_perm "$MODPATH/bin/rdoc-trigger" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-agent.sh" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-files.sh" 0 0 0755
 set_perm "$MODPATH/bin/rdoc-capture" 0 0 0755
+set_perm "$MODPATH/bin/rdoc-control" 0 0 0755
 set_perm "$MODPATH/service.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755

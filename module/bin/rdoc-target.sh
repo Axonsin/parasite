@@ -18,7 +18,7 @@ target_status() {
 }
 target_stop() {
   if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control; then
-    _ts_pid=$_pr_pid; _ts_start=$_pr_start
+    _ts_pid=$_rp_pid; _ts_start=$_rp_start
     kill "$_ts_pid" || return 1
     _ts_wait=0
     while process_matches "$_ts_pid" "$_ts_start" rdoc-control; do

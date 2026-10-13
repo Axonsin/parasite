@@ -276,9 +276,11 @@ class OverlayService : Service() {
             }
         }
         bubbleParams = p
-        bubble = tv
         try {
             wm.addView(tv, p)
+            // Only track the view once it is actually attached; on failure the
+            // catch stops the service and removeBubble must not see a dead view.
+            bubble = tv
             return true
         } catch (e: Exception) {
             OverlayBridge.lastError = "addView failed: $e"
