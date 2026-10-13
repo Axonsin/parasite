@@ -2,6 +2,16 @@
 
 P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)。帧生成按约定保持禁用。
 
+## 核心洩漏與低 fork 修正（2026-10-13）
+
+- [x] 將行程出生時間檢查改為 shell 直接讀取 `/proc/PID/stat`；支援的 shell 直接讀取 NUL 分隔 cmdline，保留前後出生時間核對以防 PID 重用。
+- [x] 維護掃描沿用 30 秒週期，合併重複的 `catalog_sync` 與索引發布；成功收集後才發布同步完成結果。cleanup 不再無條件觸發索引重建。
+- [x] 減少索引路徑的 basename、空值 base64 解碼與不必要的欄位解碼；歷史 metadata、鎖定與搬移日誌仍保留。普通 ASCII JSON 字串走快速路徑，特殊字元沿用原編碼。
+- 離線驗證：WSL Ubuntu 執行 `test_low_fork`、`test_maintenance_worker`、`test_capture_collect`、`test_api4_regressions`、`test_agent_protocol`、`test_daily_logs`、`test_capture_notifications`、`test_property_capture_receipt`，unittest 回報 `Ran 50 tests / OK (skipped=1)`；通知測試類別因缺少 Gradle Kotlin compiler cache 跳過。Android mksh 與實機效能尚未驗證，核心存量記憶體不會因本修正自動回收。
+- [ ] 設備接回後：核對部署檔案雜湊，測量完整維護週期內的 fork 速率與 slab 增量，驗證 App 狀態、手動同步、收集、agent 重啟。離線測試不能取代 Android mksh 實測。
+- [ ] **TODO(KERNEL-SCX-FORK-LEAK)**：本次僅降低 Parasite 產生子行程的負擔，沒有修復 kernel。先前短時追蹤顯示 `scx_pre_fork` 的 256-byte 配置在觀測期間未釋放，累積物件數與 fork 數接近；仍需核心維護者確認確切缺陷並驗證修復。不要將短時速率外推成確定的耗盡時間。
+- [ ] 更換／修復核心後，以重複 fork/exit、延遲回收等待及長時間 slab 觀測確認不再累積；確認後刪除程式碼中的 `TODO(KERNEL-SCX-FORK-LEAK)` 註記。一般效能改善仍應保留，不要一併回退。
+
 ## 本轮完成
 
 - P0：App、悬浮窗、日志和状态请求共用公平队列；原子提交、token / 请求 ID 校验、超时不重发。实测悬浮窗按钮、游戏前台截帧及持续出帧。旧证据“agent 未收到 trigger”不能证明触摸穿透；目前不需要改为抢焦点窗口。

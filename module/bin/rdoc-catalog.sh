@@ -2,7 +2,13 @@
 # Fixed-line metadata is data, never sourced as shell. Paths/names are base64 encoded.
 INDEX=$COLLECT_DIR/.parasite-index
 encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
-decode() { printf '%s' "$1" | base64 -d; }
+decode() {
+  [ -n "$1" ] || return 0
+  # A here-document feeds the decoder without a printf process or a pipeline.
+  base64 -d <<EOF
+$1
+EOF
+}
 capture_signature() { file_identity "$1"; }
 
 catalog_read() {
@@ -10,8 +16,12 @@ catalog_read() {
   [ "${#1}" = 32 ] && [ -f "$INDEX/$1.meta" ] || return 1
   CID=$1
   { read -r CPKG; read -r CORIGIN; read -r _cn; read -r _cp; read -r CSIG; read -r CLOCATION; read -r _ct; } < "$INDEX/$CID.meta"
-  CNAME=$(decode "$_cn") || return 1
   CPATH=$(decode "$_cp") || return 1
+  [ "${2:-}" != path ] || return 0
+  # Enumeration need not decode names/rename targets for missing historical files.
+  # Keep the metadata itself: journal recovery and stale-ID rejection still need it.
+  [ "${2:-}" != existing ] || { [ -f "$CPATH" ] && [ ! -L "$CPATH" ]; } || return 1
+  CNAME=$(decode "$_cn") || return 1
   CTARGET=$(decode "$_ct") || return 1
 }
 catalog_write() {
@@ -30,7 +40,7 @@ catalog_register() {
   if [ ! -f "$INDEX/.lookup-ready" ] || [ -f "$_cr_lookup" ]; then
     for _cr_meta in "$INDEX"/*.meta; do
       [ -f "$_cr_meta" ] || continue
-      catalog_read "$(basename "$_cr_meta" .meta)" || continue
+      _cr_id=${_cr_meta##*/}; catalog_read "${_cr_id%.meta}" || continue
       if [ "$CPATH" = "$_cr_path" ] && [ "$CSIG" = "$_cr_sig" ]; then printf '%s' "$CID" > "$_cr_lookup"; return 0; fi
     done
   fi
@@ -51,10 +61,14 @@ catalog_sync() {
   for _cs_meta in "$INDEX"/*.meta; do
     [ -f "$_cs_meta" ] || continue
     _cs_processed=$((_cs_processed+1)); [ "$((_cs_processed%16))" != 0 ] || catalog_progress journal
-    catalog_read "$(basename "$_cs_meta" .meta)" || continue
+    _cs_id=${_cs_meta##*/}; catalog_read "${_cs_id%.meta}" path || continue
+    # Existing lookups are kept; only rebuild missing/mismatched mappings.
     _cs_key=$(printf '%s' "$CPATH" | sha256sum); _cs_key=${_cs_key%% *}
-    printf '%s' "$CID" > "$INDEX/lookup-$_cs_key"
+    _cs_lookup=
+    { IFS= read -r _cs_lookup < "$INDEX/lookup-$_cs_key"; } 2>/dev/null || :
+    [ "$_cs_lookup" = "$CID" ] || printf '%s' "$CID" > "$INDEX/lookup-$_cs_key"
     if [ "$CLOCATION" = moving ]; then
+      catalog_read "$CID" || continue
       if [ -f "$CTARGET" ] && ! capture_signature "$CPATH" >/dev/null && [ "$(capture_signature "$CTARGET")" = "$CSIG" ]; then
         CPATH=$CTARGET; CTARGET=; CLOCATION=collected; catalog_write || return 1
       elif [ -f "$CPATH" ]; then CTARGET=; CLOCATION=source; catalog_write || return 1
@@ -96,7 +110,7 @@ catalog_json() {
   printf '['
   for _cj_meta in "$INDEX"/*.meta; do
     [ -f "$_cj_meta" ] || continue
-    catalog_read "$(basename "$_cj_meta" .meta)" || continue
+    _cj_id=${_cj_meta##*/}; catalog_read "${_cj_id%.meta}" existing || continue
     [ -f "$CPATH" ] && [ ! -L "$CPATH" ] && [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
     _cj_size=$(stat -c %s "$CPATH" 2>/dev/null) || continue
     _cj_mtime=$(stat -c %Y "$CPATH" 2>/dev/null) || continue

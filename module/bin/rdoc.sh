@@ -186,6 +186,13 @@ remove_deployed_layer() {
 file_sha() { [ -f "$1" ] && sha256sum "$1" 2>/dev/null | cut -d' ' -f1 || echo ""; }
 
 json_escape() {
+  # Printable ASCII excluding JSON metacharacters needs no od/awk pipeline.
+  # Keep the byte-oriented fallback for controls, quotes, backslashes and UTF-8.
+  case "$1" in
+    *[!\ -~]*|*[\"\\]*|-*) ;;
+    *) if [ -n "${KSH_VERSION:-}" ]; then print -rn -- "$1";
+       else printf '%s' "$1"; fi; return ;;
+  esac
   printf '%s' "$1" | od -An -tu1 | LC_ALL=C awk '{ for (i=1; i<=NF; i++) {
     n=$i; if (n==34 || n==92) printf "\\%c", n;
     else if (n<32) printf "\\u%04x", n;

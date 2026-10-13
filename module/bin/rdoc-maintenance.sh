@@ -13,7 +13,7 @@ run() {
   RDOC_BACKGROUND_MAINTENANCE=1 sh "$SCRIPT" "$@" 8>&- > "$DATADIR/maintenance-output" 2>&1 &
   _run=$!; _run_start=$(process_start "$_run"); wait "$_run"; _rc=$?; _run=''
   while IFS= read -r _line; do [ -z "$_line" ] || daily_log collect "$_line"; done < "$DATADIR/maintenance-output"
-  case "$1" in capture|collect)
+  case "$1:$2" in capture:sync|collect:*)
     if [ "$_rc" = 0 ]; then
       _index_dirty=1
     fi ;;
@@ -24,7 +24,10 @@ publish_index() {
   [ "$_index_dirty" = 1 ] || return 0
   sh "$SCRIPT" capture list > "$DATADIR/captures-cache.tmp" 8>&- &
   _run=$!; _run_start=$(process_start "$_run"); wait "$_run"; _cache_rc=$?; _run=''
-  if [ "$_cache_rc" = 0 ]; then mv "$DATADIR/captures-cache.tmp" "$DATADIR/captures-cache.json"; _index_dirty=0; fi
+  if [ "$_cache_rc" = 0 ]; then
+    mv "$DATADIR/captures-cache.tmp" "$DATADIR/captures-cache.json" || return 1
+    _index_dirty=0
+  fi
   return "$_cache_rc"
 }
 mkdir -p "$DATADIR/capture-events"
@@ -48,15 +51,17 @@ while :; do
     rm -f "$DATADIR/sync-request"
     printf '{"state":"running","request_id":"%s","updated_at":%s}\n' "$_sync_id" "$_now" > "$DATADIR/sync-state.tmp"
     mv "$DATADIR/sync-state.tmp" "$DATADIR/sync-state.json"
-    run capture sync; _sync_rc=$?
+    # collect quick already performs catalog_sync, including journal recovery.
+    # TODO(KERNEL-SCX-FORK-LEAK): avoid duplicate full scans while the device kernel
+    # retains scx_pre_fork allocations. Remove the TODO after kernel verification;
+    # retain this single-pass scheduling (it is an unconditional efficiency fix).
+    run collect quick; _sync_rc=$?
     if [ "$_sync_rc" = 0 ]; then publish_index; _sync_rc=$?; fi
     printf '{"state":"%s","request_id":"%s","updated_at":%s,"code":%s}\n' "$([ "$_sync_rc" = 0 ] && echo done || echo error)" "$_sync_id" "$(date +%s)" "$_sync_rc" > "$DATADIR/sync-state.tmp"
     mkdir -p "$DATADIR/sync-results"
     cp "$DATADIR/sync-state.tmp" "$DATADIR/sync-results/$_sync_id.tmp" && mv "$DATADIR/sync-results/$_sync_id.tmp" "$DATADIR/sync-results/$_sync_id.json"
     mv "$DATADIR/sync-state.tmp" "$DATADIR/sync-state.json"
-    run collect quick
     run capture cleanup
-    publish_index
     _sweep_at=$(date +%s)
   fi
   # Full diagnostic/status is refreshed here, never on the realtime control path.

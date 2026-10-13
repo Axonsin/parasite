@@ -21,7 +21,27 @@ class MaintenanceTests(unittest.TestCase):
                 (data/'sync-request').write_text('new-job')
                 self.assertEqual(wait('new-job')['state'],'done')
                 self.assertEqual(json.loads((data/'sync-results/original-job.json').read_text()),old)
-                self.assertIn('1:capture sync',(data/'calls').read_text())
+                calls=(data/'calls').read_text().splitlines()
+                self.assertEqual(calls.count('1:collect quick'),2)
+                self.assertNotIn('1:capture sync',calls)
+                self.assertEqual(calls.count(':capture list'),2)
+            finally:
+                process.terminate();output,error=process.communicate(timeout=5)
+                self.assertEqual(error,b'',error.decode(errors='replace'))
+    def test_failed_collection_keeps_cache_and_reports_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data=Path(directory);script=data/'cli.sh'
+            script.write_text('#!/bin/sh\ncase "$*" in "collect quick") exit 7;; "capture list") echo "[]";; status) echo "{}";; esac\n')
+            (data/'captures-cache.json').write_text('[{"retained":true}]')
+            (data/'sync-request').write_text('failed-job')
+            process=subprocess.Popen(['sh',str(ROOT/'module/bin/rdoc-maintenance.sh'),str(ROOT/'module'),str(data)],env=dict(os.environ,DATADIR=str(data),RDOC_SCRIPT=str(script)),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                result=data/'sync-results/failed-job.json';end=time.monotonic()+5
+                while not result.exists() and time.monotonic()<end: time.sleep(.02)
+                self.assertTrue(result.exists())
+                state=json.loads(result.read_text())
+                self.assertEqual((state['state'],state['code']),('error',7))
+                self.assertEqual(json.loads((data/'captures-cache.json').read_text()),[{'retained':True}])
             finally:
                 process.terminate();output,error=process.communicate(timeout=5)
                 self.assertEqual(error,b'',error.decode(errors='replace'))

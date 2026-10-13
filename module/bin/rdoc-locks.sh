@@ -13,12 +13,40 @@ lock_fd() {
     *) echo 'invalid lock descriptor' >&2; return 1 ;;
   esac
 }
-process_start() { sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '{print $20}'; }
+# TODO(KERNEL-SCX-FORK-LEAK): device traces implicate scx_pre_fork allocations
+# retained after task exit. This only reduces fork pressure, NOT the kernel leak.
+# Remove this TODO after a fixed kernel passes repeated fork/exit + slab tests;
+# keep the general subprocess reductions and PID-reuse checks.
+process_start_read() {
+  _ps_start=
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  _ps_stat=
+  { IFS= read -r _ps_stat < "/proc/$1/stat"; } 2>/dev/null || return 1
+  # comm can contain spaces and ')'; fields after the LAST ') ' begin at field 3.
+  _ps_fields=${_ps_stat##*) }
+  [ "$_ps_fields" != "$_ps_stat" ] || return 1
+  _ps_n=19
+  while [ "$_ps_n" -gt 0 ]; do
+    case "$_ps_fields" in *' '*) _ps_fields=${_ps_fields#* } ;; *) return 1 ;; esac
+    _ps_n=$((_ps_n-1))
+  done
+  _ps_start=${_ps_fields%% *}
+  case "$_ps_start" in ''|*[!0-9]*) _ps_start=; return 1 ;; esac
+}
+process_start() { process_start_read "$1" && echo "$_ps_start"; }
 process_matches() {
-  [ -n "$1" ] && [ -n "$2" ] && [ "$(process_start "$1")" = "$2" ] || return 1
-  # Never feed procfs directly to Android tr: exit during read can spin on EIO.
-  _process_command=$(cat "/proc/$1/cmdline" 2>/dev/null | tr '\000' ' ')
-  [ "$(process_start "$1")" = "$2" ] || return 1
+  [ -n "$2" ] && process_start_read "$1" && [ "$_ps_start" = "$2" ] || return 1
+  if [ -n "${KSH_VERSION:-}${BASH_VERSION:-}" ]; then
+    _process_command=
+    # NUL-delimited reads preserve argv boundaries without cat/tr subprocesses.
+    { while IFS= read -r -d '' _process_arg; do
+        _process_command="$_process_command$_process_arg "
+      done < "/proc/$1/cmdline"; } 2>/dev/null
+  else
+    # Portable regression hosts without read -d; never let tr read procfs directly.
+    _process_command=$(cat "/proc/$1/cmdline" 2>/dev/null | tr '\000' ' ')
+  fi
+  process_start_read "$1" && [ "$_ps_start" = "$2" ] || return 1
   case "$_process_command" in *"$3"*) return 0 ;; *) return 1 ;; esac
 }
 write_pid() { printf '%s %s\n' "$$" "$(process_start $$)" > "$1.tmp.$$" && mv -f "$1.tmp.$$" "$1"; }
@@ -56,8 +84,9 @@ operation_lock() {
 }
 
 file_identity() {
-  _identity_lower=$(printf '%s' "$1" | sed 's|^/sdcard/|/data/media/0/|')
-  [ ! -d "$(dirname "$_identity_lower")" ] || set -- "$_identity_lower"
+  _identity_lower=$1
+  case "$1" in /sdcard/*) _identity_lower=/data/media/0/${1#/sdcard/} ;; esac
+  [ ! -d "${_identity_lower%/*}" ] || set -- "$_identity_lower"
   stat -c '%d:%i:%s:%y' "$1" 2>/dev/null
 }
 
