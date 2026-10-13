@@ -105,7 +105,7 @@ static int receive(int fd,struct stream *s,int historical,char *path,int timeout
   ready=poll(&p,1,timeout);
   if(ready<0&&errno==EINTR) return 0;
   if(ready<=0) return ready;
-  if(s->len+8192>LIMIT+8192) return -1;
+  if(s->len>LIMIT) return -1;
   if(s->len+8192>s->cap) { size_t cap=s->len+8192; void *q=realloc(s->data,cap); if(!q) return -1; s->data=q; s->cap=cap; }
   ssize_t n; do { n=read(fd,s->data+s->len,8192); } while(n<0&&errno==EINTR);
   if(n<=0) { emit(2,"target disconnected\n"); return -1; }

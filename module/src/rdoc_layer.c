@@ -60,7 +60,8 @@ static int elf(const unsigned char *p,size_t n) {
 static int apk(unsigned char *p,size_t n,unsigned char **out,size_t *size) {
   if(n<22) return fail("APK truncated");
   size_t e=n-22,minimum=n>65557?n-65557:0;
-  for(;;e--) { if(r32(p+e)==0x06054b50 && range(e,22,n) && e+22+r16(p+e+20)==n) break; if(e==minimum) return fail("APK directory missing"); }
+  // e starts at n-22 and only decreases, so reading e..e+22 never passes the end.
+  for(;;e--) { if(r32(p+e)==0x06054b50 && e+22+r16(p+e+20)==n) break; if(e==minimum) return fail("APK directory missing"); }
   if(r16(p+e+4)||r16(p+e+6)||r16(p+e+8)!=r16(p+e+10)||r16(p+e+10)==65535) return fail("unsupported APK directory");
   size_t at=r32(p+e+16),length=r32(p+e+12),end=at+length; if(!range(at,length,n)||end>e) return fail("APK directory bounds");
   int matches=0; size_t payload=0,compressed=0,plain=0; unsigned method=0; uint32_t crc=0;

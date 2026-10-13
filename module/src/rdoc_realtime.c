@@ -16,7 +16,7 @@ static int regular_read(const char *path, char *buf, size_t capacity) {
   struct stat st;
   if (f < 0)
     return 0;
-  if (fstat(f, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 ||
+  if (fstat(f, &st) || !S_ISREG(st.st_mode) ||
       (size_t)st.st_size >= capacity) {
     close(f);
     return 0;
@@ -477,11 +477,10 @@ static int realtime_admission(struct realtime_server *b) {
 }
 static void rt_request(struct realtime_server *b, const char *folder,
                        const char *name, const char *auth) {
-  size_t n = strlen(name);
-  if (n < 5 || strcmp(name + n - 4, ".req") || n - 4 >= 100)
-    return;
+  // The id shape (length, suffix) is vetted by safe_id below.
   char id[128] = {0}, path[8192], data[8192], want[256];
-  memcpy(id, name, n - 4);
+  size_t n = strlen(name);
+  memcpy(id, name, n >= 4 ? n - 4 : 0);
   if (!safe_id(id))
     return;
   snprintf(path, sizeof(path), "%s/%s", folder, name);

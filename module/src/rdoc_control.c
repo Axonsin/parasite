@@ -110,10 +110,8 @@ static int snapshot(const char *dir,const char *state,const char *session,const 
 }
 static int lease_alive(const char *file,const char *session) {
   FILE *f=fopen(file,"r");if(!f)return 0;char value[128]={0};fgets(value,sizeof(value),f);double renewed=0;int monotonic=fscanf(f,"%lf",&renewed)==1;fclose(f);
-  value[strcspn(value,"\r\n")]=0;struct stat st;
-  if(monotonic) return !strcmp(value,session)&&boot_ms()>=renewed&&boot_ms()-renewed<15000;
-  // Compatibility with old API 4 clients; new clients always include BOOTTIME.
-  return !strcmp(value,session)&&!stat(file,&st)&&time(NULL)-st.st_mtime<15&&time(NULL)>=st.st_mtime;
+  value[strcspn(value,"\r\n")]=0;
+  return monotonic&&!strcmp(value,session)&&boot_ms()>=renewed&&boot_ms()-renewed<15000;
 }
 static int connection_main(int argc,char **argv) {
   if(argc!=10) return 2;
@@ -134,7 +132,7 @@ static int connection_main(int argc,char **argv) {
   const char *owner=*lease?"overlay":"manual";
   snprintf(controller_instance,sizeof(controller_instance),"%u-%llu",(unsigned)getpid(),proc_start((unsigned)getpid()));
   int events=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);
-  if(events>=0)inotify_add_watch(events,dir,IN_MOVED_TO|IN_CLOSE_WRITE);
+  if(events<0||inotify_add_watch(events,dir,IN_MOVED_TO|IN_CLOSE_WRITE)<0){message="无法监视请求目录";goto done;}
   if(!snapshot(dir,state,session,pkg,pid,start,&s,0,message,owner)){message="无法发布连接状态";goto done;}
   fd=socket(AF_UNIX,SOCK_STREAM,0);struct sockaddr_un addr={0};addr.sun_family=AF_UNIX;
   snprintf(addr.sun_path+1,sizeof(addr.sun_path)-1,"renderdoc_%u",port);
@@ -157,8 +155,8 @@ static int connection_main(int argc,char **argv) {
     if(s.handshake&&s.pid!=pid){message="握手 PID 不匹配";break;}
     int initial=strcmp(state,"connected")!=0;
     struct pollfd watches[2]={{fd,POLLIN,0},{events,POLLIN,0}};
-    if(!s.len)poll(watches,events>=0?2:1,50);
-    if(events>=0){char changes[4096];while(read(events,changes,sizeof(changes))>0){}}
+    if(!s.len)poll(watches,2,50);
+    {char changes[4096];while(read(events,changes,sizeof(changes))>0){}}
     int r=receive(fd,&s,initial||!capturing,path,0);
     if(r<0){message=s.busy?"连接被其他客户端占用":"连接断开或协议消息无效";break;}
     if(!initial&&!capturing&&now_ms()-s.last_packet>10000){message=target_frozen(pid)?"目标进程被系统冻结，恢复前台后将重新连接":"目标控制连接无心跳，请重新连接";break;}
@@ -234,7 +232,7 @@ done:
   if(fd>=0)close(fd);
   state=s.busy?"busy":"disconnected";s.api_count=0;s.windows_known=0;
   snapshot(dir,state,session,pkg,pid,start,&s,0,message,owner);
-  if(events>=0)close(events);
+  close(events);
   free(s.data);free(s.known);snprintf(file,sizeof(file),"%s/worker.pid",dir);unlink(file);close(lock);return 0;
 }
 #include "rdoc_realtime.c"
