@@ -584,7 +584,7 @@ class WarningCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return Card(
-      color: c.errorContainer,
+      color: wallpaperCardColor(context, c.errorContainer),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
@@ -804,7 +804,7 @@ class _RepairBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return Card(
-      color: c.errorContainer,
+      color: wallpaperCardColor(context, c.errorContainer),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Row(

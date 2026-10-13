@@ -25,7 +25,6 @@ class WallpaperSettingsControls extends StatelessWidget {
         children: [
           SettingsToggle(
             label: '启用背景图片',
-            description: '控制、产物、设置和关于页共用壁纸',
             value: settings.enabled,
             onChanged: busy
                 ? null
@@ -35,7 +34,6 @@ class WallpaperSettingsControls extends StatelessWidget {
           const Divider(height: 16),
           SettingsRow(
             title: '选择背景',
-            subtitle: settings.available ? '已选择图片，点击更换' : '支持 JPEG、PNG、WebP',
             trailing: busy
                 ? const SizedBox.square(
                     dimension: 20,
@@ -49,7 +47,6 @@ class WallpaperSettingsControls extends StatelessWidget {
           const Divider(height: 16),
           SettingsRow(
             title: '恢复默认背景',
-            subtitle: '清除壁纸并重置参数，保留主题模式',
             enabled: !busy,
             onTap: () => _perform(context, wallpaperController.reset()),
           ),
@@ -77,6 +74,20 @@ class WallpaperSettingsControls extends StatelessWidget {
             label: '${settings.blur.round()}',
             onChanged: adjustable
                 ? (value) => wallpaperController.preview(blur: value)
+                : null,
+            onChangeEnd: adjustable
+                ? (_) => _perform(context, wallpaperController.savePreview())
+                : null,
+          ),
+          const Divider(height: 16),
+          Text('消息卡透明度：${(settings.cardTransparency * 100).round()}%'),
+          Slider(
+            key: const ValueKey('wallpaper-card-transparency'),
+            value: settings.cardTransparency,
+            divisions: 100,
+            label: '${(settings.cardTransparency * 100).round()}%',
+            onChanged: adjustable
+                ? (value) => wallpaperController.preview(cardTransparency: value)
                 : null,
             onChangeEnd: adjustable
                 ? (_) => _perform(context, wallpaperController.savePreview())

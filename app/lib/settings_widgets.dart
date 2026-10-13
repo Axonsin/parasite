@@ -171,14 +171,14 @@ class SettingsChoice extends StatelessWidget {
 
 class SettingsToggle extends StatelessWidget {
   final String label;
-  final String description;
+  final String? description;
   final bool value;
   final ValueChanged<bool>? onChanged;
 
   const SettingsToggle({
     super.key,
     required this.label,
-    required this.description,
+    this.description,
     required this.value,
     required this.onChanged,
   });

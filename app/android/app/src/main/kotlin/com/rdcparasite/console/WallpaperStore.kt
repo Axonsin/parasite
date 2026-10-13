@@ -21,39 +21,42 @@ class WallpaperStore(private val context: Context) {
         val image = ownedFile(preferences.getString("wallpaper_path", null))?.takeIf { it.isFile }
         val opacity = preferences.getFloat("wallpaper_opacity", 0.6f).toDouble()
         val blur = preferences.getFloat("wallpaper_blur", 0f).toDouble()
+        val cards = preferences.getFloat("wallpaper_card_transparency", 0.12f).toDouble()
         return mapOf(
             "path" to image?.absolutePath,
             "enabled" to (image != null && preferences.getBoolean("wallpaper_enabled", false)),
             "opacity" to if (opacity.isFinite()) opacity.coerceIn(0.0, 1.0) else 0.6,
             "blur" to if (blur.isFinite()) blur.coerceIn(0.0, 20.0) else 0.0,
+            "cardTransparency" to if (cards.isFinite()) cards.coerceIn(0.0, 1.0) else 0.12,
         )
     }
 
-    private fun commit(enabled: Boolean, path: String?, opacity: Double, blur: Double) {
+    private fun commit(enabled: Boolean, path: String?, opacity: Double, blur: Double, cardTransparency: Double) {
         val previous = get()
         fun write(values: Map<String, Any?>) = preferences.edit()
             .putBoolean("wallpaper_enabled", values["enabled"] as Boolean)
             .putString("wallpaper_path", values["path"] as String?)
             .putFloat("wallpaper_opacity", (values["opacity"] as Number).toFloat())
-            .putFloat("wallpaper_blur", (values["blur"] as Number).toFloat()).commit()
-        if (!write(mapOf("enabled" to enabled, "path" to path, "opacity" to opacity, "blur" to blur))) {
+            .putFloat("wallpaper_blur", (values["blur"] as Number).toFloat())
+            .putFloat("wallpaper_card_transparency", (values["cardTransparency"] as Number).toFloat()).commit()
+        if (!write(mapOf("enabled" to enabled, "path" to path, "opacity" to opacity, "blur" to blur, "cardTransparency" to cardTransparency))) {
             // A failed disk commit also changes the SharedPreferences memory cache.
             write(previous)
             error("无法保存壁纸设置")
         }
     }
 
-    @Synchronized fun set(enabled: Boolean, opacity: Double, blur: Double): Map<String, Any?> {
-        require(opacity.isFinite() && opacity in 0.0..1.0 && blur.isFinite() && blur in 0.0..20.0) { "Invalid wallpaper parameters" }
+    @Synchronized fun set(enabled: Boolean, opacity: Double, blur: Double, cardTransparency: Double): Map<String, Any?> {
+        require(opacity.isFinite() && opacity in 0.0..1.0 && blur.isFinite() && blur in 0.0..20.0 && cardTransparency.isFinite() && cardTransparency in 0.0..1.0) { "Invalid wallpaper parameters" }
         val path = get()["path"] as String?
         require(!enabled || path != null) { "请先选择背景图片" }
-        commit(enabled, path, opacity, blur)
+        commit(enabled, path, opacity, blur, cardTransparency)
         return get()
     }
 
     @Synchronized fun reset(): Map<String, Any?> {
         val previous = ownedFile(preferences.getString("wallpaper_path", null))
-        commit(false, null, 0.6, 0.0)
+        commit(false, null, 0.6, 0.0, 0.12)
         previous?.delete()
         return get()
     }
@@ -116,7 +119,7 @@ class WallpaperStore(private val context: Context) {
             check(active()) { "Activity 已清理" }
             val previous = ownedFile(preferences.getString("wallpaper_path", null))
             val settings = get()
-            commit(true, image.absolutePath, settings["opacity"] as Double, settings["blur"] as Double)
+            commit(true, image.absolutePath, settings["opacity"] as Double, settings["blur"] as Double, settings["cardTransparency"] as Double)
             saved = true
             previous?.delete()
             return get()

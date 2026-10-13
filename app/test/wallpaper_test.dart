@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:parasite_console/settings_widgets.dart';
 import 'package:parasite_console/wallpaper_controller.dart';
 import 'package:parasite_console/wallpaper_scaffold.dart';
 import 'package:parasite_console/wallpaper_settings.dart';
+import 'package:parasite_console/main.dart' show WarningCard;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,12 +27,15 @@ void main() {
     'path': null,
     'opacity': 0.6,
     'blur': 0.0,
+    'cardTransparency': 0.12,
   };
 
   setUp(() async {
     temp = Directory.systemTemp.createTempSync('parasite-wallpaper-test-');
-    image = File('test/fixtures/wallpaper.png')
-        .copySync('${temp.path}/wallpaper.png');
+    // Keep the small deterministic fixture in the test: PNG files are ignored by the repository.
+    image = File('${temp.path}/wallpaper.png')..writeAsBytesSync(base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAACAAAABACAIAAAD07OL5AAAAW0lEQVR4nO3RQREAIAzEwAMXiMAe+tCAHT5ICJ/+sgKuM2kb66RSL12PBz74A2QiZCJkImQiZCJkImQiZCLU7p6p1EvX44EP/gCZCJkImQiZCJkImQiZCJko5AGmhQPI/oNJZAAAAABJRU5ErkJggg==',
+    ));
     stored = defaults();
     calls.clear();
     cancelPick = false;
@@ -75,17 +80,20 @@ void main() {
     expect(wallpaperController.settings.enabled, isFalse);
     expect(wallpaperController.settings.opacity, 0.6);
     expect(wallpaperController.settings.blur, 0);
+    expect(wallpaperController.settings.cardTransparency, 0.12);
     stored = {
       'enabled': true,
       'path': '${temp.path}/missing.png',
       'opacity': double.nan,
       'blur': 90,
+      'cardTransparency': 90,
     };
     await wallpaperController.load();
     expect(wallpaperController.settings.visible, isFalse);
     expect(wallpaperController.settings.path, isNull);
     expect(wallpaperController.settings.opacity, 0.6);
     expect(wallpaperController.settings.blur, 20);
+    expect(wallpaperController.settings.cardTransparency, 1);
     failure = 'getWallpaperSettings';
     await wallpaperController.load();
     expect(wallpaperController.settings.blur, 0);
@@ -108,7 +116,7 @@ void main() {
   test('toggle retains image and parameters; preview persists only on release and reloads', () async {
     await wallpaperController.pick();
     calls.clear();
-    wallpaperController.preview(opacity: 0.35, blur: 12);
+    wallpaperController.preview(opacity: 0.35, blur: 12, cardTransparency: 0.65);
     expect(wallpaperController.settings.opacity, 0.35);
     expect(wallpaperController.settings.blur, 12);
     expect(calls, isEmpty);
@@ -124,16 +132,18 @@ void main() {
     expect(restored.settings.path, image.path);
     expect(restored.settings.opacity, 0.35);
     expect(restored.settings.blur, 12);
+    expect(restored.settings.cardTransparency, 0.65);
     restored.dispose();
   });
 
   test('failed save/reset rolls back and busy writes cannot overlap', () async {
     await wallpaperController.pick();
     failure = 'setWallpaperSettings';
-    wallpaperController.preview(opacity: 1, blur: 20);
+    wallpaperController.preview(opacity: 1, blur: 20, cardTransparency: 0.8);
     expect(await wallpaperController.savePreview(), isFalse);
     expect(wallpaperController.settings.opacity, 0.6);
     expect(wallpaperController.settings.blur, 0);
+    expect(wallpaperController.settings.cardTransparency, 0.12);
     failure = 'resetWallpaper';
     expect(await wallpaperController.reset(), isFalse);
     expect(wallpaperController.settings.visible, isTrue);
@@ -269,6 +279,16 @@ void main() {
       opacity.onChangeEnd!(0.8);
       await tester.pumpAndSettle();
       expect(stored['opacity'], 0.8);
+      final cardFinder = find.byKey(const ValueKey('wallpaper-card-transparency'));
+      await tester.ensureVisible(cardFinder);
+      final cards = tester.widget<Slider>(cardFinder);
+      cards.onChanged!(0.7);
+      await tester.pump();
+      expect(stored['cardTransparency'], 0.12);
+      expect(wallpaperController.settings.cardTransparency, 0.7);
+      cards.onChangeEnd!(0.7);
+      await tester.pumpAndSettle();
+      expect(stored['cardTransparency'], 0.7);
       wallpaperController.preview(opacity: 0);
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNothing);
@@ -280,6 +300,40 @@ void main() {
       expect(wallpaperController.settings.path, isNull);
     },
   );
+
+  testWidgets('card materials and warning cards become transparent without fading text', (tester) async {
+    await wallpaperController.pick();
+    wallpaperController.preview(opacity: 1, cardTransparency: 0);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(MaterialApp(home: WallpaperScaffold(body: Column(children: [
+        const Align(alignment: Alignment.topCenter, child: Card(
+          margin: EdgeInsets.zero,
+          child: SizedBox(width: 300, height: 120, child: Center(child: Text('清晰文字'))),
+        )),
+        const WarningCard(text: '提示消息'),
+      ]))));
+      await precacheImage(FileImage(image), tester.element(find.byType(WallpaperScaffold)));
+    });
+    await tester.pumpAndSettle();
+    Material cardMaterial() => tester.widget<Material>(find.descendant(of: find.byType(Card).first, matching: find.byType(Material)).first);
+    expect(cardMaterial().color!.a, 1);
+    wallpaperController.preview(cardTransparency: 1);
+    await tester.pumpAndSettle();
+    expect(cardMaterial().color!.a, 0);
+    expect(cardMaterial().elevation, 0);
+    final warning = tester.widget<Card>(find.descendant(of: find.byType(WarningCard), matching: find.byType(Card)));
+    expect(warning.color!.a, 0);
+    expect(find.text('清晰文字'), findsOneWidget);
+    expect(find.ancestor(of: find.text('清晰文字'), matching: find.byType(Opacity)), findsNothing);
+    wallpaperController.preview(cardTransparency: 0.6);
+    await tester.pumpAndSettle();
+    expect(cardMaterial().color!.a, closeTo(0.4, 0.01));
+    await wallpaperController.setEnabled(false);
+    await tester.pumpAndSettle();
+    final restoredWarning = tester.widget<Card>(find.descendant(of: find.byType(WarningCard), matching: find.byType(Card)));
+    expect(restoredWarning.color!.a, 1);
+    expect(cardMaterial().color!.a, 1);
+  });
 
   testWidgets(
     'corrupt image restores opaque theme background without an exception',

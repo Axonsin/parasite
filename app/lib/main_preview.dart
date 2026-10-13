@@ -92,7 +92,7 @@ class _PreviewMessenger extends BinaryMessenger {
 
 class _PreviewBackend {
   Map<String, Object?> wallpaper = {
-    'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0,
+    'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0, 'cardTransparency': 0.12,
   };
   String themeMode = 'system';
   int captureSequence = 100;
@@ -210,7 +210,7 @@ class _PreviewBackend {
         wallpaper['enabled'] = true;
         return Map<String, Object?>.from(wallpaper);
       case 'resetWallpaper':
-        wallpaper = {'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0};
+        wallpaper = {'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0, 'cardTransparency': 0.12};
         return Map<String, Object?>.from(wallpaper);
       case 'getThemeMode':
         return themeMode;

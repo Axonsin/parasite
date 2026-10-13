@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 
 import 'wallpaper_controller.dart';
 
+/// Explicitly colored page cards use the same alpha as ordinary themed cards.
+Color wallpaperCardColor(BuildContext context, Color color) => color.withValues(
+  alpha: Theme.of(context).cardTheme.color?.a ?? color.a,
+);
+
 /// Page-only wallpaper: Navigator overlays keep their own Material backgrounds.
 class WallpaperScaffold extends StatefulWidget {
   const WallpaperScaffold({
@@ -37,9 +42,10 @@ class _WallpaperScaffoldState extends State<WallpaperScaffold> {
               scaffoldBackgroundColor: Colors.transparent,
               cardTheme: theme.cardTheme.copyWith(
                 color: (theme.cardTheme.color ?? theme.cardColor).withValues(
-                  alpha: 0.88,
+                  alpha: 1 - settings.cardTransparency,
                 ),
                 surfaceTintColor: Colors.transparent,
+                elevation: 0,
               ),
             )
           : theme;

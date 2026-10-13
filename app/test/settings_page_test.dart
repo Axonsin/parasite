@@ -199,6 +199,7 @@ void main() {
     'numeric draft survives refresh and offscreen scrolling, saves explicitly and survives rejection',
     (tester) async {
       await show(tester);
+      await reach(tester, find.byType(TextField));
       await tester.enterText(find.byType(TextField), '123');
       (snapshot['config'] as Map)['trigger_wait'] = 120;
       await appState.refresh();
@@ -210,6 +211,7 @@ void main() {
       await reach(tester, find.text('关于'));
       await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
       await tester.pumpAndSettle();
+      await reach(tester, find.byType(TextField));
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         '123',
@@ -267,6 +269,7 @@ void main() {
   testWidgets('busy state prevents configuration writes', (tester) async {
     appState.busy = true;
     await show(tester);
+    await reach(tester, find.byType(TextField));
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
     await reach(tester, find.byKey(const ValueKey('force_debuggable')));
     expect(
@@ -336,6 +339,7 @@ void main() {
     (snapshot['config'] as Map)['overlay'] = '0';
     appState.state = ParasiteState.fromJson(snapshot);
     await show(tester);
+    await reach(tester, find.text('触发方式'));
     final choices = tester.widgetList<SettingsChoice>(find.byType(SettingsChoice));
     final trigger = choices.firstWhere((w) => w.label == '触发方式');
     expect(trigger.value, 'prop'); expect(trigger.disabledValues, contains('prop'));

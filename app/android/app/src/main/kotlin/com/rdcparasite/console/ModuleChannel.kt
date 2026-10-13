@@ -136,6 +136,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                         requireNotNull(call.argument<Boolean>("enabled")),
                         requireNotNull(call.argument<Number>("opacity")).toDouble(),
                         requireNotNull(call.argument<Number>("blur")).toDouble(),
+                        call.argument<Number>("cardTransparency")?.toDouble() ?: (wallpapers.get()["cardTransparency"] as Double),
                     ))
                 }
                 "resetWallpaper" -> submit(result) { result.success(wallpapers.reset()) }

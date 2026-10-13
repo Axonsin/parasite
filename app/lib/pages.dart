@@ -13,6 +13,7 @@ import 'main.dart';
 import 'about_page.dart';
 import 'theme_controller.dart';
 import 'wallpaper_settings.dart';
+import 'wallpaper_scaffold.dart';
 
 // ---------------------------------------------------------------- captures
 
@@ -879,7 +880,7 @@ class _LogPageState extends State<LogPage> {
             margin: const EdgeInsets.all(12),
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              color: wallpaperCardColor(context, Theme.of(context).colorScheme.surfaceContainerHighest),
               borderRadius: BorderRadius.circular(10),
             ),
             child: _lines.isEmpty

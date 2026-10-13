@@ -10,22 +10,25 @@ class WallpaperSettings {
     this.path,
     this.opacity = 0.6,
     this.blur = 0,
+    this.cardTransparency = 0.12,
   });
 
   final bool enabled;
   final String? path;
   final double opacity;
   final double blur;
+  final double cardTransparency;
 
   bool get available => path != null && File(path!).existsSync();
   bool get visible => enabled && available && opacity > 0;
 
-  WallpaperSettings copyWith({bool? enabled, double? opacity, double? blur}) =>
+  WallpaperSettings copyWith({bool? enabled, double? opacity, double? blur, double? cardTransparency}) =>
       WallpaperSettings(
         enabled: enabled ?? this.enabled,
         path: path,
         opacity: opacity ?? this.opacity,
         blur: blur ?? this.blur,
+        cardTransparency: cardTransparency ?? this.cardTransparency,
       );
 
   factory WallpaperSettings.fromMap(Map<Object?, Object?> map) {
@@ -43,6 +46,7 @@ class WallpaperSettings {
       path: available ? path : null,
       opacity: number('opacity', 0.6, 1),
       blur: number('blur', 0, 20),
+      cardTransparency: number('cardTransparency', 0.12, 1),
     );
   }
 
@@ -50,6 +54,7 @@ class WallpaperSettings {
     'enabled': enabled,
     'opacity': opacity,
     'blur': blur,
+    'cardTransparency': cardTransparency,
   };
 }
 
@@ -108,11 +113,12 @@ class WallpaperController extends ChangeNotifier {
           _settings.copyWith(enabled: enabled).parameters,
         );
 
-  void preview({double? opacity, double? blur}) {
+  void preview({double? opacity, double? blur, double? cardTransparency}) {
     if (_busy) return;
     _settings = _settings.copyWith(
       opacity: opacity?.clamp(0, 1),
       blur: blur?.clamp(0, 20),
+      cardTransparency: cardTransparency?.clamp(0, 1),
     );
     notifyListeners();
   }
