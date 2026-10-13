@@ -149,9 +149,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     }
                     if (!launched) result.error("BUSY", "图片选择器已打开", null)
                 } catch (e: Exception) { result.error("WALLPAPER_PICK", e.message, null) }
-                "getThemeMode" -> try {
-                    result.success(activity.getSharedPreferences("appearance", 0).getString("themeMode", "system"))
-                } catch (e: Exception) { result.error("THEME_READ", e.message, null) }
+                "getThemeMode" -> result.success(activity.getSharedPreferences("appearance", 0).getString("themeMode", "system"))
                 "setThemeMode" -> submit(result) {
                     try {
                         val mode = call.argument<String>("mode")
@@ -507,6 +505,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
             bos.toByteArray()
         } catch (e: Exception) {
+            Log.w("ModuleChannel", "app icon render failed", e)
             null
         }
     }

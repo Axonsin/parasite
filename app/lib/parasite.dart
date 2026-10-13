@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Everything privileged is executed by the module's root-side agent; the module's rdoc.sh is the
@@ -655,37 +656,32 @@ class Parasite {
     );
   }
 
-  /// null when there is no (recent) job.
-  static Future<RepairJobState?> repairStatus([String? jobId]) async {
-    final r = await Bridge.moduleArgs([
-      'repair',
-      'status',
-      ?jobId,
-    ], timeoutMs: 15000);
+  /// null when there is no (recent) job. A malformed reply is surfaced instead of
+  /// being mistaken for "no job" - the module is same-repo, so parsing bugs must show.
+  static RepairJobState? _parseJob(ExecResult r) {
     if (!r.ok || r.stdout.trim().isEmpty) return null;
     try {
       return RepairJobState.fromMap(
         (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
       );
-    } catch (_) {
+    } catch (e) {
+      debugPrint('repair job parse failed: $e');
       return null;
     }
   }
 
-  static Future<RepairJobState?> repairCancel(String jobId) async {
-    final r = await Bridge.moduleArgs(
-      ['repair', 'cancel', jobId],
-      timeoutMs: 15000,
-    );
-    if (!r.ok || r.stdout.trim().isEmpty) return null;
-    try {
-      return RepairJobState.fromMap(
-        (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
+  static Future<RepairJobState?> repairStatus([String? jobId]) async =>
+      _parseJob(await Bridge.moduleArgs([
+        'repair',
+        'status',
+        ?jobId,
+      ], timeoutMs: 15000));
+
+  static Future<RepairJobState?> repairCancel(String jobId) async =>
+      _parseJob(await Bridge.moduleArgs(
+        ['repair', 'cancel', jobId],
+        timeoutMs: 15000,
+      ));
 }
 
 /// The repair precheck carried in `repair start`'s response.

@@ -12,7 +12,7 @@ import java.util.concurrent.locks.ReentrantLock
 object AgentClient {
     val resultListeners = java.util.concurrent.CopyOnWriteArraySet<(Context, List<String>, Result) -> Unit>()
     fun publishResult(ctx: Context, args: List<String>, result: Result) {
-        resultListeners.forEach { runCatching { it(ctx.applicationContext, args, result) } }
+        notifyAll(resultListeners, "AgentClient") { it(ctx.applicationContext, args, result) }
     }
     class Result(val code: Int, val stdout: String, val stderr: String) {
         val ok get() = code == 0

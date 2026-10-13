@@ -25,7 +25,7 @@ object RealtimeClient {
                     unconfirmed.remove(id)
                     unconfirmedArgs.remove(id)?.let { AgentClient.publishResult(pending.first, it, result) }
                     val message = runCatching { JSONObject(result.stdout).optString("message", result.text) }.getOrDefault(result.text)
-                    progressListeners.forEach { runCatching { it(id, "结果已确认：$message") } }
+                    notifyAll(progressListeners, "RealtimeClient") { it(id, "结果已确认：$message") }
                     val folder = File(pending.first.filesDir, "parasite_realtime")
                     listOf("req", "res", "sent", "accepted").forEach { File(folder, "$id.$it").delete() }
                 }
@@ -68,16 +68,16 @@ object RealtimeClient {
             pending.writeText((listOf(token, "@protocol=4", "@request=$id", "@deadline=${minOf(deadline, submitted + 5000)}", "@instance=$instance") + args).joinToString("\n") + "\n")
             check(pending.renameTo(req)) { "无法提交实时请求" }
             didSubmit = true
-            if (mutation) progressListeners.forEach { runCatching { it(id, "正在提交") } }
+            if (mutation) notifyAll(progressListeners, "RealtimeClient") { it(id, "正在提交") }
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (mutation && !accepted && File(folder, "$id.accepted").isFile) {
                     accepted = true
-                    progressListeners.forEach { runCatching { it(id, "请求已受理") } }
+                    notifyAll(progressListeners, "RealtimeClient") { it(id, "请求已受理") }
                 }
                 if (!notified && sent.isFile) {
                     notified = true
                     onSent?.invoke()
-                    if (mutation) progressListeners.forEach { runCatching { it(id, "命令已发送") } }
+                    if (mutation) notifyAll(progressListeners, "RealtimeClient") { it(id, "命令已发送") }
                 }
                 if (res.isFile) {
                     val lines = res.readText().split('\n')

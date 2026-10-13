@@ -422,23 +422,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       do {
         _captureSignal = false;
-        final notice = await Bridge.consumeCaptureNotification();
-        if (notice == null || !mounted) continue;
-        Navigator.of(context).popUntil((route) => route.isFirst);
-        setState(() => _tab = 1);
-        await appState.refresh();
-        if (!mounted) return;
-        final file = findNotifiedCapture(notice, appState.state?.captures ?? const []);
-        if (file == null) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('该截帧文件已删除或暂时无法读取')));
-        } else {
-          await WidgetsBinding.instance.endOfFrame;
-          if (mounted) await _capturesKey.currentState?.reveal(file.identity);
+        Map<String, dynamic>? notice;
+        try {
+          notice = await Bridge.consumeCaptureNotification();
+        } catch (_) {
+          // Preview and older native bridges may not support notification taps.
+          return;
+        }
+        if (notice != null) {
+          if (!mounted) return;
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          setState(() => _tab = 1);
+          await appState.refresh();
+          if (!mounted) return;
+          final file = findNotifiedCapture(notice, appState.state?.captures ?? const []);
+          if (file == null) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('该截帧文件已删除或暂时无法读取')));
+          } else {
+            await WidgetsBinding.instance.endOfFrame;
+            if (mounted) await _capturesKey.currentState?.reveal(file.identity);
+          }
         }
       } while (_captureSignal && mounted);
-    } catch (error) {
-      // Preview and older native bridges may not support notification taps.
-      debugPrint('Capture notification navigation failed: $error');
     } finally { _consumingCapture = false; }
   }
 

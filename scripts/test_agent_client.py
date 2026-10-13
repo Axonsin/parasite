@@ -6,6 +6,7 @@ import unittest
 from test_android_lifecycle import AndroidLifecycleTests, ROOT
 
 CONTEXT='package android.content\nopen class Context(val filesDir: java.io.File) { val applicationContext: Context get() = this }\n'
+LOG='package android.util\nobject Log { fun w(tag: String, msg: String, tr: Throwable? = null) {} }\n'
 CLOCK='package android.os\nobject SystemClock { private val begin = System.nanoTime(); fun elapsedRealtime() = 100000L + (System.nanoTime()-begin)/1000000 }\n'
 JSON=r'''package org.json
 class JSONObject(private val body: String) {
@@ -82,9 +83,9 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
   super().setUpClass()
   folder=Path(cls.temp.name)
   extra=[]
-  for name,source in [('Context.kt',CONTEXT),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AgentHarness.kt',HARNESS)]:
+  for name,source in [('Context.kt',CONTEXT),('Log.kt',LOG),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AgentHarness.kt',HARNESS)]:
    path=folder/name; path.write_text(source,encoding='utf-8'); extra.append(str(path))
-  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt')]+extra,capture_output=True,text=True,timeout=60)
+  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt')]+extra,capture_output=True,text=True,timeout=60)
   if result.returncode: raise RuntimeError(result.stdout+result.stderr)
  def run_case(self,name):
   result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'AgentHarnessKt',name],capture_output=True,text=True,timeout=12)

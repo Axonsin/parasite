@@ -20,7 +20,7 @@ object RuntimeLogs {
             val reply = AgentClient.exec(app, listOf("log", "300"), 3000)
             if (reply.ok) synchronized(this) {
                 reply.stdout.lineSequence().filter { it.isNotBlank() }.forEach { line ->
-                    if (seen.add(line)) listeners.values.toList().forEach { runCatching { it(line) } }
+                    if (seen.add(line)) notifyAll(listeners.values.toList(), "RuntimeLogs") { it(line) }
                 }
                 while (seen.size > 4000) seen.remove(seen.first())
             }

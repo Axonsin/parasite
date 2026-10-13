@@ -256,10 +256,7 @@ class OverlayService : Service() {
                     p.x = startX + (e.rawX - downX).toInt()
                     p.y = downY + (e.rawY - downRawY).toInt()
                     clampPosition(tv, p)
-                    try {
-                        wm.updateViewLayout(tv, p)
-                    } catch (_: Exception) {
-                    }
+                    wm.updateViewLayout(tv, p)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -284,12 +281,7 @@ class OverlayService : Service() {
     }
 
     private fun removeBubble() {
-        bubble?.let {
-            try {
-                wm.removeView(it)
-            } catch (_: Exception) {
-            }
-        }
+        bubble?.let { wm.removeView(it) }
         bubble = null
     }
 
@@ -305,7 +297,7 @@ class OverlayService : Service() {
             for ((view, params) in listOf(bubble to bubbleParams, panel to panelParams)) {
                 if (view != null && params != null) {
                     clampPosition(view, params)
-                    runCatching { wm.updateViewLayout(view, params) }
+                    wm.updateViewLayout(view, params)
                     if (view == panel && view is LinearLayout) view.post { logPanelBounds(view, params) }
                 }
             }
@@ -415,10 +407,7 @@ class OverlayService : Service() {
                 p.x = startX + (e.rawX - dragX).toInt()
                 p.y = startY + (e.rawY - dragY).toInt()
                 clampPosition(root, p)
-                try {
-                    wm.updateViewLayout(root, p)
-                } catch (_: Exception) {
-                }
+                wm.updateViewLayout(root, p)
             } else if (e.action == MotionEvent.ACTION_UP) root.post { logPanelBounds(root, p) }
             true
         }
@@ -456,12 +445,7 @@ class OverlayService : Service() {
     }
 
     private fun removePanel() {
-        panel?.let {
-            try {
-                wm.removeView(it)
-            } catch (_: Exception) {
-            }
-        }
+        panel?.let { wm.removeView(it) }
         panel = null
     }
 
@@ -539,7 +523,7 @@ class OverlayService : Service() {
     }
 
     private fun removeDisarmNotice() {
-        disarmNotice?.let { runCatching { wm.removeView(it) } }
+        disarmNotice?.let { wm.removeView(it) }
         disarmNotice = null
     }
 
