@@ -69,7 +69,12 @@ void main() {
   }
 
   Future<void> edit(WidgetTester tester) async {
-    await tester.tap(find.byType(TextField).first);
+    // The settings page has grown taller than the 800x600 test viewport;
+    // bring the first field on screen before tapping it.
+    final field = find.byType(TextField).first;
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isTrue);
   }
@@ -89,6 +94,8 @@ void main() {
       (tester) async {
         await show(tester, const SettingsPage());
         await edit(tester);
+        await tester.ensureVisible(find.text('触发方式'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('触发方式'));
         await tester.pumpAndSettle();
         expectEnded(tester);

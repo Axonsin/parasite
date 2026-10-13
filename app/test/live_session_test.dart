@@ -46,9 +46,14 @@ void main() {
     await Parasite.status();
     final result = await Parasite.trigger(mode: 'prop');
     expect(result.ok, false);
-    expect(requests.length, 2);
-    expect(requests.last['args'], ['target', 'trigger', 'chosen-session', '1']);
-    expect(requests.last['timeoutMs'], 150000);
+    // Only module exec calls carry cmd/args; the notification-permission
+    // preflight shares the channel and must not be counted here.
+    final execs = requests
+        .where((r) => r['cmd'] != null || r['args'] != null)
+        .toList();
+    expect(execs.length, 2);
+    expect(execs.last['args'], ['target', 'trigger', 'chosen-session', '1']);
+    expect(execs.last['timeoutMs'], 150000);
   });
   test(
     'old API 4 without a live session retains its existing trigger mode',
