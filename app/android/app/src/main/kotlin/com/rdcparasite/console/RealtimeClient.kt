@@ -13,15 +13,17 @@ import java.util.concurrent.TimeUnit
 /** Each request has its own files. No slow agent lock is acquired here. */
 object RealtimeClient {
     private val unconfirmed = ConcurrentHashMap<String, Pair<Context, Long>>()
+    private val unconfirmedArgs = ConcurrentHashMap<String, List<String>>()
     private val observer = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "parasite-results").apply { isDaemon = true } }
     init {
         observer.scheduleWithFixedDelay({
             unconfirmed.entries.toList().forEach { (id, pending) ->
-                if (SystemClock.elapsedRealtime() - pending.second > 600000) { unconfirmed.remove(id); return@forEach }
+                if (SystemClock.elapsedRealtime() - pending.second > 600000) { unconfirmed.remove(id); unconfirmedArgs.remove(id); return@forEach }
                 val current = marker(pending.first) ?: return@forEach
                 val result = exec(pending.first, listOf("target", "query", id), SystemClock.elapsedRealtime() + 2000, current)
                 if (result.code == 0 || (result.code > 0 && !result.text.contains("未确认") && !result.text.contains("未取得"))) {
                     unconfirmed.remove(id)
+                    unconfirmedArgs.remove(id)?.let { AgentClient.publishResult(pending.first, it, result) }
                     val message = runCatching { JSONObject(result.stdout).optString("message", result.text) }.getOrDefault(result.text)
                     progressListeners.forEach { runCatching { it(id, "结果已确认：$message") } }
                     val folder = File(pending.first.filesDir, "parasite_realtime")
@@ -96,7 +98,10 @@ object RealtimeClient {
             return AgentClient.Result(-1, "", "${e.message}（请求 $id）")
         } finally {
             // Read failures cannot masquerade as an operation or create endless result queries.
-            if (mutation && didSubmit && !confirmed) unconfirmed[id] = ctx.applicationContext to submitted
+            if (mutation && didSubmit && !confirmed) {
+                unconfirmedArgs[id] = args.toList()
+                unconfirmed[id] = ctx.applicationContext to submitted
+            }
             if (confirmed || !mutation) { req.delete(); res.delete(); sent.delete(); File(folder, "$id.accepted").delete() }
             File(folder, "$id.tmp").delete()
         }

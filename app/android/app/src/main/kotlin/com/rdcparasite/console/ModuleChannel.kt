@@ -47,6 +47,8 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     private val overlayChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/overlay")
     private val logChannel = EventChannel(engine.dartExecutor.binaryMessenger, LOG_CHANNEL)
     private val progressChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/progress")
+    private val captureChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/capture_notifications")
+    private var captureListener: (() -> Unit)? = null
     private var progressListener: ((String, String) -> Unit)? = null
     private class OnceResult(val owner: ModuleChannel, val raw: MethodChannel.Result) : MethodChannel.Result {
         private val complete = AtomicBoolean(false)
@@ -80,9 +82,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         overlayChannel.setStreamHandler(null); logChannel.setStreamHandler(null)
         progressListener?.let { RealtimeClient.progressListeners.remove(it) }; progressListener = null
         progressChannel.setStreamHandler(null)
+        captureListener?.let { CaptureNotificationTap.listeners.remove(it) }; captureListener = null
+        captureChannel.setStreamHandler(null)
     }
-    private val activeThumbs = ConcurrentHashMap.newKeySet<String>()
-    private fun pruneThumbs(folder: File) = trimThumbnailCache(folder, activeThumbs)
     private var overlayListener: ((Boolean) -> Unit)? = null
 
     fun clearOverlayListener() {
@@ -99,7 +101,17 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
 
     fun register() {
+        CaptureNotifications.initialize(activity)
         RealtimeClient.prepare(activity)
+        captureChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                captureListener?.let { CaptureNotificationTap.listeners.remove(it) }
+                captureListener = { if (!disposed) sink.success(true) }.also { CaptureNotificationTap.listeners.add(it) }
+            }
+            override fun onCancel(arguments: Any?) {
+                captureListener?.let { CaptureNotificationTap.listeners.remove(it) }; captureListener = null
+            }
+        })
         progressChannel.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
                 progressListener?.let { RealtimeClient.progressListeners.remove(it) }
@@ -117,6 +129,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             pending.add(result)
             if (disposed) { result.error("CLOSED", "Activity 已清理", null); return@setMethodCallHandler }
             when (call.method) {
+                "consumeCaptureNotification" -> result.success(CaptureNotificationTap.consume())
                 "getWallpaperSettings" -> submit(result) { result.success(wallpapers.get()) }
                 "setWallpaperSettings" -> submit(result) {
                     result.success(wallpapers.set(
@@ -232,18 +245,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 "notificationSettings" -> { notifications.openSettings(); result.success(null) }
                 "thumbnail" -> submit(result) {
                     val id = call.argument<String>("capture_id") ?: ""
-                    require(id.matches(Regex("[a-f0-9]{32}"))) { "缺少捕获 ID，请刷新列表" }
-                    val folder = File(activity.filesDir, "captures/thumbs").apply { check(mkdirs() || isDirectory) }
-                    val image = File(folder, "$id.jpg")
-                    activeThumbs.add(image.name)
-                    try {
-                        check(image.exists() || image.createNewFile())
-                        val r = if (image.length() > 0) null else AgentClient.exec(activity,
-                            listOf("capture", "thumbnail", id, image.absolutePath), 30000, requestStarted)
-                        if (r != null && !r.ok) { image.delete(); error(r.text) }
-                        image.setLastModified(System.currentTimeMillis())
-                        result.success(image.absolutePath)
-                    } finally { activeThumbs.remove(image.name); pruneThumbs(folder) }
+                    result.success(ThumbnailCache.get(activity.applicationContext, id).absolutePath)
                 }
 
                 "startExport" -> {

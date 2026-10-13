@@ -563,22 +563,58 @@ trigger_prop() {
   _budget=$2
   [ -n "$_budget" ] || _budget=$TRIGGER_WAIT
 
-  _before=$(newest_capture)
+  _prop_pkg=$(first_target)
+  _prop_before=$(property_capture_snapshot)
   _nonce="$(date +%s)$(printf '%03d' $(( ($$ + ${RANDOM:-0}) % 1000 )))"
   prop_set debug.rdoc.capturenow "${_nonce}:${_frames}"
   echo "set debug.rdoc.capturenow=${_nonce}:${_frames} - waiting up to ${_budget}s"
 
-  _got=$(wait_for_capture "$_before" "$_budget")
+  _prop_last=; _prop_t=0; _prop_complete=0
+  while [ "$_prop_t" -lt "$_budget" ]; do
+    sleep 1; _prop_t=$((_prop_t+1))
+    _prop_now=$(property_capture_snapshot)
+    _prop_new=$(printf '%s\n' "$_prop_now" | while IFS= read -r _prop_line; do
+      [ -n "$_prop_line" ] || continue
+      printf '%s\n' "$_prop_before" | grep -Fxq "$_prop_line" || printf '%s\n' "$_prop_line"
+    done)
+    _prop_count=$(printf '%s\n' "$_prop_new" | grep -c .)
+    if [ "$_prop_count" = "$_frames" ] && [ "$_prop_new" = "$_prop_last" ]; then _prop_complete=1; break; fi
+    _prop_last=$_prop_new
+  done
   # clear it again so the next launch does not capture a stray first frame
   prop_set debug.rdoc.capturenow ""
 
-  if [ -n "$_got" ]; then
-    echo "CAPTURE $_got"
+  if [ "$_prop_complete" = 1 ]; then
+    # Keep the legacy textual completion marker for command-line consumers.
+    _prop_latest=$(printf '%s\n' "$_prop_new" | tail -1 | cut -d: -f1 | base64 -d)
+    printf 'CAPTURE %s\n' "$_prop_latest"
+    _prop_id=${RDOC_REQUEST_ID:-$(cat /proc/sys/kernel/random/uuid)}
+    printf '{"code":0,"message":"捕获完成","request_id":"%s","captures":[' "$_prop_id"
+    _prop_sep=
+    printf '%s\n' "$_prop_new" | while IFS=: read -r _prop_encoded _prop_size _prop_mtime _prop_inode _prop_ctime; do
+      _prop_path=$(printf '%s' "$_prop_encoded" | base64 -d)
+      _prop_origin=media; case "$_prop_path" in */Android/data/*) _prop_origin=data ;; esac
+      printf '%s{"path":"%s","name":"%s","package":"%s","origin":"%s","size":%s,"mtime":%s}' \
+        "$_prop_sep" "$(json_escape "$_prop_path")" "$(json_escape "$(basename "$_prop_path")")" "$_prop_pkg" "$_prop_origin" "$_prop_size" "$_prop_mtime"
+      _prop_sep=,
+    done
+    printf ']}\n'
     return 0
   fi
 
   echo "NO_CAPTURE (property trigger)"
   return 1
+}
+
+property_capture_snapshot() {
+  for _prop_dir in /sdcard/Android/media/"$_prop_pkg"/files/RenderDoc /sdcard/Android/data/"$_prop_pkg"/files/RenderDoc; do
+    for _prop_file in "$_prop_dir"/*.rdc; do
+      [ -f "$_prop_file" ] && [ ! -L "$_prop_file" ] || continue
+      _prop_stat=$(stat -c '%s:%Y:%i:%Z' "$_prop_file" 2>/dev/null) || continue
+      case "$_prop_stat" in 0:*) continue ;; esac
+      printf '%s:%s\n' "$(printf '%s' "$_prop_file" | base64 | tr -d '\n')" "$_prop_stat"
+    done
+  done
 }
 
 wait_for_capture() {

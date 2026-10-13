@@ -10,6 +10,10 @@ import java.util.concurrent.locks.ReentrantLock
 
 /** API 4 only. A legacy status is permitted solely to discover an incompatible module. */
 object AgentClient {
+    val resultListeners = java.util.concurrent.CopyOnWriteArraySet<(Context, List<String>, Result) -> Unit>()
+    fun publishResult(ctx: Context, args: List<String>, result: Result) {
+        resultListeners.forEach { runCatching { it(ctx.applicationContext, args, result) } }
+    }
     class Result(val code: Int, val stdout: String, val stderr: String) {
         val ok get() = code == 0
         val text get() = (stdout + if (stderr.isEmpty()) "" else "\n$stderr").trim()
@@ -31,6 +35,11 @@ object AgentClient {
     fun exec(ctx: Context, cmd: String, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime(), onSent: (() -> Unit)? = null): Result =
         exec(ctx, cmd.trim().split(Regex("\\s+")), timeoutMs, startedAt, onSent)
     fun exec(ctx: Context, args: List<String>, timeoutMs: Long = 15000, startedAt: Long = SystemClock.elapsedRealtime(), onSent: (() -> Unit)? = null): Result {
+        val result = execute(ctx, args, timeoutMs, startedAt, onSent)
+        publishResult(ctx, args, result)
+        return result
+    }
+    private fun execute(ctx: Context, args: List<String>, timeoutMs: Long, startedAt: Long, onSent: (() -> Unit)?): Result {
         if (args.isEmpty() || args.any { '\n' in it || '\r' in it }) return Result(-1,"","请求参数不能含换行")
         val budget = if (args.take(2) == listOf("target", "trigger")) maxOf(timeoutMs, captureTimeout("socket")) else if (args.first() == "trigger") maxOf(timeoutMs, captureTimeout(args.getOrNull(2))) else timeoutMs
         val started = startedAt

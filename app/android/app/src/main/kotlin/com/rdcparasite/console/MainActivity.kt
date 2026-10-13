@@ -6,6 +6,15 @@ import android.content.Intent
 
 class MainActivity : FlutterActivity() {
     private var module: ModuleChannel? = null
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        CaptureNotificationTap.accept(intent)
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        CaptureNotificationTap.accept(intent)
+    }
     override fun onResume() {
         super.onResume()
         TargetLease.renew(this)

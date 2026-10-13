@@ -17,6 +17,10 @@ fun main(args: Array<String>) {
  val marker=JSONObject("{\"api\":4,\"instance\":\"test\",\"elapsed_ms\":${SystemClock.elapsedRealtime()}}")
  File(folder,"parasite_realtime_ready").writeText("{\"api\":4,\"instance\":\"test\",\"elapsed_ms\":${SystemClock.elapsedRealtime()}}")
  val events=java.util.Collections.synchronizedList(mutableListOf<String>())
+ val confirmedCaptures=java.util.Collections.synchronizedList(mutableListOf<Int>())
+ com.rdcparasite.console.AgentClient.resultListeners.add { _,command,result ->
+  if(command.take(2)==listOf("target","trigger"))confirmedCaptures.add(result.code)
+ }
  RealtimeClient.progressListeners.add { _,message -> events.add(message) }
  var captures=0;var queries=0
  if(mode!="readonly-timeout") thread(isDaemon=true) {
@@ -51,6 +55,7 @@ fun main(args: Array<String>) {
    check(result.code == -2);val end=SystemClock.elapsedRealtime()+4000
    while(events.none { it.startsWith("结果已确认") } && SystemClock.elapsedRealtime()<end)Thread.sleep(10)
    check(events.any { it.startsWith("结果已确认") });check(captures==1);check(queries>=1)
+   check(confirmedCaptures.toList()==listOf(0)) { "Late capture completion must retain its original command and publish once" }
   }
   if(mode=="token") {
    check(result.ok);val original=File(folder,"parasite_token").readText()

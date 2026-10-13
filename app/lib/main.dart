@@ -11,6 +11,7 @@ import 'input_focus.dart';
 import 'theme_controller.dart';
 import 'wallpaper_controller.dart';
 import 'wallpaper_scaffold.dart';
+import 'capture_notification.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -416,11 +417,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _tab = 0;
   StreamSubscription<bool>? _overlaySubscription;
   StreamSubscription<Map<String, dynamic>>? _progressSubscription;
+  StreamSubscription<dynamic>? _captureSubscription;
+  final _capturesKey = GlobalKey<CapturesPageState>();
+  bool _consumingCapture = false;
+  bool _captureSignal = false;
+
+  Future<void> _consumeCapture() async {
+    _captureSignal = true;
+    if (_consumingCapture) return;
+    _consumingCapture = true;
+    try {
+      do {
+        _captureSignal = false;
+        final notice = await Bridge.consumeCaptureNotification();
+        if (notice == null || !mounted) continue;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        setState(() => _tab = 1);
+        await appState.refresh();
+        if (!mounted) return;
+        final file = findNotifiedCapture(notice, appState.state?.captures ?? const []);
+        if (file == null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('该截帧文件已删除或暂时无法读取')));
+        } else {
+          await WidgetsBinding.instance.endOfFrame;
+          if (mounted) await _capturesKey.currentState?.reveal(file.identity);
+        }
+      } while (_captureSignal && mounted);
+    } catch (error) {
+      // Preview and older native bridges may not support notification taps.
+      debugPrint('Capture notification navigation failed: $error');
+    } finally { _consumingCapture = false; }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _captureSubscription = Bridge.captureNotifications.listen((_) => unawaited(_consumeCapture()), onError: (Object _) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_consumeCapture()); });
     _progressSubscription = Bridge.operationProgress.listen((event) {
       if (appState.busy || (event['message']?.toString().startsWith('结果已确认') ?? false)) appState.setOutput('${event['message']}（${event['request_id']}）');
     }, onError: (Object _) {});
@@ -453,6 +487,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _overlaySubscription?.cancel();
     _progressSubscription?.cancel();
+    _captureSubscription?.cancel();
     super.dispose();
   }
 
@@ -463,7 +498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context, _) {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
-        final pages = <Widget>[ControlPage(), CapturesPage(active: _tab == 1), SettingsPage()];
+        final pages = <Widget>[ControlPage(), CapturesPage(key: _capturesKey, active: _tab == 1), SettingsPage()];
         return WallpaperScaffold(
           appBar: AppBar(
             title: const Text('Parasite'),

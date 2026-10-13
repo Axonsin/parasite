@@ -19,9 +19,11 @@ class NotificationPermission(private val activity: Activity) {
             activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val channel = manager.getNotificationChannel(OverlayService.CHANNEL_ID)
         val exports = manager.getNotificationChannel("exports")
+        val captures = manager.getNotificationChannel(CaptureNotifications.CHANNEL)
         return mapOf("granted" to granted, "enabled" to manager.areNotificationsEnabled(),
             "overlayChannelEnabled" to (channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE),
-            "exportChannelEnabled" to (exports == null || exports.importance != NotificationManager.IMPORTANCE_NONE))
+            "exportChannelEnabled" to (exports == null || exports.importance != NotificationManager.IMPORTANCE_NONE),
+            "captureChannelEnabled" to (captures == null || captures.importance != NotificationManager.IMPORTANCE_NONE))
     }
     fun request(result: MethodChannel.Result, force: Boolean) {
         val preferences = activity.getSharedPreferences("permissions", 0)

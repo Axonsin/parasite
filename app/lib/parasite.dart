@@ -6,6 +6,13 @@ import 'package:flutter/services.dart';
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
 class Bridge {
+  static final Stream<dynamic> captureNotifications = const EventChannel(
+    'com.rdcparasite.console/capture_notifications',
+  ).receiveBroadcastStream();
+  static Future<Map<String, dynamic>?> consumeCaptureNotification() async {
+    final result = await _ch.invokeMethod('consumeCaptureNotification');
+    return result == null ? null : (result as Map).cast<String, dynamic>();
+  }
   static final Stream<Map<String, dynamic>> operationProgress = const EventChannel(
     'com.rdcparasite.console/progress',
   ).receiveBroadcastStream().map((event) => (event as Map).cast<String, dynamic>());
@@ -618,8 +625,10 @@ class Parasite {
       Bridge.moduleArgs(['capture', 'delete-all', package], timeoutMs: 60000);
 
   /// Waits for the capture to be written, so the timeout has to cover a ~600 MB file.
-  static Future<ExecResult> trigger({int frames = 1, String? mode}) =>
-      liveSessionId.isNotEmpty
+  static Future<ExecResult> trigger({int frames = 1, String? mode}) async {
+    // A denied or unavailable permission never prevents the capture itself.
+    try { await Bridge.requestNotifications(); } catch (_) {}
+    return liveSessionId.isNotEmpty
       ? Bridge.moduleArgs([
           'target',
           'trigger',
@@ -630,6 +639,7 @@ class Parasite {
           'trigger $frames${mode == null ? '' : ' $mode'}',
           timeoutMs: captureTimeout(mode),
         );
+  }
 
   static Future<ExecResult> deleteAll() =>
       Bridge.moduleArgs(['capture', 'delete-all', '--all'], timeoutMs: 60000);

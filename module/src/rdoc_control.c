@@ -12,6 +12,10 @@ static unsigned long long status_version;
 static char controller_instance[128];
 static double command_sent_ms,completed_ms;
 static double command_sent_unix_ms,completed_unix_ms;
+struct completed_capture { char path[PATH_LIMIT]; struct stat info; };
+static struct completed_capture completed_captures[10];
+static unsigned completed_count;
+static const char *completed_package;
 static double unix_ms(void) { struct timespec t; clock_gettime(CLOCK_REALTIME,&t); return t.tv_sec*1000.0+t.tv_nsec/1000000.0; }
 static volatile sig_atomic_t stopping;
 static unsigned selected_port;
@@ -70,6 +74,20 @@ static void response(const char *dir,const char *id,int code,const char *msg,con
   fprintf(f,"{\"code\":%d,\"message\":",code);json_string(f,msg);
   fprintf(f,",\"capture\":");json_string(f,capture);
   fprintf(f,",\"request_id\":");json_string(f,id);
+  if(code==0 && capture[0]) {
+    fprintf(f,",\"captures\":[");
+    for(unsigned i=0;i<completed_count;i++) {
+      struct completed_capture *c=&completed_captures[i];
+      const char *name=strrchr(c->path,'/');name=name?name+1:c->path;
+      if(i)fputc(',',f);
+      fprintf(f,"{\"path\":");json_string(f,c->path);
+      fprintf(f,",\"name\":");json_string(f,name);
+      fprintf(f,",\"package\":");json_string(f,completed_package);
+      fprintf(f,",\"origin\":");json_string(f,strstr(c->path,"/Android/data/")?"data":"media");
+      fprintf(f,",\"size\":%lld,\"mtime\":%lld}",(long long)c->info.st_size,(long long)c->info.st_mtime);
+    }
+    fputc(']',f);
+  }
   fprintf(f,",\"status_version\":%llu,\"sent_elapsed_ms\":%.3f,\"completed_elapsed_ms\":%.3f,\"sent_unix_ms\":%.3f,\"completed_unix_ms\":%.3f}\n",status_version,command_sent_ms,completed_ms,command_sent_unix_ms,completed_unix_ms);fclose(f);rename(temp,path);
 }
 static int snapshot(const char *dir,const char *state,const char *session,const char *pkg,
@@ -153,12 +171,18 @@ static int connection_main(int argc,char **argv) {
       int validated=s.capture_time>=capture_after&&!stat(path,&captured_file)&&S_ISREG(captured_file.st_mode)&&captured_file.st_size>0&&(uint64_t)captured_file.st_size==s.capture_bytes;
       if(s.capture_time>=capture_after && !validated) {
         response(dir,pending,1,"捕获产物缺失、为空或大小不匹配","");capturing=0;pending[0]=0;release=1;message="捕获文件校验失败";
-      } else if(s.capture_time>=capture_after && --remaining_frames==0) {
+      } else if(s.capture_time>=capture_after) {
+        if(completed_count<10) {
+          snprintf(completed_captures[completed_count].path,PATH_LIMIT,"%s",path);
+          completed_captures[completed_count++].info=captured_file;
+        }
+        if(--remaining_frames==0) {
         completed_ms=boot_ms();completed_unix_ms=unix_ms();
         capturing=0;message="捕获完成";
         // Publish completion before the final receipt. A new status read must never regress to busy.
         snapshot(dir,state,session,pkg,pid,start,&s,0,message,owner);last_publish=now_ms();
         response(dir,pending,0,"捕获完成",path);pending[0]=0;
+        }
       }
       if(validated&&!strchr(path,'\n')) {
         char queue[4096],event[8192];snprintf(queue,sizeof(queue),"%s/../capture-events",dir);mkdir(queue,0700);
@@ -195,7 +219,7 @@ static int connection_main(int argc,char **argv) {
           int supported=0;for(size_t i=0;i<s.api_count;i++)if(s.apis[i].supported&&s.apis[i].presenting)supported=1;
           if(!s.windows_known||!s.windows||!supported)response(dir,id,1,"等待可捕获窗口和受支持的 Presenting API","");
           else if(send_block(fd,6,value)){message="捕获命令发送失败";break;}
-          else {command_sent_ms=boot_ms();command_sent_unix_ms=unix_ms();completed_ms=0;completed_unix_ms=0;capturing=1;last_publish=0;remaining_frames=value;capture_after=(uint64_t)time(NULL);snprintf(pending,sizeof(pending),"%s",id);capture_end=now_ms()+budget*1000;message="正在截帧";
+          else {command_sent_ms=boot_ms();command_sent_unix_ms=unix_ms();completed_ms=0;completed_unix_ms=0;completed_count=0;completed_package=pkg;capturing=1;last_publish=0;remaining_frames=value;capture_after=(uint64_t)time(NULL);snprintf(pending,sizeof(pending),"%s",id);capture_end=now_ms()+budget*1000;message="正在截帧";
             char receipt[4096];snprintf(receipt,sizeof(receipt),"%s/%s.sent",dir,id);FILE *f=fopen(receipt,"w");
             if(f){fprintf(f,"{\"request_id\":\"%s\",\"sent_elapsed_ms\":%.3f,\"message\":\"命令已发送\"}\n",id,command_sent_ms);fclose(f);}}
         } else response(dir,id,1,"无效控制请求","");

@@ -130,6 +130,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        CaptureNotifications.initialize(this)
         startForeground(NOTIF_ID, buildNotification())
         if (!addBubble()) return
         OverlayBridge.liveTargetJson = ""

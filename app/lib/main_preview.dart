@@ -45,12 +45,13 @@ class _PreviewMessenger extends BinaryMessenger {
   static const moduleChannel = 'com.rdcparasite.console/module';
   static const logChannel = 'com.rdcparasite.console/log';
   static const overlayChannel = 'com.rdcparasite.console/overlay';
+  static const captureChannel = 'com.rdcparasite.console/capture_notifications';
 
   @override
   Future<ByteData?>? send(String channel, ByteData? message) {
     if (channel != moduleChannel &&
         channel != logChannel &&
-        channel != overlayChannel) {
+        channel != overlayChannel && channel != captureChannel) {
       return delegate.send(channel, message);
     }
     return _respond(channel, message);
@@ -59,7 +60,7 @@ class _PreviewMessenger extends BinaryMessenger {
   Future<ByteData?> _respond(String channel, ByteData? message) async {
     try {
       final call = codec.decodeMethodCall(message!);
-      if (channel == logChannel || channel == overlayChannel) {
+      if (channel == logChannel || channel == overlayChannel || channel == captureChannel) {
         return codec.encodeSuccessEnvelope(null);
       }
       return codec.encodeSuccessEnvelope(await backend.invoke(call));
@@ -287,7 +288,9 @@ class _PreviewBackend {
           {'package': 'com.example.demo', 'label': '示例应用'},
         ];
       case 'notificationState':
-        return {'enabled': true, 'exportChannelEnabled': true};
+        return {'enabled': true, 'exportChannelEnabled': true, 'captureChannelEnabled': true};
+      case 'consumeCaptureNotification':
+        return null;
       case 'hasOverlayPermission':
         return permission;
       case 'requestOverlayPermission':

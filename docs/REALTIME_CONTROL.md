@@ -10,6 +10,8 @@ API 4 和 RenderDoc Target Control 协议 9 保持不变。捕获 SO 未修改�
 
 新界面区分正在提交、命令已发送与最终完成。完成通知中的文件必须非空且字节数匹配；worker 先发布不忙碌快照再返回最终结果。收集、移动、缩略图和索引重建随后在后台运行。未知结果不能自动重发捕获；App 后台按原 ID 查询最多 10 分钟，未确认的日志和回执继续保留。
 
+成功截帧回执在原有 `capture`（最后一个文件）及 `request_id` 等字段之外增加 `captures` 数组，每项包含 `path`、`name`、`package`、`origin`、`size`、`mtime`。连续帧按确认顺序记录，历史捕获不计入本次回执；属性模式等待请求数量的文件大小稳定后返回同样的数组。App 用原始名称、所属包、来源、大小和修改时间唯一匹配索引 ID，允许归集后路径改变；重复回执和延迟确认不会重复通知。API 保持 4。
+
 ```sh
 sh /data/adb/modules/parasite/bin/rdoc.sh target query REQUEST_UUID
 sh /data/adb/modules/parasite/bin/rdoc.sh capture sync-start

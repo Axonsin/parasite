@@ -136,7 +136,11 @@ class PersistentTests(unittest.TestCase):
    self.assertNotEqual(self.request(root,'cycle-inflight','cycle')['code'],0)
    end=time.monotonic()+4
    while not (root/'capture.reply').exists() and time.monotonic()<end:time.sleep(.05)
-   self.assertEqual(json.loads((root/'capture.reply').read_text())['capture'],str(root/'new-last.rdc'))
+   result=json.loads((root/'capture.reply').read_text())
+   self.assertEqual(result['capture'],str(root/'new-last.rdc'))
+   self.assertEqual([c['name'] for c in result['captures']],['new-first.rdc','new-last.rdc'])
+   self.assertEqual([c['size'] for c in result['captures']],[4096,4096])
+   self.assertTrue(all(c['package'] and c['mtime']>0 for c in result['captures']))
   self.run_controller(peer,test)
  def test_missing_capture_file_returns_failure_and_releases_session(self):
   def peer(c):

@@ -20,11 +20,38 @@ class CapturesPage extends StatefulWidget {
   final bool active;
   const CapturesPage({super.key, this.active = true});
   @override
-  State<CapturesPage> createState() => _CapturesPageState();
+  State<CapturesPage> createState() => CapturesPageState();
 }
 
-class _CapturesPageState extends State<CapturesPage>
+class CapturesPageState extends State<CapturesPage>
     with WidgetsBindingObserver {
+  final _scroll = ScrollController();
+  final _captureKeys = <String, GlobalKey>{};
+  String? _highlighted;
+  Timer? _highlightTimer;
+  int _revealRevision = 0;
+
+  Future<void> reveal(String identity) async {
+    final revision = ++_revealRevision;
+    _highlightTimer?.cancel();
+    setState(() => _highlighted = identity);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_scroll.hasClients) return;
+    if (_captureKeys[identity]?.currentContext == null) _scroll.jumpTo(0);
+    for (var i = 0; i < 200 && mounted && revision == _revealRevision; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      final target = _captureKeys[identity]?.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(target, alignment: 0.2, duration: const Duration(milliseconds: 200));
+        break;
+      }
+      if (!_scroll.hasClients || _scroll.position.pixels >= _scroll.position.maxScrollExtent) break;
+      _scroll.jumpTo((_scroll.position.pixels + _scroll.position.viewportDimension * 0.8).clamp(0, _scroll.position.maxScrollExtent));
+    }
+    if (mounted && revision == _revealRevision) {
+      _highlightTimer = Timer(const Duration(seconds: 3), () { if (mounted) setState(() => _highlighted = null); });
+    }
+  }
   Future<void>? _syncTask;
   String? _syncSummary;
   void _showSync(String message) {
@@ -140,6 +167,8 @@ class _CapturesPageState extends State<CapturesPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _highlightTimer?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -166,6 +195,7 @@ class _CapturesPageState extends State<CapturesPage>
             });
       },
       child: ListView(
+        controller: _scroll,
         padding: const EdgeInsets.all(12),
         children: [
           Card(
@@ -247,6 +277,13 @@ class _CapturesPageState extends State<CapturesPage>
             caps,
             modern ? _jobs : const <Map<String, dynamic>>[],
             modern: modern,
+            captureWrapper: (file, tile) => Container(
+              key: _captureKeys.putIfAbsent(file.identity, GlobalKey.new),
+              decoration: _highlighted == file.identity
+                  ? BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2), borderRadius: BorderRadius.circular(16))
+                  : null,
+              child: tile,
+            ),
           ),
           const SizedBox(height: 60),
         ],
@@ -264,13 +301,14 @@ List<Widget> buildCaptureTimeline(
   Iterable<CaptureFile> captures,
   Iterable<Map<String, dynamic>> jobs, {
   bool modern = true,
+  Widget Function(CaptureFile, Widget)? captureWrapper,
 }) {
   final entries = <(int, int, Widget)>[
     for (final c in captures)
       (
         c.mtime,
         1,
-        CaptureTile(key: ValueKey(c.identity), capture: c, modern: modern),
+        captureWrapper?.call(c, CaptureTile(key: ValueKey(c.identity), capture: c, modern: modern)) ?? CaptureTile(key: ValueKey(c.identity), capture: c, modern: modern),
       ),
     for (final j in jobs)
       (
@@ -875,6 +913,14 @@ class _LogPageState extends State<LogPage> {
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
+  Widget _captureNotificationRow() => SettingsRow(
+    title: '截帧完成通知',
+    subtitle: appState.notifications['enabled'] == false || appState.notifications['captureChannelEnabled'] == false
+        ? '未开启 · 点击前往系统通知设置'
+        : '每个 RDC 一条通知，包含文件名与缩略图',
+    onTap: Bridge.notificationSettings,
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = appState.state;
@@ -911,6 +957,8 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
         ),
+        if (s == null)
+          SettingsSection(title: '后台与通知', children: [_captureNotificationRow()]),
         if (s == null)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -1069,6 +1117,7 @@ class SettingsPage extends StatelessWidget {
           SettingsSection(
             title: '后台与通知',
             children: [
+              _captureNotificationRow(),
               if (s.api >= 3)
                 SettingsToggle(
                   key: const ValueKey('agent'),
