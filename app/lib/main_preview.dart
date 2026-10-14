@@ -451,6 +451,14 @@ class _PreviewBackend {
           final ids = captures.where((c) => args[2] == '--all' || c['package'] == args[2]).map((c) => c['capture_id']).toList();
           captures.removeWhere((c) => ids.contains(c['capture_id']));
           return reply({'deleted': ids, 'failed': <String>[]});
+        } else if (args[1] == 'sync-start') {
+          return reply({'request_id': 'preview-sync', 'state': 'queued'});
+        } else if (args[1] == 'sync-status') {
+          return reply({
+            'request_id': args[2],
+            'state': 'done',
+            'progress': {'processed': captures.length},
+          });
         }
       case 'layer':
         if (args[1] == 'scan') return reply({'candidates': [{'package': 'org.renderdoc.renderdoccmd.arm64', 'version': '1.46', 'size': 27679208, 'input': '/data/app/RenderDocCmd/lib/arm64/libVkLayer_GLES_RenderDoc.so', 'sha256': 'preview', 'valid': true}]});

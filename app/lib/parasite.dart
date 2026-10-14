@@ -201,7 +201,10 @@ class TargetState {
   final bool deployed;
   final String libdir;
   final String pid;
-  final InstallState install;
+
+  /// Install-source probe; null when this snapshot omits it (the lightweight
+  /// control response does). Null means "unknown", never a confirmed negative.
+  final InstallState? install;
   const TargetState({
     required this.package,
     required this.installed,
@@ -219,9 +222,9 @@ class TargetState {
     deployed: (m['deployed'] as bool?) ?? false,
     libdir: (m['libdir'] as String?) ?? '',
     pid: ((m['pid'] as String?) ?? '').trim(),
-    install: InstallState.fromMap(
-      ((m['install'] as Map?) ?? const {}).cast<String, dynamic>(),
-    ),
+    install: (m['install'] as Map?) == null
+        ? null
+        : InstallState.fromMap((m['install'] as Map).cast<String, dynamic>()),
   );
 }
 

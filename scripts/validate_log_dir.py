@@ -50,11 +50,12 @@ check('tail_runtime() resolves the log dir with a legacy fallback',
 rdoc = text('module/bin/rdoc.sh')
 check('rdoc.sh sources rdoc-logs.sh before its readers',
       rdoc.index('rdoc-logs.sh') < rdoc.index('rdoc-files.sh'))
-check('cmd_log() tails the resolved single dir',
-      'tail -n "$_n" "$(log_dir)/runtime-$(date +%Y-%m-%d).log"' in one('module/bin/rdoc.sh', r'(cmd_log\(\) \{.*?\n\})'))
+check('cmd_log() merges a day split across the app dir and the fallback dir',
+      'cat "$_cl_fallback" "$_cl_main"' in one('module/bin/rdoc.sh', r'(cmd_log\(\) \{.*?\n\})'))
 check('overview and status expose module.log_dir', rdoc.count('"log_dir":"$(json_escape "$LOG_DIR_VIEW")"') == 2)
 check('about exposes module_details.log_dir', '"log_dir":"$(json_escape "$LOG_DIR_VIEW")"' in text('module/bin/rdoc-about.sh'))
-check('diagnostics bundle tails the resolved dir', '_diag_dir=$(log_dir)' in text('module/bin/rdoc-files.sh'))
+check('diagnostics bundle tails both the resolved dir and the fallback',
+      '_diag_main=$(log_dir)' in text('module/bin/rdoc-files.sh') and '_diag_dir in "$_diag_main" "$DATADIR/logs"' in text('module/bin/rdoc-files.sh'))
 
 writers = ''
 for rel in ('module/bin/rdoc.sh', 'module/bin/rdoc-agent.sh', 'module/bin/rdoc-maintenance.sh',

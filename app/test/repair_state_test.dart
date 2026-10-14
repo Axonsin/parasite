@@ -42,11 +42,11 @@ void main() {
         'pid': '',
         'install': {'fs': 'incremental-fs', 'installer': 'none', 'pairip': true},
       });
-      expect(t.install.incremental, isTrue);
-      expect(t.install.pairip, isTrue);
+      expect(t.install?.incremental, isTrue);
+      expect(t.install?.pairip, isTrue);
     });
 
-    test('an empty probe object reads as unknown filesystem', () {
+    test('an omitted probe reads as unknown, not a negative result', () {
       final t = TargetState.fromMap({
         'package': 'com.example.game',
         'installed': true,
@@ -54,8 +54,7 @@ void main() {
         'libdir': '/data/app/x/lib/arm64',
         'pid': '123',
       });
-      expect(t.install.fs, 'none');
-      expect(t.install.incremental, isFalse);
+      expect(t.install, isNull);
     });
   });
 

@@ -32,7 +32,7 @@ def main(argv=None):
     d.adb('shell','am','force-stop',APP)
     d.root('touch /data/adb/parasite/stopping')
     d.run('agent','stop')
-    d.root(". /data/adb/modules/parasite/bin/rdoc-locks.sh; for j in /data/adb/parasite/export-jobs/*; do [ -d \"$j\" ] || continue; touch \"$j/cancel\"; for rec in worker.pid copy.pid; do case \"$rec\" in worker.pid) pattern=rdoc-export-worker.sh ;; *) pattern=rdoc-capture ;; esac; if pid_record_alive \"$j/$rec\" \"$pattern\"; then owned_pid=$_pr_pid; owned_start=$_pr_start; stop_process_tree \"$owned_pid\" \"$owned_start\"; count=0; while process_matches \"$owned_pid\" \"$owned_start\" \"$pattern\"; do count=$((count+1)); [ \"$count\" -lt 50 ] || exit 1; sleep 0.1; done; fi; done; done")
+    d.root(". /data/adb/modules/parasite/bin/rdoc-locks.sh; for j in /data/adb/parasite/export-jobs/*; do [ -d \"$j\" ] || continue; touch \"$j/cancel\"; for rec in worker.pid copy.pid; do case \"$rec\" in worker.pid) pattern=rdoc-export-worker.sh ;; *) pattern=rdoc-capture ;; esac; if pid_record_alive \"$j/$rec\" \"$pattern\"; then owned_pid=$_rp_pid; owned_start=$_rp_start; stop_process_tree \"$owned_pid\" \"$owned_start\"; count=0; while process_matches \"$owned_pid\" \"$owned_start\" \"$pattern\"; do count=$((count+1)); [ \"$count\" -lt 50 ] || exit 1; sleep 0.1; done; fi; done; done")
     d.run('disarm')
     # Restore original locations from independently checked backups if migration changed them.
     for entry in manifest['files']:

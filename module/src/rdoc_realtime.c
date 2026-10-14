@@ -477,10 +477,13 @@ static int realtime_admission(struct realtime_server *b) {
 }
 static void rt_request(struct realtime_server *b, const char *folder,
                        const char *name, const char *auth) {
-  // The id shape (length, suffix) is vetted by safe_id below.
-  char id[128] = {0}, path[8192], data[8192], want[256];
+  // scan_requests() only filters the .req suffix; this bound must precede the
+  // memcpy because safe_id() runs after the bytes are already inside id[128].
   size_t n = strlen(name);
-  memcpy(id, name, n >= 4 ? n - 4 : 0);
+  if (n < 5 || strcmp(name + n - 4, ".req") || n - 4 >= 100)
+    return;
+  char id[128] = {0}, path[8192], data[8192], want[256];
+  memcpy(id, name, n - 4);
   if (!safe_id(id))
     return;
   snprintf(path, sizeof(path), "%s/%s", folder, name);

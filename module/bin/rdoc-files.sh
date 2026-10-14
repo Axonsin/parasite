@@ -185,11 +185,16 @@ cmd_diagnostics() {
     echo '== module =='; cat "$MODDIR/module.prop"
     echo '== daily logs =='
     _diag_day=$(date +%Y-%m-%d)
-    _diag_dir=$(log_dir)
+    _diag_main=$(log_dir)
     for _diag_kind in agent control collect runtime; do
-      [ -f "$_diag_dir/$_diag_kind-$_diag_day.log" ] || continue
-      echo "-- $_diag_kind"
-      tail -100 "$_diag_dir/$_diag_kind-$_diag_day.log" 2>/dev/null
+      # A storage-unavailable window sends writers to the fallback dir; read every
+      # part of the day that exists, and never read the same file twice.
+      for _diag_dir in "$_diag_main" "$DATADIR/logs"; do
+        [ "$_diag_dir" = "$DATADIR/logs" ] && [ "$_diag_main" = "$DATADIR/logs" ] && continue
+        [ -f "$_diag_dir/$_diag_kind-$_diag_day.log" ] || continue
+        echo "-- $_diag_kind ($_diag_dir)"
+        tail -100 "$_diag_dir/$_diag_kind-$_diag_day.log" 2>/dev/null
+      done
     done
     echo '== layer log =='; cmd_log 300
   } > "$_out" || return 1

@@ -647,7 +647,17 @@ cmd_log() {
   _n=${1:-60}
   case "$_n" in ''|*[!0-9]*) return 1 ;; esac
   [ "$_n" -le 2000 ] || _n=2000
-  tail -n "$_n" "$(log_dir)/runtime-$(date +%Y-%m-%d).log" 2>/dev/null || true
+  # A storage-unavailable window sends writers to the fallback dir, so a recovered
+  # day can be split across both dirs: concatenate before tailing. The paths are
+  # equal while the fallback is active, and cat would then duplicate every line.
+  _cl_day=$(date +%Y-%m-%d)
+  _cl_main="$(log_dir)/runtime-$_cl_day.log"
+  _cl_fallback="$DATADIR/logs/runtime-$_cl_day.log"
+  if [ "$_cl_main" != "$_cl_fallback" ] && [ -f "$_cl_main" ] && [ -f "$_cl_fallback" ]; then
+    cat "$_cl_fallback" "$_cl_main" 2>/dev/null | tail -n "$_n"
+  else
+    tail -n "$_n" "$_cl_main" 2>/dev/null || tail -n "$_n" "$_cl_fallback" 2>/dev/null || true
+  fi
 }
 
 cmd_set() {

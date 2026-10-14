@@ -87,8 +87,13 @@ cmd_capture() {
       if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/worker.pid" ] && ! pid_record_alive "$_dir/worker.pid" rdoc-export-worker.sh; then
         # pid_record_alive leaves the verified identity in _rp_pid/_rp_start
         if pid_record_alive "$_dir/copy.pid" rdoc-capture; then stop_process_tree "$_rp_pid" "$_rp_start"; fi
-        printf '{"state":"error","bytes":0,"total":0,"code":-1,"error":"export worker stopped"}\n' > "$_dir/state.tmp"
-        mv "$_dir/state.tmp" "$_dir/state.json"
+        # The worker publishes its terminal state atomically before exiting, so
+        # re-read here: a job that finished between the two checks must not be
+        # overwritten with "export worker stopped".
+        if grep -q '"state":"copying"' "$_dir/state.json"; then
+          printf '{"state":"error","bytes":0,"total":0,"code":-1,"error":"export worker stopped"}\n' > "$_dir/state.tmp"
+          mv "$_dir/state.tmp" "$_dir/state.json"
+        fi
       fi
       if grep -q '"state":"copying"' "$_dir/state.json" && [ -f "$_dir/progress.json" ]; then cat "$_dir/progress.json"; else cat "$_dir/state.json"; fi ;;
     export-cancel)
