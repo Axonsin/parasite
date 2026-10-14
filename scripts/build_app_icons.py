@@ -88,8 +88,15 @@ def square(image: Image.Image) -> Image.Image:
     return image.resize((side, side), Image.LANCZOS)
 
 
-def foreground(source: Image.Image, layer: int, mode: str) -> Image.Image:
+def foreground(source: Image.Image, layer: int, mode: str, scale: float | None = None) -> Image.Image:
     """The 108dp adaptive foreground layer."""
+    if scale is not None:
+        art = round(layer * scale)
+        offset = (layer - art) // 2
+        canvas = Image.new("RGBA", (layer, layer), (0, 0, 0, 0))
+        canvas.paste(scaled(source, art).convert("RGBA"), (offset, offset))
+        return canvas
+
     if mode == "bleed":
         return scaled(source, layer).convert("RGBA")
 
@@ -115,6 +122,15 @@ def main() -> int:
         default="fit",
         help="fit: whole artwork inside the mask's safe circle (default). "
         "bleed: artwork fills the layer and the mask crops its corners",
+    )
+    parser.add_argument(
+        "--scale",
+        type=float,
+        default=None,
+        metavar="FRACTION",
+        help="explicit artwork size as a fraction of the 108dp layer, overriding "
+        "fit/bleed; e.g. 0.55 for launchers whose mask shows only the central "
+        "half of the layer",
     )
     args = parser.parse_args()
 
@@ -149,11 +165,14 @@ def main() -> int:
         scaled(source, legacy).save(directory / "ic_launcher.png", "PNG", optimize=True)
 
         layer = round(ADAPTIVE_DP * scale)
-        foreground(source, layer, args.mode).save(
+        foreground(source, layer, args.mode, args.scale).save(
             directory / "ic_launcher_foreground.png", "PNG", optimize=True
         )
 
-        if args.mode == "fit":
+        if args.scale is not None:
+            art = round(layer * args.scale)
+            print(f"mipmap-{bucket}: ic_launcher.png {legacy}px, foreground {layer}px (art {art}px, scale {args.scale})")
+        elif args.mode == "fit":
             art = round(SAFE_DP * layer / ADAPTIVE_DP)
             print(f"mipmap-{bucket}: ic_launcher.png {legacy}px, foreground {layer}px (art {art}px)")
         else:
