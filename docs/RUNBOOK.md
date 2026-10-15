@@ -5,6 +5,194 @@
 目标：在 SukiSU Ultra root 的原厂 Android 15 上，对 release 构建、非 debuggable 的游戏
 （已验证：异环 NTE `com.hottagames.yh.laohu`，UE 引擎 + 腾讯 TP 系保护）做隐藏式截帧。
 
+## 完整链路：一个 .so 从入盘到截帧（2026-10-15 补）
+
+上面的配方是"要设哪些开关"，这一节讲"为什么这些开关缺一不可"——按实际执行顺序走一遍
+`rdoc.sh arm` → 启动 → `trigger` 的全过程。所有引用的行号对应 `module/bin/rdoc.sh`。
+
+整件事只有两个动作：**把 so 放进游戏目录**，**让游戏的加载器知道该加载它**。前者是文件操作，
+后者是门控。
+
+### 第 0 步：为什么"放进去"就有效
+
+Android 给每个 app 一个私有 native 库目录，它天然在动态链接器的搜索路径里：
+
+```
+/data/app/~~<hash>/<pkg>-<hash>/lib/arm64/
+```
+
+往这里丢文件，游戏进程就"看得见"了——不改 APK、不重装、不 hook。但看得见 ≠ 会加载：
+一个普通 `.so` 躺在那里没人理，能否被当作 layer 装载由第 3 步的门控决定。这也正是"寄生"的含义：
+so 住在游戏自己的目录里、跑在游戏自己的进程里，模块在外面只负责**摆位置 + 开门**。
+
+### 第 1 步：定位目录（无需 root）
+
+`app_libdir()`（`rdoc.sh:103`）：
+
+```sh
+_p=$(pm path "$1" | head -1 | sed 's/^package://')   # → .../<pkg>-<hash>/base.apk
+echo "$(dirname "$_p")/lib/arm64"                     # → .../<pkg>-<hash>/lib/arm64
+```
+
+`base.apk` 与 `lib/` 是**同一安装目录下的兄弟**，所以从 APK 路径退一层即可。`pm path` 普通进程可查。
+
+### 第 2 步：拷进去（**整条链唯一需要 root 的地方**）
+
+实测目标目录属性（2026-10-15，NTE）：
+
+```
+drwxr-xr-x 2 system system u:object_r:apk_data_file:s0  .../lib/arm64
+```
+
+两道**互相独立**的墙，缺一不可绕过：
+
+1. **DAC 权限位**：`drwxr-xr-x`，属主 `system:system`。游戏自己跑在 `u0_aXXX`，只命中 `other`
+   位的 `r-x`——**连游戏自己都写不进去**，这个目录不归它的 uid 所有。
+2. **SELinux**：标签 `apk_data_file`，`untrusted_app` 域对其无写权限。**改成 777 也照样被拒**。
+
+因此必须是 uid 0。模块的 agent 本身就是 root 进程，不需要 `su` 命令介入：
+
+```sh
+cp -f "$_so" "$_libdir/$_deploy_file"        # 366
+cmp -s ...                                    # 367 逐字节校验，防止写坏
+chown system:system ...                       # 368
+chmod 644 ...                                 # 369
+chcon u:object_r:apk_data_file:s0 ...         # 370 ← 最关键
+```
+
+`chcon` 分量最重：新文件默认标签不对，**链接器会拒绝加载**。所以 `rdoc.sh:388` 回读验证：
+
+```sh
+_state=$(ls -laZ "$_libdir/$_deploy_file")
+case "$_state" in
+  *apk_data_file*) echo "  $pkg: deployed ($_libdir)" ;;
+  *) echo "  $pkg: deployed but unlabelled - loader may refuse: $_state" ;;
+esac
+```
+
+#### 拷之前的三道前置检查
+
+- **必须先杀游戏**（`rdoc.sh:365` `am force-stop`）：运行中的进程已把旧 `.so` mmap 进内存，
+  替换文件会产生难以归因的故障。
+- **Play 增量安装检测**（`rdoc.sh:351` → `install_mount_type`）：若该 app 由 Play 流式安装，
+  `lib/` 挂在 `incremental-fs` 上，**连 root 都创建不了文件**。提前探明并给出可读报错，
+  而不是让 `cp` 抛一个裸 errno（曾误报为 `cp: No such file or directory`）。
+- **试探写**（`rdoc.sh:358`）：`touch .parasite-probe` 真写一次，失败即报 `libdir_unwritable`。
+
+#### 部署名可以伪装（`deployment_file()`，`rdoc.sh:123`）
+
+| 策略 | 落盘文件名 | 用途 |
+|---|---|---|
+| `parasite`（默认） | `libVkLayer_Parasite.so` | 自有命名 |
+| `original` | `libVkLayer_GLES_RenderDoc.so` | 原生名 |
+| `khronos` | 模仿 Android 自带 GPU 校验层名 | 反检测 |
+| `random` | 每次 arm 随机新后缀 | 反检测 |
+
+伪装名记入同目录的 `parasite-compat.conf`，**卸载时必须靠这条记录才能找回删除**——否则
+`random` 部署的文件会永久留在游戏目录里。同时写入 `parasite-layer.conf`（层指纹：构建 ID、commit）。
+
+### 第 3 步：开门——让加载器真的去加载它
+
+文件就位只代表"可被找到"。Android 对第三方 layer 有严格门控，release 版非 debuggable 的
+游戏默认**不会**加载任何层。要连过四关：
+
+**关 1 —— `ro.force.debuggable=1`**（`rdoc.sh:397`）
+
+决定系统是否给非 debuggable 应用开放 GPU layer 加载能力。这是 `ro.` 只读属性，`setprop` 会被拒，
+所以必须用 **`resetprop`**——它绕过属性系统的只读保护，直接改写内存中的属性表。这是模块唯一
+真正依赖 root 框架的能力；`resetprop` 在 KSU（`/data/adb/ksu/bin/`）与 Magisk
+（`/data/adb/magisk/`）都存在，`rdoc-platform.sh:58` 的 `resetprop_tool()` 两个路径都探。
+
+**关 2 —— Vulkan 侧四个 global settings**（`rdoc.sh:401`）
+
+```sh
+settings put global enable_gpu_debug_layers 1        # 总开关
+settings put global gpu_debug_app    <游戏包名>       # 对谁生效
+settings put global gpu_debug_layer_app <层所在包>    # 从哪个包的 lib 目录找
+settings put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture
+```
+
+最后一行是**层名**，必须与 so 内导出的 layer 名一致。平台据此去 `gpu_debug_layer_app` 的
+`lib/arm64` 找文件并加载。
+
+**关 3 —— GLES 侧的两个额外设置（最容易漏的坑）**（`rdoc.sh:411`）
+
+以上四个 settings **只管 Vulkan**。GLES 的 EGL 加载器不读 settings，只读一个属性：
+
+```sh
+settings put global gpu_debug_layers_gles "$_gles"
+prop_set debug.gles.layers "$_gles"          # ← EGL 真正读的是这个
+```
+
+源码注释（`rdoc.sh:411-414`）专门记录了这个坑：该属性为空时，**纯 GLES 游戏会正常渲染但层
+完全不生效**——没有 overlay、截不到帧，且**不报任何错**，是最难定位的失败模式。若用 `random`
+伪装名，各目标名不同，故把所有本次产生的名字去重拼成逗号列表；加载器遇到不存在的名字会跳过。
+
+**关 4 —— 清掉残留 nonce**（`rdoc.sh:422`）
+
+`prop_set debug.rdoc.capturenow ""`：上一会话遗留的触发指令会让**下一个启动的游戏莫名截一帧**，
+arm 时主动清空。
+
+### 第 4 步：启动注入
+
+启动游戏后，加载器读到属性链，把 `lib/arm64/<部署名>.so` mmap 进游戏进程，层的构造函数挂上
+RenderDoc 的 hook，此后所有 `glDrawArrays` / `vkCmdDraw` 类调用被记录。
+
+### 第 5 步：截帧（`cmd_trigger`，`rdoc.sh:461`）
+
+两种触发路径：
+
+- **属性**：`prop_set debug.rdoc.capturenow "<nonce>:<frames>"`，层在每帧末尾 `Tick()` 检查该
+  属性，见到新 nonce 即开始抓。无需 socket、无需辅助二进制（需层已打 `prop_trigger` 补丁）。
+- **socket**：层在游戏进程内监听一个**抽象 unix socket**（`renderdoc_<port>`，非 TCP 端口，
+  `netstat` 看不到），设备侧客户端 `module/bin/rdoc-trigger` 连上去下指令。
+
+`auto` 模式下先试属性、超时上限 30s，失败再退回 socket（`rdoc.sh:487` 注释说明为何要限制属性
+尝试时长：避免调用方等两遍）。截完后 `collect_pending` 把游戏 RenderDoc 目录内的 `.rdc` 搬进
+console app 的媒体目录统一展示。
+
+### 第 6 步：还原（`_cmd_disarm_impl`，`rdoc.sh:437`）
+
+1. 杀游戏
+2. `remove_deployed_layer`：按固定名 + `parasite-compat.conf` 记录的伪装名删除，并清掉两个 conf
+3. `ro.force.debuggable` 归 0
+4. 五个 settings 全部清空（`enable_gpu_debug_layers` 置 0，其余四个 `delete`）
+5. 七个属性全部清空：`debug.gles.layers`、`debug.vulkan.layers`、`debug.rdoc.IGNORE_LAYERS`、
+   `debug.rdoc.injectfrom`、`debug.rdoc.foreigndestroy`、`debug.rdoc.capturenow`、`debug.rdoc.overlay`
+6. 任一项清理失败会报 `ERROR: properties/settings cleanup incomplete; retry disarm` 而非静默通过
+
+### 全链一览
+
+```
+ 模块侧（agent，root 进程）                        游戏侧
+ ═══════════════════════════                      ═══════════
+ ① pm path 定位 lib/arm64            ← 无需 root
+ ② am force-stop 杀游戏
+ ③ cp 层文件入 lib/arm64             ← 需 root：权限位 + SELinux 双墙
+    chown / chmod / chcon + 回读验证
+ ④ resetprop ro.force.debuggable=1   ← 开加载门控（ro. 属性，只能改内存）
+ ⑤ settings put gpu_debug_*          ← Vulkan 门
+    prop_set debug.gles.layers        ← GLES 门（漏了则静默失效）
+    prop_set debug.rdoc.capturenow "" ← 清残留 nonce
+                                              ┌→ 启动游戏
+                                              │  加载器读门控，允许装载层
+                                              │  mmap lib/arm64/<部署名>.so
+                                              │  层构造函数挂 hook，每帧 Tick() 待命
+                                              └→
+ ⑥ trigger ──── 属性 nonce ──────────────────→ 层见新 nonce，开始抓
+              └── 抽象 socket ───────────────→
+ ⑦ .rdc 落盘 → collect_pending 搬回 app 目录
+ ⑧ disarm：删文件 + 5 settings + 7 属性全部归零
+```
+
+### 迁移相关结论
+
+整条链中**除 `resetprop` 外没有任何 KSU 特有环节**，而 `resetprop` 的 Magisk 路径已在探测列表里；
+`service.sh` 在 Magisk 同为 root 启动，`cp`/`chcon` 逻辑可原样沿用。主机侧路径
+（`/data/adb/modules/parasite`、`/data/adb/parasite`）两者一致。唯一 KSU 专属功能是 `webroot/`
+的 WebUI（依赖 `window.ksu` 桥），而 `cmd_packages` 已注明 shell 侧是 fallback，功能可由
+App + `rdoc.sh` CLI 完全覆盖。
+
 ## 已验证的最终配方（hide 判定：进入游戏 122s 存活，TP 无感）
 
 ### 设备前置
