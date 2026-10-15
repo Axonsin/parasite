@@ -295,6 +295,11 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     shareCaptureFile(call.argument<String>("path") ?: "")
                     result.success(null)
                 } catch (e: Exception) { result.error("SHARE", e.message, null) }
+                "sharePaths" -> try {
+                    @Suppress("UNCHECKED_CAST")
+                    shareCaptureFiles(call.argument<List<String>>("paths") ?: emptyList())
+                    result.success(null)
+                } catch (e: Exception) { result.error("SHARE", e.message, null) }
                 "openFolder" -> try {
                     openCaptureFolder(call.argument<String>("path") ?: "")
                     result.success(null)
@@ -390,6 +395,24 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         val intent = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = android.content.ClipData.newRawUri("RDC", uri)
+        activity.startActivity(Intent.createChooser(intent, "分享 RDC"))
+    }
+
+    /** Multi-file variant: one system chooser over ACTION_SEND_MULTIPLE. ClipData carries
+     *  every URI so the grant propagates to receivers beyond the first. */
+    private fun shareCaptureFiles(paths: List<String>) {
+        val uris = paths.asSequence()
+            .filter { it.isNotEmpty() }
+            .map { captureFile(it) }
+            .map { androidx.core.content.FileProvider.getUriForFile(activity, "${activity.packageName}.files", it) }
+            .toList()
+        if (uris.isEmpty()) return
+        val clip = android.content.ClipData.newRawUri("RDC", uris.first())
+        uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/octet-stream")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = clip
         activity.startActivity(Intent.createChooser(intent, "分享 RDC"))
     }
 

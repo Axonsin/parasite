@@ -89,6 +89,10 @@ class Bridge {
   static Future<void> sharePath(String path) =>
       _ch.invokeMethod('sharePath', {'path': path});
 
+  /// Shares several captures at once through the system multi-file chooser.
+  static Future<void> sharePaths(List<String> paths) =>
+      _ch.invokeMethod('sharePaths', {'paths': paths});
+
   /// Opens the folder containing the capture in the system file manager.
   static Future<void> openFolder(String path) =>
       _ch.invokeMethod('openFolder', {'path': path});

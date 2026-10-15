@@ -462,6 +462,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _capturesKey = GlobalKey<CapturesPageState>();
   bool _consumingCapture = false;
   bool _captureSignal = false;
+  bool _captureSelecting = false;
+  int _captureSelectedCount = 0;
+
+  void _onCaptureSelection(bool selecting, int count) {
+    if (!mounted) return;
+    setState(() {
+      _captureSelecting = selecting;
+      _captureSelectedCount = count;
+    });
+  }
 
   Future<void> _consumeCapture() async {
     _captureSignal = true;
@@ -549,17 +559,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context, _) {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
-        final pages = <Widget>[ControlPage(), CapturesPage(key: _capturesKey, active: _tab == 1), SettingsPage()];
+        final pages = <Widget>[
+          ControlPage(),
+          CapturesPage(key: _capturesKey, active: _tab == 1, onSelectionChanged: _onCaptureSelection),
+          SettingsPage(),
+        ];
+        // Multi-select owns the app bar only while the artifacts tab is up;
+        // switching away keeps the selection alive underneath.
+        final selectingCaptures = _captureSelecting && _tab == 1;
         return WallpaperScaffold(
           appBar: AppBar(
-            title: const Text('Parasite'),
-            actions: [
-              IconButton(
-                tooltip: '刷新状态',
-                onPressed: () => appState.refresh(fresh: true),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+            leading: selectingCaptures
+                ? IconButton(
+                    tooltip: '退出多选',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => _capturesKey.currentState?.exitSelection(),
+                  )
+                : null,
+            title: Text(selectingCaptures ? '已选 $_captureSelectedCount 项' : 'Parasite'),
+            actions: selectingCaptures
+                ? [
+                    IconButton(
+                      tooltip: '全选 / 取消全选',
+                      onPressed: () =>
+                          _capturesKey.currentState?.toggleSelectAllVisible(),
+                      icon: const Icon(Icons.select_all),
+                    ),
+                    IconButton(
+                      tooltip: '导出到 Download',
+                      onPressed: () =>
+                          _capturesKey.currentState?.exportSelected(),
+                      icon: const Icon(Icons.save_alt),
+                    ),
+                    IconButton(
+                      tooltip: '分享',
+                      onPressed: () => _capturesKey.currentState?.shareSelected(),
+                      icon: const Icon(Icons.share),
+                    ),
+                    IconButton(
+                      tooltip: '删除',
+                      color: Theme.of(context).colorScheme.error,
+                      onPressed: () => _capturesKey.currentState?.deleteSelected(),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ]
+                : [
+                    IconButton(
+                      tooltip: '刷新状态',
+                      onPressed: () => appState.refresh(fresh: true),
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
           ),
           body: IndexedStack(index: _tab, children: pages),
           bottomNavigationBar: NavigationBar(

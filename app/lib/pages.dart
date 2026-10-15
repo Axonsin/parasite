@@ -38,7 +38,8 @@ void showDirectoryError(BuildContext context, PlatformException e) {
 
 class CapturesPage extends StatefulWidget {
   final bool active;
-  const CapturesPage({super.key, this.active = true});
+  final void Function(bool selecting, int count)? onSelectionChanged;
+  const CapturesPage({super.key, this.active = true, this.onSelectionChanged});
   @override
   State<CapturesPage> createState() => CapturesPageState();
 }
@@ -46,12 +47,184 @@ class CapturesPage extends StatefulWidget {
 class CapturesPageState extends State<CapturesPage>
     with WidgetsBindingObserver {
   final _scroll = ScrollController();
+  final _search = TextEditingController();
+
+  /// Package → display label, so searching "崩坏" finds captures whose index
+  /// entry only carries `com.miHoYo.hkrpg`.
+  Map<String, String> get _appLabels => {
+    for (final a in appState.apps) a.package: a.label,
+  };
+
+  // -------------------------------------------------------------- selection
+
+  final Set<String> _selected = {};
+  bool get selecting => _selected.isNotEmpty;
+  void _notifySelection() =>
+      widget.onSelectionChanged?.call(selecting, _selected.length);
+
+  void enterSelection(CaptureFile c) {
+    setState(() => _selected.add(c.identity));
+    _notifySelection();
+  }
+
+  void toggleSelection(CaptureFile c) {
+    setState(() => _selected.contains(c.identity)
+        ? _selected.remove(c.identity)
+        : _selected.add(c.identity));
+    _notifySelection();
+  }
+
+  void exitSelection() {
+    if (!selecting) return;
+    setState(_selected.clear);
+    _notifySelection();
+  }
+
+  /// The filtered list the page currently shows, shared by the search build and
+  /// the AppBar's select-all so both always agree on what "all" means.
+  List<CaptureFile> _visibleCaps() {
+    final caps = appState.state?.captures ?? const <CaptureFile>[];
+    final query = _search.text.trim().toLowerCase();
+    if (query.isEmpty) return caps;
+    return caps
+        .where((c) => captureMatchesQuery(c, query, _appLabels))
+        .toList();
+  }
+
+  void toggleSelectAllVisible() {
+    final visible = _visibleCaps();
+    if (visible.isEmpty) return;
+    setState(() {
+      // Compare identities, not the files themselves: Set<String>.contains
+      // accepts any Object? and a tearoff here would report "never all
+      // selected", making the second click unable to deselect.
+      if (visible.every((c) => _selected.contains(c.identity))) {
+        _selected.removeAll(visible.map((c) => c.identity));
+      } else {
+        _selected.addAll(visible.map((c) => c.identity));
+      }
+    });
+    _notifySelection();
+  }
+
+  /// Resolved against the authoritative list, not the filtered view: deleting a
+  /// capture hidden by the active filter must still work.
+  List<CaptureFile> _selectedCaptures() {
+    final caps = appState.state?.captures ?? const <CaptureFile>[];
+    return [for (final c in caps) if (_selected.contains(c.identity)) c];
+  }
+
+  Future<void> exportSelected() async {
+    final targets = _selectedCaptures();
+    if (targets.isEmpty) return;
+    await appState.run('导出 ${targets.length} 项产物', () async {
+      final doneIds = <String>{};
+      final problems = <String>[];
+      var queued = 0;
+      for (final c in targets) {
+        try {
+          final id = await Bridge.startExport(c);
+          if (id == null) {
+            // The save dialog was cancelled on this one: not queued, and it
+            // stays selected so the choice is visible and retryable.
+            problems.add('${c.name}（已取消保存）');
+            continue;
+          }
+          doneIds.add(c.identity);
+          queued++;
+        } catch (e) {
+          problems.add('${c.name}：$e');
+          // A hard failure (e.g. storage full) would repeat for the rest of
+          // the batch; stop and leave the unsubmitted captures selected.
+          break;
+        }
+      }
+      // Only successes leave the selection; retries never duplicate queued jobs.
+      if (mounted && doneIds.isNotEmpty) {
+        setState(() => _selected.removeAll(doneIds));
+        _notifySelection();
+      }
+      final summary = [
+        if (queued > 0) '已排队 $queued 个导出任务',
+        ...problems,
+      ];
+      return ExecResult(
+        code: problems.isEmpty ? 0 : 1,
+        stdout: summary.isEmpty ? '没有提交任何导出任务' : summary.join('；'),
+        stderr: '',
+      );
+    }, refreshAfter: false);
+  }
+
+  Future<void> shareSelected() async {
+    final targets = _selectedCaptures();
+    if (targets.isEmpty) return;
+    await appState.run('分享 ${targets.length} 项产物', () async {
+      await Bridge.sharePaths([for (final c in targets) c.path]);
+      return const ExecResult(code: 0, stdout: '已调起系统分享', stderr: '');
+    }, refreshAfter: false);
+    exitSelection();
+  }
+
+  Future<void> deleteSelected() async {
+    final targets = _selectedCaptures();
+    if (targets.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('删除 ${targets.length} 项产物？'),
+        content: const Text('选中的 .rdc 文件会被删除，不可恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    exitSelection();
+    await appState.run('删除 ${targets.length} 项产物', () async {
+      final failed = <String>[];
+      for (final c in targets) {
+        final r = await Parasite.deleteFile(c);
+        if (!r.ok) failed.add(c.name);
+      }
+      return ExecResult(
+        code: failed.isEmpty ? 0 : 1,
+        stdout: failed.isEmpty
+            ? '已删除 ${targets.length} 项'
+            : '已删除 ${targets.length - failed.length} 项，失败：${failed.join('、')}',
+        stderr: '',
+      );
+    });
+  }
+
+  // ------------------------------------------------------------ reveal/sync
+
   final _captureKeys = <String, GlobalKey>{};
   String? _highlighted;
   Timer? _highlightTimer;
   int _revealRevision = 0;
 
   Future<void> reveal(String identity) async {
+    // Multi-select chrome and the highlight would fight over the same card, and
+    // a filter that hides the target would leave its GlobalKey unbuilt with the
+    // scan below spinning forever. Drop both before scrolling.
+    exitSelection();
+    final query = _search.text.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      final caps = appState.state?.captures ?? const <CaptureFile>[];
+      if (!caps
+          .where((c) => captureMatchesQuery(c, query, _appLabels))
+          .any((c) => c.identity == identity)) {
+        setState(_search.clear);
+      }
+    }
     final revision = ++_revealRevision;
     _highlightTimer?.cancel();
     setState(() => _highlighted = identity);
@@ -193,6 +366,7 @@ class CapturesPageState extends State<CapturesPage>
     _timer?.cancel();
     _highlightTimer?.cancel();
     _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -202,10 +376,21 @@ class CapturesPageState extends State<CapturesPage>
     final caps = state?.captures ?? const <CaptureFile>[];
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     final wide = isWideLayout(context);
+    // The summary card stays on the unfiltered totals: it describes the
+    // storage, not the current view.
+    final query = _search.text.trim().toLowerCase();
+    final visibleCaps = _visibleCaps();
+    final visibleJobs = query.isEmpty
+        ? _jobs
+        : _jobs.where((j) => '${j['name']}'.toLowerCase().contains(query)).toList();
 
     final tiles = buildCaptureTimeline(
-      caps,
-      _jobs,
+      visibleCaps,
+      visibleJobs,
+      selecting: selecting,
+      selected: _selected,
+      onToggle: toggleSelection,
+      onLongPress: enterSelection,
       captureWrapper: (file, tile) => Container(
         key: _captureKeys.putIfAbsent(file.identity, GlobalKey.new),
         decoration: _highlighted == file.identity
@@ -221,7 +406,13 @@ class CapturesPageState extends State<CapturesPage>
       ),
     );
 
-    return RefreshIndicator(
+    // Back gesture leaves multi-select first; only a second back pops the app.
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) exitSelection();
+      },
+      child: RefreshIndicator(
       onRefresh: () async {
         await appState.refresh();
         _syncTask ??= _startSync()
@@ -240,9 +431,35 @@ class CapturesPageState extends State<CapturesPage>
         // and reveal() scrolls this page's controller to a tile's GlobalKey.
         // Only the tiles themselves pack two-across when there is room.
         left: [
-          _SummaryCard(caps: caps, total: total),
+          _SummaryCard(
+            caps: caps,
+            total: total,
+            search: _search,
+            onQueryChanged: () => setState(() {}),
+          ),
           if (_syncSummary != null) _SyncNotice(text: _syncSummary!),
           if (caps.isEmpty && _jobs.isEmpty) const _EmptyCaptures(),
+          if (query.isNotEmpty && visibleCaps.isEmpty && visibleJobs.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.xxl),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.search_off,
+                    size: 36,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurfaceVariant
+                        .withValues(alpha: 0.7),
+                  ),
+                  const SizedBox(height: Space.md),
+                  Text(
+                    '没有匹配「${_search.text.trim()}」的产物',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
           if (_notifications.isNotEmpty &&
               (_notifications['enabled'] != true ||
                   _notifications['exportChannelEnabled'] != true))
@@ -260,18 +477,26 @@ class CapturesPageState extends State<CapturesPage>
           ...packIntoRows(tiles, columns: wide ? 2 : 1),
         ],
       ),
+      ),
     );
   }
 }
 
-/// Totals at a glance: the count and size are the numbers people look for, so
-/// they get their own scale instead of sharing a sentence with the delete
-/// action.
+/// One bar above the timeline: search on the left where the header used to be
+/// empty, storage totals and the destructive action packed against the right
+/// edge. The totals are the storage's numbers — they do not follow the filter.
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.caps, required this.total});
+  const _SummaryCard({
+    required this.caps,
+    required this.total,
+    required this.search,
+    required this.onQueryChanged,
+  });
 
   final List<CaptureFile> caps;
   final int total;
+  final TextEditingController search;
+  final VoidCallback onQueryChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -287,50 +512,71 @@ class _SummaryCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(Space.lg),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  CountSwapText(
-                    '${caps.length}',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text('个产物', style: theme.textTheme.bodySmall),
-                  ),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Flexible(
-                          child: CountSwapText(
-                            sizeText,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+            if (caps.isNotEmpty) ...[
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('capture-search'),
+                  controller: search,
+                  // No local decoration overrides: inputDecorationTheme owns
+                  // fill, borders and hint styling.
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: '搜索名称、应用或包名',
+                    suffixIcon: search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              search.clear();
+                              onQueryChanged();
+                            },
                           ),
-                        ),
-                        const SizedBox(width: 3),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 1),
-                          child: Text(unit, style: theme.textTheme.bodySmall),
-                        ),
-                      ],
+                  ),
+                  onChanged: (_) => onQueryChanged(),
+                ),
+              ),
+              const SizedBox(width: Space.lg),
+            ] else
+              const Spacer(),
+            // Natural width on purpose: the only flex children are the search
+            // field (or the spacer), so flex sharing never squeezes the stats.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                // Same size as the storage number: the two figures read as
+                // one line of stats, hierarchy carried by weight and color.
+                CountSwapText(
+                  '${caps.length}',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 1),
+                  child: Text('个产物', style: theme.textTheme.bodySmall),
+                ),
+                const SizedBox(width: Space.md),
+                Flexible(
+                  child: CountSwapText(
+                    sizeText,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 3),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 1),
+                  child: Text(unit, style: theme.textTheme.bodySmall),
+                ),
+              ],
             ),
+            const SizedBox(width: Space.md),
             TextButton.icon(
               // The destructive action stays a text button: it should not
               // compete with the numbers for attention.
@@ -422,6 +668,19 @@ class _EmptyCaptures extends StatelessWidget {
   }
 }
 
+/// Keyword filter for the artifacts page: user-visible names only — the
+/// capture name, its on-storage filename, and the owning app by package or by
+/// display label (the index itself only carries the raw package).
+bool captureMatchesQuery(
+  CaptureFile c,
+  String lowerQuery,
+  Map<String, String> appLabels,
+) =>
+    c.name.toLowerCase().contains(lowerQuery) ||
+    c.storageName.toLowerCase().contains(lowerQuery) ||
+    c.package.toLowerCase().contains(lowerQuery) ||
+    (appLabels[c.package]?.toLowerCase().contains(lowerQuery) ?? false);
+
 /// The artifacts page is one timeline: capture tiles and export records
 /// interleaved by their timestamps, newest first, every target together. A tie
 /// puts the export record first because exporting a capture always happens
@@ -430,14 +689,22 @@ List<Widget> buildCaptureTimeline(
   Iterable<CaptureFile> captures,
   Iterable<Map<String, dynamic>> jobs, {
   Widget Function(CaptureFile, Widget)? captureWrapper,
+  bool selecting = false,
+  Set<String> selected = const {},
+  void Function(CaptureFile)? onToggle,
+  void Function(CaptureFile)? onLongPress,
 }) {
+  Widget tile(CaptureFile c) => CaptureTile(
+    key: ValueKey(c.identity),
+    capture: c,
+    selecting: selecting,
+    selected: selected.contains(c.identity),
+    onToggle: onToggle == null ? null : () => onToggle(c),
+    onLongPress: onLongPress == null ? null : () => onLongPress(c),
+  );
   final entries = <(int, int, Widget)>[
     for (final c in captures)
-      (
-        c.mtime,
-        1,
-        captureWrapper?.call(c, CaptureTile(key: ValueKey(c.identity), capture: c)) ?? CaptureTile(key: ValueKey(c.identity), capture: c),
-      ),
+      (c.mtime, 1, captureWrapper?.call(c, tile(c)) ?? tile(c)),
     for (final j in jobs)
       (
         (j['updated'] as num? ?? 0).toInt(),
@@ -450,7 +717,24 @@ List<Widget> buildCaptureTimeline(
 
 class CaptureTile extends StatefulWidget {
   final CaptureFile capture;
-  const CaptureTile({super.key, required this.capture});
+  final bool selecting;
+  final bool selected;
+  final VoidCallback? onToggle;
+  final VoidCallback? onLongPress;
+
+  /// Normal mode: long-press hands over to the page (it enters multi-select).
+  /// In multi-select the tile toggles on tap instead. The row actions stay put
+  /// either way — hiding them would reflow the bottom row and visually shrink
+  /// the card — and selection is only the card theme's own hairline swapping
+  /// to the accent color, so the tile's geometry never changes.
+  const CaptureTile({
+    super.key,
+    required this.capture,
+    this.selecting = false,
+    this.selected = false,
+    this.onToggle,
+    this.onLongPress,
+  });
   @override
   State<CaptureTile> createState() => _CaptureTileState();
 }
@@ -463,97 +747,164 @@ class _CaptureTileState extends State<CaptureTile> {
     _thumbnail = Bridge.thumbnail(widget.capture).catchError((_) => null);
   }
 
+  /// The index only carries the raw package; the display label comes from the
+  /// installed-apps list the console already holds. Uninstalled → no label.
+  String? _appLabel(String package) {
+    if (package.isEmpty) return null;
+    for (final a in appState.apps) {
+      if (a.package == package) return a.label;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.capture;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final label = _appLabel(c.package);
+    // Selection recolors the hairline the card theme already draws; the shape
+    // and the geometry that comes with it are inherited, never redefined. The
+    // fallback only exists for foreign themes (widget tests) without a card
+    // shape of their own.
+    final themeShape = theme.cardTheme.shape;
+    final selectedShape = themeShape is RoundedRectangleBorder
+        ? themeShape.copyWith(
+            side: BorderSide(
+              color: scheme.primary.withValues(alpha: 0.45),
+              width: 1.5,
+            ),
+          )
+        : RoundedRectangleBorder(
+            borderRadius: Radii.cardBorder,
+            side: BorderSide(
+              color: scheme.primary.withValues(alpha: 0.45),
+              width: 1.5,
+            ),
+          );
     return Card(
       margin: const EdgeInsets.only(bottom: Space.md),
+      shape: widget.selected ? selectedShape : themeShape,
       child: InkWell(
-        onLongPress: _showActions,
+        onTap: widget.selecting ? widget.onToggle : null,
+        onLongPress: widget.selecting ? null : widget.onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(Space.sm),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Thumbnail(
-                    future: _thumbnail,
-                    name: c.name,
-                    identity: c.identity,
-                  ),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          c.name,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(c.sizeText, style: theme.textTheme.bodySmall),
-                        if (c.package.isEmpty)
-                          Text('来源未知', style: theme.textTheme.bodySmall),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Space.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: Space.xs),
-                      child: Text(
-                        c.stampText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        // Explicit color, not the ambient style: this stamp sits
-                        // on the card and has to stay readable there.
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: scheme.onSurfaceVariant,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Thumbnail(
+                        future: _thumbnail,
+                        name: c.name,
+                        identity: c.identity,
+                        onTap: widget.selecting ? widget.onToggle : null,
+                      ),
+                      const SizedBox(width: Space.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.name,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(c.sizeText, style: theme.textTheme.bodySmall),
+                            if (c.package.isEmpty)
+                              Text('来源未知', style: theme.textTheme.bodySmall),
+                          ],
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  IconButton(
-                    key: const ValueKey('capture-more'),
-                    tooltip: '更多操作 ${c.name}',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 20,
-                    icon: const Icon(Icons.more_vert),
-                    onPressed: appState.busy ? null : _showActions,
-                  ),
-                  IconButton(
-                    tooltip: '删除 ${c.name}',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 20,
-                    color: scheme.error,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: appState.busy
-                        ? null
-                        : () => appState.run(
-                            '删除 ${c.name}',
-                            () => Parasite.deleteFile(c),
+                  const SizedBox(height: Space.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: label == null ? 1 : 3,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: Space.xs),
+                          child: Text(
+                            c.stampText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            // Explicit color, not the ambient style: this stamp sits
+                            // on the card and has to stay readable there.
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
+                        ),
+                      ),
+                      if (label != null)
+                        Expanded(
+                          flex: 2,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: Space.xs),
+                            child: MarqueeText(
+                              label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        key: const ValueKey('capture-more'),
+                        tooltip: '更多操作 ${c.name}',
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 20,
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: appState.busy ? null : _showActions,
+                      ),
+                      IconButton(
+                        tooltip: '删除 ${c.name}',
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 20,
+                        color: scheme.error,
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: appState.busy ? null : _confirmDeleteOne,
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-        ),
+      );
+  }
+
+  Future<void> _confirmDeleteOne() async {
+    final c = widget.capture;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('删除该截帧？'),
+        content: Text('「${c.name}」会被删除，不可恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('删除'),
+          ),
+        ],
       ),
     );
+    if (ok == true) {
+      await appState.run('删除 ${c.name}', () => Parasite.deleteFile(c));
+    }
   }
 
   Future<void> _export() => appState.run('导出 ${widget.capture.name}', () async {
@@ -638,18 +989,21 @@ class _CaptureTileState extends State<CaptureTile> {
 
 /// The capture's frame thumbnail, or a placeholder while it loads.
 ///
-/// Tap opens the full preview through the shared [Hero] tag; the long-press that
-/// opens the action sheet stays on the tile's own [InkWell].
+/// Tap opens the full preview through the shared [Hero] tag; [onTap] replaces
+/// that in multi-select, where the thumbnail toggles the row's selection like
+/// the rest of the card.
 class _Thumbnail extends StatelessWidget {
   const _Thumbnail({
     required this.future,
     required this.name,
     required this.identity,
+    this.onTap,
   });
 
   final Future<String?>? future;
   final String name;
   final String identity;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -678,7 +1032,7 @@ class _Thumbnail extends StatelessWidget {
             label: '放大预览 $name',
             child: InkWell(
               borderRadius: Radii.thumbBorder,
-              onTap: () => showCapturePreview(
+              onTap: onTap ?? () => showCapturePreview(
                 context,
                 path: snapshot.data!,
                 tag: 'capture-preview/$identity',

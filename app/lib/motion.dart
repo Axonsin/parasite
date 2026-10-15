@@ -439,3 +439,135 @@ class SharedAxisRoute<T> extends PageRouteBuilder<T> {
         },
       );
 }
+
+// ---------------------------------------------------------------- marquee
+
+/// A single-line label that scrolls to its end and back when it does not fit.
+///
+/// The capture tiles share their bottom row between the timestamp, the owning
+/// app's name and the row actions, so a long game name has to travel instead of
+/// ellipsizing into uselessness. Fits → plain text. Overflows → hold, travel to
+/// the end, hold, travel home, repeat. Under reduce-motion, or when the text
+/// fits, nothing loops, so this keeps this file's pumpAndSettle contract unless
+/// a test deliberately builds an overflowing label with animations enabled —
+/// such a test must step time with `pump(duration)` instead.
+class MarqueeText extends StatefulWidget {
+  const MarqueeText(this.text, {super.key, required this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  State<MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<MarqueeText>
+    with SingleTickerProviderStateMixin {
+  static const _hold = Duration(seconds: 2);
+
+  late final AnimationController _travel =
+      AnimationController(vsync: this, duration: Motion.slow);
+  Timer? _timer;
+  bool _running = false;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _travel.dispose();
+    super.dispose();
+  }
+
+  /// Measured by the builder below; the cycle reads it to pace the travel.
+  double _overflow = 0;
+
+  void _startCycle() {
+    _running = true;
+    _timer = Timer(_hold, _toEnd);
+  }
+
+  void _toEnd() {
+    if (!mounted) return;
+    _travel.duration =
+        Duration(milliseconds: (_overflow * 18).clamp(300, 1200).toInt());
+    _travel.forward().whenComplete(() {
+      if (!mounted) return;
+      _timer = Timer(_hold, _toHome);
+    });
+  }
+
+  void _toHome() {
+    if (!mounted) return;
+    _travel.reverse().whenComplete(() {
+      if (!mounted) return;
+      _timer = Timer(_hold, _toEnd);
+    });
+  }
+
+  /// Deferred to a post-frame callback: stopping the controller mid-build would
+  /// notify the AnimatedBuilder while the tree is locked.
+  void _stopSoon() {
+    _running = false;
+    _timer?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _travel
+        ..stop()
+        ..value = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Text(widget.text, style: widget.style, maxLines: 1,
+          overflow: TextOverflow.ellipsis);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: widget.style),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+        )..layout();
+        final natural = painter.width;
+        final lineHeight = painter.height;
+        final fits = natural <= constraints.maxWidth;
+        painter.dispose();
+        if (fits) {
+          if (_running) _stopSoon();
+          return Text(widget.text, style: widget.style, maxLines: 1,
+              overflow: TextOverflow.ellipsis);
+        }
+        _overflow = natural - constraints.maxWidth;
+        if (!_running) _startCycle();
+        // The fixed line height is load-bearing: this widget sits in scroll
+        // lists whose vertical constraints are unbounded, and an OverflowBox
+        // without a maxHeight would size itself to constraints.biggest —
+        // infinity — silently exploding the list's scroll extent in release
+        // builds, where the layout assert never runs.
+        return SizedBox(
+          width: constraints.maxWidth,
+          height: lineHeight,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: _travel,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(-_overflow * _travel.value, 0),
+                child: child,
+              ),
+              // OverflowBox is what relaxes the width: an Align would still
+              // hand the Text a bounded maxWidth, the paragraph would clip at
+              // layout time, and no translation could reveal the tail.
+              child: OverflowBox(
+                maxWidth: double.infinity,
+                maxHeight: lineHeight,
+                alignment: Alignment.centerLeft,
+                child: Text(widget.text, style: widget.style, maxLines: 1),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

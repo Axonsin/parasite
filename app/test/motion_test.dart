@@ -246,4 +246,96 @@ void main() {
       );
     });
   });
+
+  group('marquee', () {
+    const style = TextStyle(fontSize: 12);
+    const long = '一个特别特别特别特别长的游戏名字';
+
+    Widget marquee(String text, {bool disabled = false}) => host(
+      SizedBox(width: 60, child: MarqueeText(text, style: style)),
+      disabled: disabled,
+    );
+
+    testWidgets('fits: plain text, nothing animates', (tester) async {
+      await tester.pumpWidget(marquee('短'));
+      await tester.pumpAndSettle();
+      expect(find.text('短'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MarqueeText),
+          matching: find.byType(AnimatedBuilder),
+        ),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('overflows: reduce motion keeps a static label', (tester) async {
+      await tester.pumpWidget(marquee(long, disabled: true));
+      await tester.pump();
+      expect(find.text(long), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(MarqueeText),
+          matching: find.byType(AnimatedBuilder),
+        ),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('overflows: the label travels and comes back', (tester) async {
+      await tester.pumpWidget(marquee(long));
+      await tester.pump(); // layout starts the initial hold
+      expect(
+        find.descendant(
+          of: find.byType(MarqueeText),
+          matching: find.byType(AnimatedBuilder),
+        ),
+        findsOneWidget,
+      );
+      // The text must be laid out at its natural width, so the translation can
+      // actually reveal the tail instead of sliding a pre-clipped paragraph.
+      final home = tester.getTopLeft(find.text(long)).dx;
+      // hold 2s → travel; the loop keeps running, so this test only steps time
+      // and must end by disposing the widget.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 1200));
+      final away = tester.getTopLeft(find.text(long)).dx;
+      expect(away, lessThan(home));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 1200));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('overflows inside an unbounded-height list without exploding', (tester) async {
+      // The capture timeline sits in a scrollable whose items receive infinite
+      // height constraints. An OverflowBox without a maxHeight sizes itself to
+      // constraints.biggest there — infinity — which silently inflates the
+      // list's scroll extent in release builds.
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: controller,
+              child: Column(
+                children: [
+                  for (var i = 0; i < 30; i++)
+                    SizedBox(width: 60, child: MarqueeText(long, style: style)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      // 30 single-line rows; anything huge means the marquee's box blew past
+      // its line and inflated the scroll extent.
+      expect(controller.position.maxScrollExtent, lessThan(2000));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
 }

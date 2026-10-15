@@ -321,6 +321,7 @@ class _PreviewBackend {
         exports.removeWhere((job) => job['id'] == args['id']);
         return null;
       case 'sharePath':
+      case 'sharePaths':
         return null;
       case 'openFolder':
         return null;
