@@ -116,7 +116,7 @@ class CapturesPageState extends State<CapturesPage>
 
   Future<void> exportSelected() async {
     final targets = _selectedCaptures();
-    if (targets.isEmpty) return;
+    if (targets.isEmpty || appState.busy) return;
     await appState.run('导出 ${targets.length} 项产物', () async {
       final doneIds = <String>{};
       final problems = <String>[];
@@ -158,17 +158,19 @@ class CapturesPageState extends State<CapturesPage>
 
   Future<void> shareSelected() async {
     final targets = _selectedCaptures();
-    if (targets.isEmpty) return;
+    if (targets.isEmpty || appState.busy) return;
     await appState.run('分享 ${targets.length} 项产物', () async {
+      // Clear at action start, before any await: a selection made while the
+      // chooser is up belongs to the user's next intent and must survive.
+      exitSelection();
       await Bridge.sharePaths([for (final c in targets) c.path]);
       return const ExecResult(code: 0, stdout: '已调起系统分享', stderr: '');
     }, refreshAfter: false);
-    exitSelection();
   }
 
   Future<void> deleteSelected() async {
     final targets = _selectedCaptures();
-    if (targets.isEmpty) return;
+    if (targets.isEmpty || appState.busy) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -187,8 +189,12 @@ class CapturesPageState extends State<CapturesPage>
       ),
     );
     if (ok != true) return;
-    exitSelection();
     await appState.run('删除 ${targets.length} 项产物', () async {
+      // Clear at action start, before any await: a selection made while the
+      // deletes run belongs to the user's next intent and must survive. The
+      // action only starts when the run is accepted, so a busy rejection
+      // leaves the selection untouched for a retry.
+      exitSelection();
       final failed = <String>[];
       for (final c in targets) {
         final r = await Parasite.deleteFile(c);
@@ -376,6 +382,21 @@ class CapturesPageState extends State<CapturesPage>
     final caps = state?.captures ?? const <CaptureFile>[];
     final total = caps.fold<int>(0, (a, b) => a + b.size);
     final wide = isWideLayout(context);
+    // Captures deleted elsewhere (another tab, the row's own delete, the
+    // module) leave ghost identities behind: the bar would count files that
+    // no longer exist and every batch action would no-op. Prune against the
+    // authoritative list after this frame; search-hidden captures survive
+    // because they are still in `caps`.
+    final known = {for (final c in caps) c.identity};
+    if (_selected.any((id) => !known.contains(id))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _selected.retainAll(known);
+          _notifySelection();
+        });
+      });
+    }
     // The summary card stays on the unfiltered totals: it describes the
     // storage, not the current view.
     final query = _search.text.trim().toLowerCase();
@@ -407,10 +428,13 @@ class CapturesPageState extends State<CapturesPage>
     );
 
     // Back gesture leaves multi-select first; only a second back pops the app.
+    // IndexedStack keeps this page mounted on other tabs, so the interception
+    // must stay off while the artifacts tab is not the visible one.
+    final interceptingBack = selecting && widget.active;
     return PopScope(
-      canPop: !selecting,
+      canPop: !interceptingBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) exitSelection();
+        if (!didPop && widget.active) exitSelection();
       },
       child: RefreshIndicator(
       onRefresh: () async {
@@ -507,87 +531,115 @@ class _SummaryCard extends StatelessWidget {
         ? gb.toStringAsFixed(2)
         : (total / (1024 * 1024)).toStringAsFixed(1);
     final unit = gb >= 1 ? 'GB' : 'MB';
+    final searchField = TextField(
+      key: const ValueKey('capture-search'),
+      controller: search,
+      // No local decoration overrides: inputDecorationTheme owns fill, borders
+      // and hint styling.
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: '搜索名称、应用或包名',
+        suffixIcon: search.text.isEmpty
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  search.clear();
+                  onQueryChanged();
+                },
+              ),
+      ),
+      onChanged: (_) => onQueryChanged(),
+    );
+    // Natural width on purpose: the only flex children in the shared row are
+    // the search field (or the spacer), so flex sharing never squeezes these.
+    final stats = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        // Same size as the storage number: the two figures read as one line of
+        // stats, hierarchy carried by weight and color.
+        CountSwapText(
+          '${caps.length}',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 1),
+          child: Text('个产物', style: theme.textTheme.bodySmall),
+        ),
+        const SizedBox(width: Space.md),
+        Flexible(
+          child: CountSwapText(
+            sizeText,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const SizedBox(width: 3),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 1),
+          child: Text(unit, style: theme.textTheme.bodySmall),
+        ),
+      ],
+    );
+    final deleteAll = TextButton.icon(
+      // The destructive action stays a text button: it should not compete with
+      // the numbers for attention.
+      style: TextButton.styleFrom(foregroundColor: scheme.error),
+      onPressed: appState.busy || caps.isEmpty
+          ? null
+          : () => _confirmDeleteAll(context),
+      icon: const Icon(Icons.delete_sweep, size: 18),
+      label: const Text('全部删除'),
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: Space.md),
       child: Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (caps.isNotEmpty) ...[
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('capture-search'),
-                  controller: search,
-                  // No local decoration overrides: inputDecorationTheme owns
-                  // fill, borders and hint styling.
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: '搜索名称、应用或包名',
-                    suffixIcon: search.text.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              search.clear();
-                              onQueryChanged();
-                            },
-                          ),
+        // Below ~560dp the stats and the delete button leave the shared search
+        // row too little room to stay editable, so the search drops to its own
+        // line and the numbers pair with the delete action underneath.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 560;
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (caps.isNotEmpty) ...[
+                    searchField,
+                    const SizedBox(height: Space.md),
+                  ],
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      stats,
+                      const Spacer(),
+                      deleteAll,
+                    ],
                   ),
-                  onChanged: (_) => onQueryChanged(),
-                ),
-              ),
-              const SizedBox(width: Space.lg),
-            ] else
-              const Spacer(),
-            // Natural width on purpose: the only flex children are the search
-            // field (or the spacer), so flex sharing never squeezes the stats.
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Same size as the storage number: the two figures read as
-                // one line of stats, hierarchy carried by weight and color.
-                CountSwapText(
-                  '${caps.length}',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 1),
-                  child: Text('个产物', style: theme.textTheme.bodySmall),
-                ),
+                if (caps.isNotEmpty) ...[
+                  Expanded(child: searchField),
+                  const SizedBox(width: Space.lg),
+                ] else
+                  const Spacer(),
+                stats,
                 const SizedBox(width: Space.md),
-                Flexible(
-                  child: CountSwapText(
-                    sizeText,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 1),
-                  child: Text(unit, style: theme.textTheme.bodySmall),
-                ),
+                deleteAll,
               ],
-            ),
-            const SizedBox(width: Space.md),
-            TextButton.icon(
-              // The destructive action stays a text button: it should not
-              // compete with the numbers for attention.
-              style: TextButton.styleFrom(foregroundColor: scheme.error),
-              onPressed: appState.busy || caps.isEmpty
-                  ? null
-                  : () => _confirmDeleteAll(context),
-              icon: const Icon(Icons.delete_sweep, size: 18),
-              label: const Text('全部删除'),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

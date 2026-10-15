@@ -337,5 +337,31 @@ void main() {
       expect(controller.position.maxScrollExtent, lessThan(2000));
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets('measures with the active text scaler', (tester) async {
+      // 6 glyphs at 12px fit in 80dp at scale 1 and overflow at scale 2, so
+      // only a scaler-aware measurement may enter the scrolling branch.
+      const scaled = '崩坏星穹铁道';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: Scaffold(
+              body: SizedBox(width: 80, child: MarqueeText(scaled, style: style)),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(MarqueeText),
+          matching: find.byType(AnimatedBuilder),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }

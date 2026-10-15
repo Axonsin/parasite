@@ -524,10 +524,14 @@ class _MarqueeTextState extends State<MarqueeText>
     }
     return LayoutBuilder(
       builder: (context, constraints) {
+        // Measure with the same scaler the rendered Text below inherits, or
+        // enlarged accessibility text would clip vertically and scroll short
+        // of its tail.
         final painter = TextPainter(
           text: TextSpan(text: widget.text, style: widget.style),
           maxLines: 1,
           textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
         )..layout();
         final natural = painter.width;
         final lineHeight = painter.height;

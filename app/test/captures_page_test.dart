@@ -120,6 +120,13 @@ void main() {
     return ((card.shape as RoundedRectangleBorder?)?.side.width ?? 0) > 1;
   }
 
+  /// find.byType(PopScope) misses the instantiated generic type; match by
+  /// predicate instead. Offstage counts too: switching tabs keeps the captures
+  /// page mounted inside the IndexedStack.
+  PopScope popScope(WidgetTester tester) => tester.widgetList<PopScope>(
+    find.byWidgetPredicate((w) => w is PopScope, skipOffstage: false),
+  ).single;
+
   testWidgets('tile offers a more icon instead of an export button', (tester) async {
     await pumpTile(tester);
     expect(find.byKey(const ValueKey('capture-more')), findsOneWidget);
@@ -379,6 +386,81 @@ void main() {
     );
   });
 
+  testWidgets('compact layout moves the search to its own row but keeps it usable', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpPageWithCaptures(tester);
+    final field = find.byKey(const ValueKey('capture-search'));
+    expect(field, findsOneWidget);
+    // the editable region stays wide enough to be worth typing into
+    expect(tester.getSize(field).width, greaterThan(200));
+    await tester.enterText(field, 'alpha');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('beta_frame2.rdc'), findsNothing);
+  });
+
+  testWidgets('busy state keeps the selection and skips the batch actions', (tester) async {
+    final records = <(bool, int)>[];
+    await pumpPageWithCaptures(tester, onSelectionChanged: (s, n) => records.add((s, n)));
+    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    pageState.toggleSelectAllVisible();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(records.last, (true, 2));
+
+    appState.busy = true;
+    addTearDown(() => appState.busy = false);
+    await pageState.shareSelected();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(calls.where((c) => c['method'] == 'sharePath'), isEmpty);
+    expect(records.last, (true, 2));
+
+    await pageState.deleteSelected();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('删除 2 项产物？'), findsNothing);
+    expect(records.last, (true, 2));
+  });
+
+  testWidgets('selection prunes captures that no longer exist', (tester) async {
+    final records = <(bool, int)>[];
+    await pumpPageWithCaptures(tester, onSelectionChanged: (s, n) => records.add((s, n)));
+    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    pageState.toggleSelectAllVisible();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(records.last, (true, 2));
+
+    // the authoritative list loses beta (deleted somewhere else); a real
+    // refresh ends with a notifyListeners, which the test replays directly
+    // ignore: invalid_use_of_protected_member
+    appState
+      ..state = ParasiteState.fromJson({
+        'api': 4,
+        'config': {'targets': 'p', 'active_target': 'p'},
+        'captures': [
+          {
+            'capture_id': '1111', 'name': 'alpha_frame1.rdc', 'package': 'com.alpha.game',
+            'origin': 'media', 'size': 10, 'mtime': 200, 'path': '/x/alpha_frame1.rdc',
+          },
+        ],
+      })
+      ..notifyListeners();
+    // a bare CapturesPage has no appState listener of its own; re-pumping the
+    // page replays the rebuild the notification would have triggered
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CapturesPage(
+            onSelectionChanged: (s, n) => records.add((s, n)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(records.last, (true, 1));
+  });
+
   testWidgets('multi-select swaps the app bar; close and back both exit', (tester) async {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const eventChannels = [
@@ -408,6 +490,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('已选 1 项'), findsOneWidget);
     expect(find.text('Parasite'), findsNothing);
+    // interception only applies while the artifacts tab is the visible one
+    expect(popScope(tester).canPop, isFalse);
+    await tester.tap(find.text('控制'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(popScope(tester).canPop, isTrue);
+    await tester.tap(find.text('产物'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(popScope(tester).canPop, isFalse);
 
     await tester.tap(find.byTooltip('退出多选'));
     await tester.pump(const Duration(milliseconds: 50));

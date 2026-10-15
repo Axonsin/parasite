@@ -581,25 +581,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ? [
                     IconButton(
                       tooltip: '全选 / 取消全选',
-                      onPressed: () =>
-                          _capturesKey.currentState?.toggleSelectAllVisible(),
+                      onPressed: appState.busy
+                          ? null
+                          : () =>
+                                _capturesKey.currentState?.toggleSelectAllVisible(),
                       icon: const Icon(Icons.select_all),
                     ),
                     IconButton(
                       tooltip: '导出到 Download',
-                      onPressed: () =>
-                          _capturesKey.currentState?.exportSelected(),
+                      onPressed: appState.busy
+                          ? null
+                          : () => _capturesKey.currentState?.exportSelected(),
                       icon: const Icon(Icons.save_alt),
                     ),
                     IconButton(
                       tooltip: '分享',
-                      onPressed: () => _capturesKey.currentState?.shareSelected(),
+                      onPressed: appState.busy
+                          ? null
+                          : () => _capturesKey.currentState?.shareSelected(),
                       icon: const Icon(Icons.share),
                     ),
                     IconButton(
                       tooltip: '删除',
                       color: Theme.of(context).colorScheme.error,
-                      onPressed: () => _capturesKey.currentState?.deleteSelected(),
+                      onPressed: appState.busy
+                          ? null
+                          : () => _capturesKey.currentState?.deleteSelected(),
                       icon: const Icon(Icons.delete_outline),
                     ),
                   ]
