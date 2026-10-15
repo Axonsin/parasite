@@ -114,6 +114,11 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SettingsPage())));
     await tester.scrollUntilVisible(find.text('截帧完成通知'), 400, scrollable: find.byType(Scrollable).first);
     expect(find.text('未开启 · 点击前往系统通知设置'), findsOneWidget);
+    // scrollUntilVisible only guarantees the row is built, not that it is fully
+    // on screen; the row sits below the fold at the test surface, so the tap
+    // would otherwise miss its hit box.
+    await tester.ensureVisible(find.text('截帧完成通知'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('截帧完成通知')); await tester.pump();
     expect(calls, contains('notificationSettings'));
   });

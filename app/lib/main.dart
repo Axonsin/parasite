@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -8,7 +9,10 @@ import 'pages.dart';
 import 'about_info.dart';
 import 'launch_activity.dart';
 import 'input_focus.dart';
+import 'theme.dart';
 import 'theme_controller.dart';
+import 'layout.dart';
+import 'motion.dart';
 import 'wallpaper_controller.dart';
 import 'wallpaper_scaffold.dart';
 import 'capture_notification.dart';
@@ -32,17 +36,8 @@ class ConsoleApp extends StatelessWidget {
         title: 'Parasite',
         debugShowCheckedModeBanner: false,
         builder: (context, child) => InputFocusPolicy(child: child!),
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4A6CF7)),
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF7D95FF),
-            brightness: Brightness.dark,
-          ),
-          useMaterial3: true,
-        ),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
         home: const HomePage(),
       ),
     );
@@ -593,8 +588,12 @@ class ControlPage extends StatelessWidget {
     final s = appState.state;
     return RefreshIndicator(
       onRefresh: () => appState.refresh(fresh: true),
-      child: ListView(
-        padding: const EdgeInsets.all(12),
+      // Single column at every width: the control page is one workflow
+      // (state -> actions -> inspect), and the log panel reads better under the
+      // card that produced its output than in a parallel scroll of its own.
+      child: SingleColumnPage(
+        pageKey: const PageStorageKey<String>('control'),
+        maxWidth: 820,
         children: [
           if (appState.statusError.isNotEmpty)
             WarningCard(text: '${appState.statusError}${appState.statusUpdatedAt == null ? '' : '\n最近有效状态：${appState.statusUpdatedAt!.toLocal()}'}'),
@@ -609,17 +608,16 @@ class ControlPage extends StatelessWidget {
             _RepairProgressCard(job: appState.repairJob!),
           if (appState.repairNeeded && appState.repairJob?.active != true)
             _RepairBanner(package: s?.first?.package ?? ''),
-          const SizedBox(height: 12),
+          const SizedBox(height: Space.md),
           _Actions(state: s),
-          const SizedBox(height: 12),
+          if (s != null) const SizedBox(height: Space.md),
           if (s != null)
             _DetailCard(
               key: const ValueKey('control/status-details'),
               state: s,
             ),
-          const SizedBox(height: 12),
+          if (s != null) const SizedBox(height: Space.md),
           const LogPanel(key: ValueKey('control/log-panel')),
-          const SizedBox(height: 80),
         ],
       ),
     );
@@ -652,6 +650,12 @@ class WarningCard extends StatelessWidget {
   }
 }
 
+/// The page's hero: one glance answers "is it attached, and to what".
+///
+/// The status used to be a small pill on a line shared with the package name, so
+/// the most important fact on the page had no more weight than the metadata
+/// under it. It now leads, with the target as the second line and the module
+/// facts reduced to a wrapping chip row.
 class _StatusHeader extends StatelessWidget {
   final ParasiteState? state;
   final bool? pendingArmed;
@@ -662,81 +666,111 @@ class _StatusHeader extends StatelessWidget {
     final s = state;
     final t = s?.first;
     final armed = s?.armed ?? false;
-    final c = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final busy = pendingArmed != null;
+
+    final label = busy
+        ? (pendingArmed! ? '正在附加…' : '正在解除…')
+        : (s == null ? '状态未知' : (armed ? '已附加' : '未附加'));
+    final badgeColor = busy
+        ? c.secondaryContainer
+        : (armed ? c.primary : c.surfaceContainerHighest);
+    final badgeInk = busy
+        ? c.onSecondaryContainer
+        : (armed ? c.onPrimary : c.onSurfaceVariant);
+
+    final targetState = t == null
+        ? '未安装或未选择目标'
+        : t.running
+        ? '目标运行中 · pid ${t.pid}'
+        : t.installed
+        ? '目标未运行'
+        : '目标未安装';
+
+    final chips = <(IconData, String)>[
+      if (s != null) (Icons.bolt_outlined, '触发 ${s.triggerMode}'),
+      if (s != null) (Icons.extension_outlined, '模块 ${s.moduleVersion}'),
+      if (s != null) (Icons.api, 'API ${s.api}'),
+      if (s != null) (Icons.photo_library_outlined, '产物 ${s.captures.length}'),
+    ];
+
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(Space.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: armed ? c.primary : c.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (pendingArmed != null) ...[
-                        SizedBox(
-                          width: 14,
-                          height: 14,
+                AnimatedStatusBadge(
+                  label: label,
+                  background: badgeColor,
+                  foreground: badgeInk,
+                  leading: busy
+                      ? SizedBox(
+                          width: 13,
+                          height: 13,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: armed ? c.onPrimary : c.onSurfaceVariant,
+                            color: badgeInk,
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Text(
-                        pendingArmed != null
-                            ? (pendingArmed! ? '正在附加…' : '正在解除…')
-                            : (s == null
-                                  ? '状态未知'
-                                  : armed
-                                  ? '已附加'
-                                  : '未附加'),
-                        style: TextStyle(
-                          color: armed ? c.onPrimary : c.onSurfaceVariant,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
+                        )
+                      : null,
                 ),
-                const SizedBox(width: 10),
+                const Spacer(),
+                if (t != null && t.running)
+                  Icon(Icons.circle, size: 8, color: c.primary),
+              ],
+            ),
+            const SizedBox(height: Space.md),
+            Row(
+              children: [
                 Expanded(
                   child: Text(
                     t?.package ?? '未选择目标应用',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: theme.textTheme.titleLarge,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Space.xs),
             Text(
-              t == null
-                  ? '未安装或未选择目标'
-                  : t.running
-                  ? '目标运行中 (pid ${t.pid})'
-                  : t.installed
-                  ? '目标未运行'
-                  : '目标未安装',
-              style: TextStyle(color: c.onSurfaceVariant),
+              targetState,
+              style: theme.textTheme.bodySmall,
             ),
-            if (s != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                '触发方式 ${s.triggerMode} · 模块 ${s.moduleVersion} · API ${s.api} · '
-                '产物 ${s.captures.length}',
-                style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5),
+            if (chips.isNotEmpty) ...[
+              const SizedBox(height: Space.md),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: [
+                  for (final (icon, text) in chips)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Space.sm,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceContainerHighest.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(Radii.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 13, color: c.onSurfaceVariant),
+                          const SizedBox(width: 5),
+                          Text(
+                            text,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: c.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ],
           ],
@@ -995,29 +1029,6 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
     super.build(context);
     final busy = appState.busy;
     final armed = state?.armed;
-    final colors = Theme.of(context).colorScheme;
-    Widget stateButton(bool desired, IconData icon, String label) {
-      final selected = armed == desired;
-      final background = selected ? colors.primary : Colors.transparent;
-      final foreground = selected ? colors.onPrimary : colors.onSurfaceVariant;
-      return Semantics(
-        selected: selected,
-        child: FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: background,
-            foregroundColor: foreground,
-            disabledBackgroundColor: background,
-            disabledForegroundColor: foreground,
-            side: BorderSide(color: selected ? colors.primary : colors.outline),
-          ),
-          onPressed: busy || armed == null || selected
-              ? null
-              : () => _onArmPressed(context, desired),
-          icon: Icon(icon),
-          label: Text(label),
-        ),
-      );
-    }
 
     Widget pickTargetButton() {
       return OutlinedButton.icon(
@@ -1036,28 +1047,62 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(Space.lg),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (state?.first != null) ...[
+            // ---- target
+            if (state?.first != null)
               Builder(
                 builder: (context) {
                   final package = state!.first!.package;
                   final app = appState.apps
                       .where((a) => a.package == package)
                       .firstOrNull;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: app?.icon == null
-                        ? const Icon(Icons.android, size: 36)
-                        : Image.memory(app!.icon!, width: 36, height: 36),
-                    title: Text(app?.label ?? package),
-                    subtitle: app == null ? null : Text(package),
-                    trailing: pickTargetButton(),
+                  return Row(
+                    children: [
+                      _AppIcon(icon: app?.icon, size: 40),
+                      const SizedBox(width: Space.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              app?.label ?? package,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              package,
+                              style: Theme.of(context).textTheme.bodySmall,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: Space.sm),
+                      pickTargetButton(),
+                    ],
                   );
                 },
+              )
+            else
+              Row(
+                children: [
+                  const _AppIcon(icon: null, size: 40),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: Text(
+                      '尚未选择目标',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  pickTargetButton(),
+                ],
               ),
-              const SizedBox(height: 8),
+
+            if (state?.first != null) ...[
+              const _CardDivider(label: '启动配置'),
               LaunchActivityEditor(
                 key: _activityKey,
                 package: state!.first!.package,
@@ -1065,38 +1110,189 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
                 refreshToken: state,
                 onSave: _saveActivity,
               ),
-              const SizedBox(height: 12),
-            ] else
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('尚未选择目标'),
-                trailing: pickTargetButton(),
-              ),
+            ],
+
+            const _CardDivider(label: '操作'),
+            _AttachToggle(
+              armed: armed,
+              busy: busy,
+              onSelect: (desired) => _onArmPressed(context, desired),
+            ),
+            const SizedBox(height: Space.md),
             Row(
               children: [
-                Expanded(child: stateButton(true, Icons.shield_moon, '附加')),
-                const SizedBox(width: 10),
-                Expanded(child: stateButton(false, Icons.gpp_bad, '解除')),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: busy || state?.first == null ? null : _launch,
+                    icon: const Icon(Icons.play_arrow, size: 18),
+                    label: const Text('启动应用'),
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                const Expanded(child: _CaptureButton()),
               ],
             ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: busy || state?.first == null ? null : _launch,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('启动应用'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            _CaptureButton(),
+            // The overlay switch is owned by LaunchActivityEditor above, which is
+            // where it lived before; adding a second one here rendered it twice.
             if (armed == true)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('请先解除附加再切换目标'),
+              Padding(
+                padding: const EdgeInsets.only(top: Space.xs),
+                child: Text(
+                  '请先解除附加再切换目标',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Two-state attach control. Was a pair of buttons with a gap, which read as
+/// two independent actions; a joined pair with a shared divider reads as one
+/// choice of two states.
+class _AttachToggle extends StatelessWidget {
+  const _AttachToggle({
+    required this.armed,
+    required this.busy,
+    required this.onSelect,
+  });
+
+  final bool? armed;
+  final bool busy;
+  final ValueChanged<bool> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget segment({
+      required bool desired,
+      required IconData icon,
+      required String label,
+      required bool leading,
+    }) {
+      final selected = armed == desired;
+      final background = selected ? colors.primary : Colors.transparent;
+      final foreground = selected ? colors.onPrimary : colors.onSurfaceVariant;
+      return Semantics(
+        selected: selected,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: background,
+            foregroundColor: foreground,
+            disabledBackgroundColor: background,
+            disabledForegroundColor: foreground,
+            elevation: 0,
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(
+                left: Radius.circular(leading ? Radii.control : 0),
+                right: Radius.circular(leading ? 0 : Radii.control),
+              ),
+              side: BorderSide(
+                color: selected ? colors.primary : colors.outlineVariant,
+              ),
+            ),
+          ),
+          onPressed: busy || armed == null || selected
+              ? null
+              : () => onSelect(desired),
+          icon: Icon(icon, size: 18),
+          label: Text(label),
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: Radii.controlBorder,
+      child: Row(
+        children: [
+          Expanded(
+            child: segment(
+              desired: true,
+              icon: Icons.shield_moon,
+              label: '附加',
+              leading: true,
+            ),
+          ),
+          // Hairline between the halves; without it the two fills read as one
+          // merged button when neither is selected.
+          VerticalDivider(
+            width: 1,
+            thickness: 1,
+            indent: 6,
+            endIndent: 6,
+            color: colors.outlineVariant,
+          ),
+          Expanded(
+            child: segment(
+              desired: false,
+              icon: Icons.gpp_bad,
+              label: '解除',
+              leading: false,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// App icon with a themed placeholder, shared by the target row and picker.
+class _AppIcon extends StatelessWidget {
+  const _AppIcon({required this.icon, this.size = 40});
+
+  final Uint8List? icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(Radii.thumb),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: icon == null
+          ? Icon(
+              Icons.android,
+              size: size * 0.6,
+              color: scheme.onSurfaceVariant,
+            )
+          : Image.memory(icon!, width: size, height: size),
+    );
+  }
+}
+
+/// Labeled rule inside a card, used to separate subsections without adding
+/// another surface.
+class _CardDivider extends StatelessWidget {
+  const _CardDivider({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.lg, bottom: Space.md),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(width: Space.md),
+          Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
+        ],
       ),
     );
   }
@@ -1263,6 +1459,13 @@ class TargetPicker extends StatefulWidget {
 class _TargetPickerState extends State<TargetPicker> {
   String _filter = '';
 
+  /// Icons in the grid are plain
+  /// [Icon]/[Image.memory] rather than a leading tile slot, so they keep their
+  /// own size at both widths.
+  Widget _appIcon(AppEntry a, {required double size}) => a.icon == null
+      ? Icon(Icons.android, size: size)
+      : Image.memory(a.icon!, width: size, height: size);
+
   @override
   Widget build(BuildContext context) {
     final list = widget.apps
@@ -1273,45 +1476,138 @@ class _TargetPickerState extends State<TargetPicker> {
               a.package.toLowerCase().contains(_filter.toLowerCase()),
         )
         .toList();
+    final columns = isWideLayout(context) ? 3 : 1;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.75,
       builder: (context, controller) => Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.sm,
+              Space.lg,
+              Space.md,
+            ),
             child: TextField(
               autofocus: true,
+              // No local border/isDense override: the theme's
+              // inputDecorationTheme already carries both.
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: '搜索应用名或包名',
-                border: OutlineInputBorder(),
-                isDense: true,
               ),
               onChanged: (v) => setState(() => _filter = v),
             ),
           ),
           Expanded(
             child: list.isEmpty
-                ? const Center(child: Text('没有匹配的应用'))
-                : ListView.builder(
+                ? Center(
+                    child: Text(
+                      '没有匹配的应用',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  )
+                : columns == 1
+                ? ListView.builder(
                     controller: controller,
+                    padding: const EdgeInsets.only(bottom: Space.lg),
                     itemCount: list.length,
                     itemBuilder: (context, i) {
                       final a = list[i];
                       return ListTile(
-                        leading: a.icon == null
-                            ? const Icon(Icons.android, size: 36)
-                            : Image.memory(a.icon!, width: 36, height: 36),
+                        leading: _appIcon(a, size: 36),
                         title: Text(a.label),
-                        subtitle: Text(
-                          a.package,
-                          style: const TextStyle(fontSize: 12),
-                        ),
+                        subtitle: Text(a.package),
                         trailing: a.package == widget.current
-                            ? const Icon(Icons.check_circle)
+                            ? Icon(
+                                Icons.check_circle,
+                                color: scheme.primary,
+                              )
                             : null,
                         onTap: () => Navigator.of(context).pop(a),
+                      );
+                    },
+                  )
+                // Rows are packed eagerly rather than built lazily by a
+                // GridView: every row is a widget of its own, so the last
+                // row's tiles keep column width instead of stretching, and
+                // the sheet's drag controller still owns the scroll.
+                : ListView.builder(
+                    controller: controller,
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.lg,
+                      0,
+                      Space.lg,
+                      Space.lg,
+                    ),
+                    itemCount: (list.length + columns - 1) ~/ columns,
+                    itemBuilder: (context, row) {
+                      final cells = <Widget>[];
+                      for (var c = 0; c < columns; c++) {
+                        final i = row * columns + c;
+                        if (i >= list.length) {
+                          cells.add(const SizedBox.shrink());
+                          continue;
+                        }
+                        final a = list[i];
+                        final selected = a.package == widget.current;
+                        cells.add(
+                          StaggeredEntrance(
+                            key: ValueKey('target-option/${a.package}'),
+                            index: i,
+                            offset: 8,
+                            child: Card(
+                              color: selected
+                                  ? scheme.primary.withValues(alpha: 0.12)
+                                  : null,
+                              child: InkWell(
+                                borderRadius: Radii.cardBorder,
+                                onTap: () => Navigator.of(context).pop(a),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(Space.md),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          _appIcon(a, size: 32),
+                                          const Spacer(),
+                                          if (selected)
+                                            Icon(
+                                              Icons.check_circle,
+                                              size: 18,
+                                              color: scheme.primary,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: Space.sm),
+                                      Text(
+                                        a.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall,
+                                      ),
+                                      Text(
+                                        a.package,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: packIntoRows(cells, columns: columns),
                       );
                     },
                   ),

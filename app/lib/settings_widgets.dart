@@ -1,41 +1,67 @@
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// Fixed, always-visible groups shared by all settings categories.
+///
+/// The card now carries the grouping instead of a divider between every row:
+/// rows are separated by spacing alone, which is what makes a settings list read
+/// as grouped rather than as a table.
 class SettingsSection extends StatelessWidget {
   final String title;
   final String? description;
   final List<Widget> children;
+  final IconData? icon;
 
   const SettingsSection({
     super.key,
     required this.title,
     this.description,
     required this.children,
+    this.icon,
   });
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 12),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          if (description != null) ...[
-            const SizedBox(height: 4),
-            Text(description!, style: Theme.of(context).textTheme.bodySmall),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: Space.md),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Space.lg,
+          Space.lg,
+          Space.lg,
+          Space.sm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: scheme.primary),
+                  const SizedBox(width: Space.sm),
+                ],
+                Expanded(
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            if (description != null) ...[
+              const SizedBox(height: Space.xs),
+              Text(description!, style: theme.textTheme.bodySmall),
+            ],
+            const SizedBox(height: Space.sm),
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(height: Space.xs),
+              children[i],
+            ],
           ],
-          const SizedBox(height: 8),
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(height: 16),
-            children[i],
-          ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Let substantial controls move below their label on narrow/large-text views.
@@ -66,9 +92,15 @@ class SettingsRow extends StatelessWidget {
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: theme.textTheme.bodyLarge?.copyWith(color: color)),
+        Text(
+          title,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
         if (subtitle != null) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             subtitle!,
             style: theme.textTheme.bodySmall?.copyWith(
@@ -80,9 +112,12 @@ class SettingsRow extends StatelessWidget {
     );
     return InkWell(
       onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: Radii.controlBorder,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          vertical: Space.sm,
+          horizontal: Space.xs,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final stack =
@@ -93,21 +128,30 @@ class SettingsRow extends StatelessWidget {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 12)],
+                if (leading != null) ...[
+                  IconTheme.merge(
+                    data: IconThemeData(
+                      size: 20,
+                      color: color ?? theme.colorScheme.onSurfaceVariant,
+                    ),
+                    child: leading!,
+                  ),
+                  const SizedBox(width: Space.md),
+                ],
                 Expanded(
                   child: stack
                       ? Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             label,
-                            const SizedBox(height: 8),
+                            const SizedBox(height: Space.sm),
                             trailing!,
                           ],
                         )
                       : label,
                 ),
                 if (trailing != null && !stack) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: Space.md),
                   trailing!,
                 ],
               ],
@@ -138,35 +182,73 @@ class SettingsChoice extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Semantics(container: true, child: PopupMenuButton<String>(
-    tooltip: '选择 $label',
-    enabled: enabled,
-    initialValue: options.containsKey(value) ? value : null,
-    position: PopupMenuPosition.under,
-    onOpened: () => FocusScope.of(context).unfocus(),
-    onSelected: (selected) {
-      if (enabled && selected != value) onChanged(selected);
-    },
-    itemBuilder: (_) => [
-      for (final option in options.entries)
-        CheckedPopupMenuItem<String>(
-          value: option.key,
-          checked: option.key == value,
-          enabled: !disabledValues.contains(option.key),
-          child: Text(option.value, style: disabledValues.contains(option.key) ? TextStyle(color: Theme.of(context).disabledColor) : null),
-        ),
-    ],
-    child: SettingsRow(
-      title: label,
-      subtitle: options[value] ?? '当前：$value',
-      trailing: Icon(
-        Icons.arrow_drop_down,
-        color: enabled ? null : Theme.of(context).disabledColor,
-      ),
-      compactTrailing: true,
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: PopupMenuButton<String>(
+      tooltip: '选择 $label',
       enabled: enabled,
+      initialValue: options.containsKey(value) ? value : null,
+      position: PopupMenuPosition.under,
+      onOpened: () => FocusScope.of(context).unfocus(),
+      onSelected: (selected) {
+        if (enabled && selected != value) onChanged(selected);
+      },
+      itemBuilder: (_) => [
+        for (final option in options.entries)
+          CheckedPopupMenuItem<String>(
+            value: option.key,
+            checked: option.key == value,
+            enabled: !disabledValues.contains(option.key),
+            child: Text(
+              option.value,
+              style: disabledValues.contains(option.key)
+                  ? TextStyle(color: Theme.of(context).disabledColor)
+                  : null,
+            ),
+          ),
+      ],
+      child: SettingsRow(
+        title: label,
+        subtitle: options[value] ?? '当前：$value',
+        // A value chip plus a chevron reads as "tap to change" far better than a
+        // bare arrow next to a sentence.
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.sm,
+                vertical: 3,
+              ),
+              decoration: BoxDecoration(
+                color: enabled
+                    ? Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(Radii.pill),
+              ),
+              child: Text(
+                '更改',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: enabled
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : Theme.of(context).disabledColor,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.expand_more,
+              size: 20,
+              color: enabled ? null : Theme.of(context).disabledColor,
+            ),
+          ],
+        ),
+        compactTrailing: true,
+        enabled: enabled,
+      ),
     ),
-  ));
+  );
 }
 
 class SettingsToggle extends StatelessWidget {
@@ -265,36 +347,61 @@ class _SettingsNumberState extends State<SettingsNumber>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SettingsRow(title: widget.label),
-        TextField(
-          controller: _controller,
-          enabled: widget.enabled,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) {
-            _dirty = true;
-            _submitted = null;
-          },
-          onSubmitted: (_) => _save(),
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            isDense: true,
-            suffixText: '秒',
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsRow(title: widget.label),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  enabled: widget.enabled,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (_) {
+                    _dirty = true;
+                    _submitted = null;
+                  },
+                  onSubmitted: (_) => _save(),
+                  decoration: const InputDecoration(suffixText: '秒'),
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              // Sits next to the field it saves, instead of drifting to the far
+              // right edge of the card on a wide window. The label stays the
+              // full action name: it is what the widget tests tap.
+              FilledButton.tonalIcon(
+                onPressed: widget.enabled ? _save : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 46),
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                  textStyle: theme.textTheme.labelMedium,
+                ),
+                icon: const Icon(Icons.check, size: 16),
+                label: const Text('保存等待时间'),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: widget.enabled ? _save : null,
-            icon: const Icon(Icons.check),
-            label: const Text('保存等待时间'),
+          const SizedBox(height: Space.xs),
+          AnimatedSwitcher(
+            duration: Motion.resolve(context, Motion.fast),
+            child: _dirty
+                ? Text(
+                    '尚未保存',
+                    key: const ValueKey('dirty'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  )
+                : const SizedBox.shrink(key: ValueKey('clean')),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

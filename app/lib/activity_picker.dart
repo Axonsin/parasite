@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'motion.dart';
 import 'parasite.dart';
+import 'theme.dart';
 
 Future<String?> showActivityPicker(
   BuildContext context, {
@@ -11,13 +13,13 @@ Future<String?> showActivityPicker(
   required String defaultActivity,
   required String selectedActivity,
 }) {
-  final reducedMotion = MediaQuery.disableAnimationsOf(context);
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
     barrierLabel: '关闭 Activity 选择',
     barrierColor: Colors.transparent,
-    transitionDuration: Duration(milliseconds: reducedMotion ? 0 : 240),
+    // Reads the platform's reduce-motion setting and collapses to zero.
+    transitionDuration: Motion.resolve(context, Motion.slow),
     pageBuilder: (context, animation, secondaryAnimation) => CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -31,24 +33,18 @@ Future<String?> showActivityPicker(
             GestureDetector(
               onTap: () => Navigator.pop(context),
               excludeFromSemantics: true,
-              child: const DecoratedBox(
-                key: ValueKey('activity-picker-backdrop'),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x993C3E44), Color(0xC4101115)],
-                  ),
-                ),
+              child: DecoratedBox(
+                key: const ValueKey('activity-picker-backdrop'),
+                decoration: overlayBackdrop(),
               ),
             ),
             SafeArea(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  20,
-                  20,
-                  20,
-                  20 + MediaQuery.viewInsetsOf(context).bottom,
+                  Space.xl,
+                  Space.xl,
+                  Space.xl,
+                  Space.xl + MediaQuery.viewInsetsOf(context).bottom,
                 ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -57,7 +53,7 @@ Future<String?> showActivityPicker(
                         scale: Tween<double>(begin: 0.94, end: 1).animate(
                           CurvedAnimation(
                             parent: animation,
-                            curve: Curves.easeOutCubic,
+                            curve: Motion.emphasized,
                           ),
                         ),
                         child: SizedBox(
@@ -66,7 +62,7 @@ Future<String?> showActivityPicker(
                           child: Material(
                             color: Theme.of(context).colorScheme.surface,
                             elevation: 16,
-                            borderRadius: BorderRadius.circular(24),
+                            borderRadius: Radii.sheetBorder,
                             clipBehavior: Clip.antiAlias,
                             child: ActivityPicker(
                               package: package,
@@ -86,7 +82,7 @@ Future<String?> showActivityPicker(
       ),
     ),
     transitionBuilder: (_, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+      opacity: CurvedAnimation(parent: animation, curve: Motion.standard),
       child: child,
     ),
   );
@@ -155,16 +151,18 @@ class _ActivityPickerState extends State<ActivityPicker> {
               entry.component.toLowerCase().contains(_filter.toLowerCase()),
         )
         .toList();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+          padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.sm, 0),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   '选择启动 Activity',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: theme.textTheme.titleLarge,
                 ),
               ),
               IconButton(
@@ -176,22 +174,24 @@ class _ActivityPickerState extends State<ActivityPicker> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          padding: const EdgeInsets.fromLTRB(
+            Space.xl,
+            Space.sm,
+            Space.xl,
+            Space.md,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                widget.package,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
+              Text(widget.package, style: theme.textTheme.bodySmall),
+              const SizedBox(height: Space.md),
+              // No local border/isDense override: the theme's
+              // inputDecorationTheme already carries both.
               TextField(
                 onChanged: (value) => setState(() => _filter = value),
                 decoration: const InputDecoration(
                   hintText: '搜索 Activity',
                   prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
-                  isDense: true,
                 ),
               ),
             ],
@@ -199,13 +199,13 @@ class _ActivityPickerState extends State<ActivityPicker> {
         ),
         Expanded(
           child: _loading
-              ? const Center(
+              ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: 12),
-                      Text('正在扫描 Activity…'),
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: Space.md),
+                      Text('正在扫描 Activity…', style: theme.textTheme.bodySmall),
                     ],
                   ),
                 )
@@ -213,11 +213,12 @@ class _ActivityPickerState extends State<ActivityPicker> {
               ? Center(
                   child: SingleChildScrollView(
                     child: Padding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(Space.xl),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(_error!),
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: Space.sm),
                           TextButton(onPressed: _scan, child: const Text('重试')),
                         ],
                       ),
@@ -228,14 +229,20 @@ class _ActivityPickerState extends State<ActivityPicker> {
               ? Center(
                   child: Text(
                     _entries.isEmpty ? '未找到 Activity' : '没有匹配的 Activity',
+                    style: theme.textTheme.bodySmall,
                   ),
                 )
               : ListView.separated(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.only(bottom: Space.sm),
                   itemCount: filtered.length,
-                  separatorBuilder: (_, _) =>
-                      const Divider(height: 1, indent: 20, endIndent: 20),
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    indent: Space.xl,
+                    endIndent: Space.xl,
+                    color: scheme.outlineVariant,
+                  ),
                   itemBuilder: (context, index) {
                     final entry = filtered[index];
                     final isDefault = entry.matches(widget.defaultActivity);
@@ -250,32 +257,47 @@ class _ActivityPickerState extends State<ActivityPicker> {
                       if (!entry.exported) '内部入口',
                       if (!entry.enabled) '已停用',
                     ];
-                    return ListTile(
-                      enabled: entry.enabled,
-                      selected: selected,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 4,
+                    return StaggeredEntrance(
+                      index: index,
+                      offset: 8,
+                      child: ListTile(
+                        enabled: entry.enabled,
+                        selected: selected,
+                        selectedTileColor: scheme.primary.withValues(
+                          alpha: 0.08,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: Space.xl,
+                          vertical: Space.xs,
+                        ),
+                        title: Text(entry.name.split('.').last),
+                        subtitle: Text(
+                          '${entry.component}${tags.isEmpty ? '' : '\n${tags.join(' · ')}'}',
+                        ),
+                        trailing: selected
+                            ? Icon(
+                                Icons.check_circle_outline,
+                                color: scheme.primary,
+                              )
+                            : null,
+                        onTap: entry.enabled
+                            ? () => Navigator.pop(context, entry.component)
+                            : null,
                       ),
-                      title: Text(entry.name.split('.').last),
-                      subtitle: Text(
-                        '${entry.component}${tags.isEmpty ? '' : '\n${tags.join(' · ')}'}',
-                      ),
-                      trailing: selected
-                          ? const Icon(Icons.check_circle_outline)
-                          : null,
-                      onTap: entry.enabled
-                          ? () => Navigator.pop(context, entry.component)
-                          : null,
                     );
                   },
                 ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          padding: const EdgeInsets.fromLTRB(
+            Space.xl,
+            Space.sm,
+            Space.xl,
+            Space.lg,
+          ),
           child: Text(
             '选择后填入编辑框，保存后生效。内部入口可能需要额外启动参数。',
-            style: Theme.of(context).textTheme.bodySmall,
+            style: theme.textTheme.bodySmall,
           ),
         ),
       ],

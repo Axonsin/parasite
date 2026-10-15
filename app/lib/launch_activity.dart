@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'main.dart' show OverlayToggleLine;
 import 'parasite.dart';
 import 'activity_picker.dart';
+import 'theme.dart';
 
 /// Owns the draft separately from the module snapshot and asynchronous default lookup.
 class LaunchActivityEditor extends StatefulWidget {
@@ -209,6 +210,8 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
         : _info?.defaultActivity.isNotEmpty == true
         ? _info!.defaultActivity
         : '无法解析默认启动入口';
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -226,61 +229,92 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
             suffixIcon: IconButton(
               tooltip: '选择启动 Activity',
               onPressed: disabled ? null : _pickActivity,
-              icon: const Icon(Icons.manage_search),
+              icon: const Icon(Icons.manage_search, size: 20),
             ),
             floatingLabelBehavior: FloatingLabelBehavior.always,
             hintText: hint,
             hintMaxLines: 3,
+            // The theme owns the border, density and fill now; only the hint
+            // needs the extra softening because it carries a long component name.
             hintStyle: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant
-                  .withValues(alpha: 0.65),
-            ),
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        SwitchListTile(
-          key: const ValueKey('use-launch-extra-arguments'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('使用额外启动参数'),
-          value: _useArguments,
-          onChanged: disabled
-              ? null
-              : (value) => setState(() => _useArguments = value),
-        ),
-        if (_useArguments) ...[
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('launch-extra-arguments'),
-            controller: _argumentsController,
-            enabled: !disabled,
-            minLines: 1,
-            maxLines: 3,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: '额外启动参数',
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-              hintText: '--es key "value" --ez debug true',
-              border: OutlineInputBorder(),
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.65),
             ),
           ),
-        ],
+        ),
+        const SizedBox(height: Space.sm),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '使用额外启动参数',
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+            Switch(
+              key: const ValueKey('use-launch-extra-arguments'),
+              value: _useArguments,
+              onChanged: disabled
+                  ? null
+                  : (value) => setState(() => _useArguments = value),
+            ),
+          ],
+        ),
+        AnimatedSize(
+          duration: Motion.resolve(context, Motion.base),
+          curve: Motion.standard,
+          alignment: Alignment.topCenter,
+          child: _useArguments
+              ? Padding(
+                  padding: const EdgeInsets.only(top: Space.sm),
+                  child: TextField(
+                    key: const ValueKey('launch-extra-arguments'),
+                    controller: _argumentsController,
+                    enabled: !disabled,
+                    minLines: 1,
+                    maxLines: 3,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: '额外启动参数',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      hintText: '--es key "value" --ez debug true',
+                    ),
+                  ),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        const SizedBox(height: Space.sm),
         const OverlayToggleLine(),
         if (_error.isNotEmpty)
-          Text(
-            _error,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xs),
+            child: Text(
+              _error,
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+            ),
           ),
-        if (_info?.warning.isNotEmpty == true) Text(_info!.warning),
+        if (_info?.warning.isNotEmpty == true)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.xs),
+            child: Text(_info!.warning, style: theme.textTheme.bodySmall),
+          ),
+        const SizedBox(height: Space.sm),
         Wrap(
-          spacing: 8,
+          spacing: Space.xs,
+          runSpacing: Space.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            // Stays a TextButton: the unsaved-draft dialog owns the only
+            // FilledButton labelled 保存, and the editor's action row is all
+            // secondary actions next to the card's 附加/解除/截帧 controls.
             TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 38)),
               onPressed: disabled || !_dirty ? null : () => _save(),
               child: Text(_saving ? '保存中…' : '保存'),
             ),
             TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 38)),
               onPressed: disabled || (_saved.isEmpty && !_dirty)
                   ? null
                   : () => _save(automatic: true),
@@ -291,6 +325,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
                     _info!.defaultActivity.isEmpty ||
                     _error.isNotEmpty))
               TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(0, 38)),
                 onPressed: widget.busy || _saving
                     ? null
                     : () {

@@ -11,6 +11,9 @@ import 'package:flutter/services.dart';
 import 'parasite.dart';
 import 'main.dart';
 import 'about_page.dart';
+import 'layout.dart';
+import 'motion.dart';
+import 'theme.dart';
 import 'theme_controller.dart';
 import 'wallpaper_settings.dart';
 import 'wallpaper_scaffold.dart';
@@ -198,6 +201,26 @@ class CapturesPageState extends State<CapturesPage>
     final state = appState.state;
     final caps = state?.captures ?? const <CaptureFile>[];
     final total = caps.fold<int>(0, (a, b) => a + b.size);
+    final wide = isWideLayout(context);
+
+    final tiles = buildCaptureTimeline(
+      caps,
+      _jobs,
+      captureWrapper: (file, tile) => Container(
+        key: _captureKeys.putIfAbsent(file.identity, GlobalKey.new),
+        decoration: _highlighted == file.identity
+            ? BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                ),
+                borderRadius: Radii.cardBorder,
+              )
+            : null,
+        child: tile,
+      ),
+    );
+
     return RefreshIndicator(
       onRefresh: () async {
         await appState.refresh();
@@ -210,92 +233,190 @@ class CapturesPageState extends State<CapturesPage>
               _syncTask = null;
             });
       },
-      child: ListView(
+      child: ResponsiveColumns(
+        pageKey: const PageStorageKey<String>('captures'),
         controller: _scroll,
-        padding: const EdgeInsets.all(12),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${caps.length} 个产物 · 共 '
-                      '${(total / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB',
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: appState.busy || caps.isEmpty
-                        ? null
-                        : () async {
-                            final ok = await showDialog<bool>(
-                              context: context,
-                              builder: (c) => AlertDialog(
-                                title: const Text('删除全部产物？'),
-                                content: const Text(
-                                  '目标应用目录与归集目录下的所有 .rdc 会被删除，不可恢复。',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(c, false),
-                                    child: const Text('取消'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => Navigator.pop(c, true),
-                                    child: const Text('删除'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (ok == true) {
-                              await appState.run('删除全部产物', Parasite.deleteAll);
-                            }
-                          },
-                    icon: const Icon(Icons.delete_sweep),
-                    label: const Text('全部删除'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_syncSummary != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-              child: Text(
-                _syncSummary!,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          if (caps.isEmpty && _jobs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('还没有截帧产物')),
-            ),
+        // One timeline: tiles and export records are interleaved by timestamp,
+        // and reveal() scrolls this page's controller to a tile's GlobalKey.
+        // Only the tiles themselves pack two-across when there is room.
+        left: [
+          _SummaryCard(caps: caps, total: total),
+          if (_syncSummary != null) _SyncNotice(text: _syncSummary!),
+          if (caps.isEmpty && _jobs.isEmpty) const _EmptyCaptures(),
           if (_notifications.isNotEmpty &&
               (_notifications['enabled'] != true ||
                   _notifications['exportChannelEnabled'] != true))
             Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.only(bottom: Space.sm),
               child: TextButton.icon(
                 onPressed: Bridge.notificationSettings,
-                icon: const Icon(Icons.notifications_off_outlined),
+                icon: const Icon(Icons.notifications_off_outlined, size: 18),
                 label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
               ),
             ),
-          ...buildCaptureTimeline(
-            caps,
-            _jobs,
-            captureWrapper: (file, tile) => Container(
-              key: _captureKeys.putIfAbsent(file.identity, GlobalKey.new),
-              decoration: _highlighted == file.identity
-                  ? BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 2), borderRadius: BorderRadius.circular(16))
-                  : null,
-              child: tile,
-            ),
-          ),
-          const SizedBox(height: 60),
+          // Packed rows rather than a lazy grid on purpose: reveal() scrolls to
+          // a tile through its GlobalKey, and the timeline's order is asserted
+          // by the tests, so every tile has to stay built and in source order.
+          ...packIntoRows(tiles, columns: wide ? 2 : 1),
         ],
+      ),
+    );
+  }
+}
+
+/// Totals at a glance: the count and size are the numbers people look for, so
+/// they get their own scale instead of sharing a sentence with the delete
+/// action.
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.caps, required this.total});
+
+  final List<CaptureFile> caps;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final gb = total / (1024 * 1024 * 1024);
+    final sizeText = gb >= 1
+        ? gb.toStringAsFixed(2)
+        : (total / (1024 * 1024)).toStringAsFixed(1);
+    final unit = gb >= 1 ? 'GB' : 'MB';
+    return Card(
+      margin: const EdgeInsets.only(bottom: Space.md),
+      child: Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  CountSwapText(
+                    '${caps.length}',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text('个产物', style: theme.textTheme.bodySmall),
+                  ),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Flexible(
+                          child: CountSwapText(
+                            sizeText,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 1),
+                          child: Text(unit, style: theme.textTheme.bodySmall),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton.icon(
+              // The destructive action stays a text button: it should not
+              // compete with the numbers for attention.
+              style: TextButton.styleFrom(foregroundColor: scheme.error),
+              onPressed: appState.busy || caps.isEmpty
+                  ? null
+                  : () => _confirmDeleteAll(context),
+              icon: const Icon(Icons.delete_sweep, size: 18),
+              label: const Text('全部删除'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteAll(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('删除全部产物？'),
+        content: const Text('目标应用目录与归集目录下的所有 .rdc 会被删除，不可恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await appState.run('删除全部产物', Parasite.deleteAll);
+    }
+  }
+}
+
+class _SyncNotice extends StatelessWidget {
+  const _SyncNotice({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.md),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.sync,
+          size: 15,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: Space.sm),
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ],
+    ),
+  );
+}
+
+class _EmptyCaptures extends StatelessWidget {
+  const _EmptyCaptures();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: Space.md),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xxl),
+        child: Column(
+          children: [
+            Icon(
+              Icons.movie_filter_outlined,
+              size: 36,
+              color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+            ),
+            const SizedBox(height: Space.md),
+            Text('还没有截帧产物', style: Theme.of(context).textTheme.bodyMedium),
+          ],
+        ),
       ),
     );
   }
@@ -345,88 +466,91 @@ class _CaptureTileState extends State<CaptureTile> {
   @override
   Widget build(BuildContext context) {
     final c = widget.capture;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Card(
-      clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.only(bottom: Space.md),
       child: InkWell(
         onLongPress: _showActions,
-        child: Column(
-          children: [
-            ListTile(
-              leading: SizedBox(
-                width: 72,
-                height: 48,
-                child: FutureBuilder<String?>(
-                  future: _thumbnail,
-                  builder: (_, snapshot) => snapshot.data == null
-                      ? const Icon(Icons.movie_outlined)
-                      : Semantics(
-                          button: true,
-                          label: '放大预览 ${c.name}',
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => showCapturePreview(
-                              context,
-                              path: snapshot.data!,
-                              tag: 'capture-preview/${c.identity}',
-                              name: c.name,
-                            ),
-                            child: CapturePreviewImage(
-                              path: snapshot.data!,
-                              tag: 'capture-preview/${c.identity}',
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-              title: Text(c.name, style: const TextStyle(fontSize: 13.5)),
-              subtitle: Column(
+        child: Padding(
+          padding: const EdgeInsets.all(Space.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(c.sizeText),
-                  if (c.package.isEmpty) const Text('来源未知'),
+                  _Thumbnail(
+                    future: _thumbnail,
+                    name: c.name,
+                    identity: c.identity,
+                  ),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          c.name,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(c.sizeText, style: theme.textTheme.bodySmall),
+                        if (c.package.isEmpty)
+                          Text('来源未知', style: theme.textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: Text(
-                      c.stampText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+              const SizedBox(height: Space.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: Space.xs),
+                      child: Text(
+                        c.stampText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        // Explicit color, not the ambient style: this stamp sits
+                        // on the card and has to stay readable there.
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    IconButton(
-                      key: const ValueKey('capture-more'),
-                      tooltip: '更多操作 ${c.name}',
-                      icon: const Icon(Icons.more_vert),
-                      onPressed: appState.busy ? null : _showActions,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      tooltip: '删除 ${c.name}',
-                      onPressed: appState.busy
-                          ? null
-                          : () => appState.run(
-                              '删除 ${c.name}',
-                              () => Parasite.deleteFile(c),
-                            ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+                  IconButton(
+                    key: const ValueKey('capture-more'),
+                    tooltip: '更多操作 ${c.name}',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: appState.busy ? null : _showActions,
+                  ),
+                  IconButton(
+                    tooltip: '删除 ${c.name}',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    color: scheme.error,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: appState.busy
+                        ? null
+                        : () => appState.run(
+                            '删除 ${c.name}',
+                            () => Parasite.deleteFile(c),
+                          ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -512,107 +636,212 @@ class _CaptureTileState extends State<CaptureTile> {
   }
 }
 
+/// The capture's frame thumbnail, or a placeholder while it loads.
+///
+/// Tap opens the full preview through the shared [Hero] tag; the long-press that
+/// opens the action sheet stays on the tile's own [InkWell].
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail({
+    required this.future,
+    required this.name,
+    required this.identity,
+  });
+
+  final Future<String?>? future;
+  final String name;
+  final String identity;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 96,
+      height: 54,
+      child: FutureBuilder<String?>(
+        future: future,
+        builder: (_, snapshot) {
+          if (snapshot.data == null) {
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: Radii.thumbBorder,
+              ),
+              child: Icon(
+                Icons.movie_outlined,
+                size: 22,
+                color: scheme.onSurfaceVariant,
+              ),
+            );
+          }
+          return Semantics(
+            button: true,
+            label: '放大预览 $name',
+            child: InkWell(
+              borderRadius: Radii.thumbBorder,
+              onTap: () => showCapturePreview(
+                context,
+                path: snapshot.data!,
+                tag: 'capture-preview/$identity',
+                name: name,
+              ),
+              child: CapturePreviewImage(
+                path: snapshot.data!,
+                tag: 'capture-preview/$identity',
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// One export record on the timeline (the page owns the polling).
 class _ExportJobCard extends StatelessWidget {
   const _ExportJobCard({super.key, required this.job});
 
   final Map<String, dynamic> job;
 
+  static const _stateLabels = {
+    'queued': '准备导出',
+    'copying': '读取产物',
+    'publishing': '写入 Download',
+    'done': '已完成',
+    'cancelled': '已取消',
+    'error': '失败',
+  };
+
+  /// Terminal states show a result action instead of a cancel button.
+  bool get _terminal =>
+      const {'done', 'error', 'cancelled'}.contains(job['state']);
+
+  Color _stateColor(ColorScheme scheme) => switch (job['state']) {
+    'done' => scheme.primary,
+    'error' => scheme.error,
+    'cancelled' => scheme.onSurfaceVariant,
+    _ => scheme.onSurfaceVariant,
+  };
+
   @override
   Widget build(BuildContext context) {
     final j = job;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Card(
+      margin: const EdgeInsets.only(bottom: Space.md),
       // stretch keeps the notice card as wide as the capture tiles instead of
       // shrink-wrapping to its own text width and centering it.
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(Space.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${j['name']}'),
-            Text(
-              '${{'queued': '准备导出', 'copying': '读取产物', 'publishing': '写入 Download', 'done': '已完成', 'cancelled': '已取消', 'error': '失败'}[j['state']] ?? j['state']} · ${j['path'] ?? j['error'] ?? ''}',
+            Row(
+              children: [
+                Icon(
+                  switch (j['state']) {
+                    'done' => Icons.check_circle_outline,
+                    'error' => Icons.error_outline,
+                    'cancelled' => Icons.cancel_outlined,
+                    _ => Icons.upload_file_outlined,
+                  },
+                  size: 18,
+                  color: _stateColor(scheme),
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Text(
+                    '${j['name']}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            if (['queued', 'copying', 'publishing'].contains(j['state'])) ...[
-              LinearProgressIndicator(
+            const SizedBox(height: Space.xs),
+            Text(
+              '${_stateLabels[j['state']] ?? j['state']}'
+              '${(j['path'] ?? j['error'] ?? '').toString().isEmpty ? '' : ' · ${j['path'] ?? j['error']}'}',
+              style: theme.textTheme.bodySmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (!_terminal) ...[
+              const SizedBox(height: Space.md),
+              AnimatedProgressBar(
                 value: (j['total'] as num? ?? 0) > 0
                     ? ((j['bytes'] as num? ?? 0) / (j['total'] as num))
                           .clamp(0, 1)
                           .toDouble()
                     : null,
               ),
-              Row(
-                children: [
-                  Expanded(child: _JobStamp(j)),
+            ],
+            const SizedBox(height: Space.sm),
+            Row(
+              children: [
+                Expanded(child: _JobStamp(j)),
+                if (!_terminal)
                   TextButton(
                     onPressed: () => Bridge.cancelExport(j['id'] as String),
                     child: const Text('取消导出'),
+                  )
+                else ...[
+                  if (j['state'] == 'done')
+                    TextButton.icon(
+                      onPressed: () => Bridge.shareCapture(j['uri'] as String),
+                      icon: const Icon(Icons.share, size: 17),
+                      label: const Text('分享 RDC'),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: () => appState.run('重试导出', () async {
+                        final id = j['capture_id'] as String? ?? '';
+                        if (id.isEmpty) {
+                          throw StateError('历史记录无法唯一匹配，请在产物列表重新选择文件');
+                        }
+                        final file = appState.state?.captures
+                            .where((c) => c.captureId == id)
+                            .firstOrNull;
+                        if (file == null) {
+                          throw StateError('原文件已替换或删除，请重新选择文件');
+                        }
+                        await Bridge.startExport(file);
+                        return const ExecResult(
+                          code: 0,
+                          stdout: '导出任务已启动',
+                          stderr: '',
+                        );
+                      }, refreshAfter: false),
+                      icon: const Icon(Icons.refresh, size: 17),
+                      label: const Text('重试导出'),
+                    ),
+                  // clears the record only - the exported file stays in Download
+                  IconButton(
+                    key: ValueKey('delete-export/${j['id']}'),
+                    tooltip: '删除记录 ${j['name']}',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: appState.busy
+                        ? null
+                        : () => appState.run(
+                            '删除导出记录 ${j['name']}',
+                            () async {
+                              await Bridge.deleteExport(j['id'] as String);
+                              return const ExecResult(
+                                code: 0,
+                                stdout: '已删除记录（导出文件保留）',
+                                stderr: '',
+                              );
+                            },
+                          ),
                   ),
                 ],
-              ),
-            ],
-            if (j['state'] == 'done' ||
-                j['state'] == 'error' ||
-                j['state'] == 'cancelled')
-              Row(
-                children: [
-                  Expanded(child: _JobStamp(j)),
-                  const SizedBox(width: 8),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (j['state'] == 'done')
-                        TextButton.icon(
-                          onPressed: () =>
-                              Bridge.shareCapture(j['uri'] as String),
-                          icon: const Icon(Icons.share),
-                          label: const Text('分享 RDC'),
-                        )
-                      else
-                        TextButton.icon(
-                          onPressed: () => appState.run('重试导出', () async {
-                            final id = j['capture_id'] as String? ?? '';
-                            if (id.isEmpty)
-                              throw StateError('历史记录无法唯一匹配，请在产物列表重新选择文件');
-                            final file = appState.state?.captures
-                                .where((c) => c.captureId == id)
-                                .firstOrNull;
-                            if (file == null)
-                              throw StateError('原文件已替换或删除，请重新选择文件');
-                            await Bridge.startExport(file);
-                            return const ExecResult(
-                              code: 0,
-                              stdout: '导出任务已启动',
-                              stderr: '',
-                            );
-                          }, refreshAfter: false),
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('重试导出'),
-                        ),
-                      // clears the record only - the exported file stays in Download
-                      IconButton(
-                        key: ValueKey('delete-export/${j['id']}'),
-                        tooltip: '删除记录 ${j['name']}',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: appState.busy
-                            ? null
-                            : () => appState.run(
-                                '删除导出记录 ${j['name']}',
-                                () async {
-                                  await Bridge.deleteExport(j['id'] as String);
-                                  return const ExecResult(
-                                    code: 0,
-                                    stdout: '已删除记录（导出文件保留）',
-                                    stderr: '',
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              ],
+            ),
           ],
         ),
       ),
@@ -621,7 +850,6 @@ class _ExportJobCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------- live log
-
 /// Bottom-left record stamp: when the export job reached its current state
 /// (the store stamps each record with its file mtime).
 class _JobStamp extends StatelessWidget {
@@ -660,22 +888,26 @@ class _LogPanelState extends State<LogPanel>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Card(
-      child: ExpansionTile(
-        leading: const Icon(Icons.terminal),
-        title: const Text('日志与输出'),
-        maintainState: true,
-        onExpansionChanged: (expanded) {
-          if (expanded && !_opened) setState(() => _opened = true);
-        },
-        children: [
-          if (_opened) ...[
-            const _CommandOutput(),
-            const Divider(indent: 16, endIndent: 16),
-            const SizedBox(height: 420, child: LogPage()),
-          ],
+    final scheme = Theme.of(context).colorScheme;
+    return SectionAccordion(
+      title: '日志与输出',
+      subtitle: _opened ? null : '操作结果与层日志',
+      icon: Icons.terminal,
+      children: [
+        if (_opened) ...[
+          const _CommandOutput(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Divider(color: scheme.outlineVariant),
+          ),
+          const SizedBox(height: 460, child: LogPage()),
         ],
-      ),
+      ],
+      // The panel builds its body on first expansion and keeps it afterwards;
+      // the accordion owns the open state, so mirror it here.
+      onExpansionChanged: (expanded) {
+        if (expanded && !_opened) setState(() => _opened = true);
+      },
     );
   }
 }
@@ -816,30 +1048,44 @@ class _LogPageState extends State<LogPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          padding: const EdgeInsets.fromLTRB(
+            Space.lg,
+            Space.md,
+            Space.md,
+            Space.xs,
+          ),
           child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: Space.sm,
+            runSpacing: Space.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('层日志', style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                '层日志',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                ),
                 onPressed: _running ? _stop : _start,
-                icon: Icon(_running ? Icons.stop : Icons.play_arrow),
+                icon: Icon(_running ? Icons.stop : Icons.play_arrow, size: 17),
                 label: Text(_running ? '停止' : '开始'),
               ),
               TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(0, 36)),
                 onPressed: () => setState(_lines.clear),
                 child: const Text('清空日志'),
               ),
               TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size(0, 36)),
                 onPressed: _openLogFolder,
-                icon: const Icon(Icons.folder_open, size: 18),
+                icon: const Icon(Icons.folder_open, size: 17),
                 label: const Text('日志文件夹'),
               ),
-              Text(
+              CountSwapText(
                 '${_lines.length} 行',
-                style: TextStyle(
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -848,6 +1094,7 @@ class _LogPageState extends State<LogPage> {
         ),
         SwitchListTile(
           dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: Space.lg),
           value: _autoscroll,
           onChanged: (v) {
             setState(() => _autoscroll = v);
@@ -857,28 +1104,46 @@ class _LogPageState extends State<LogPage> {
         ),
         Expanded(
           child: Container(
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.all(8),
+            margin: const EdgeInsets.all(Space.md),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.sm,
+              vertical: Space.xs,
+            ),
             decoration: BoxDecoration(
-              color: wallpaperCardColor(context, Theme.of(context).colorScheme.surfaceContainerHighest),
-              borderRadius: BorderRadius.circular(10),
+              color: wallpaperCardColor(
+                context,
+                Theme.of(context).colorScheme.surfaceContainerHighest,
+              ),
+              borderRadius: Radii.thumbBorder,
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
             child: _lines.isEmpty
                 ? Center(
-                    child: Text(
-                      _running
-                          ? '正在读取层日志（logcat 的 renderdoc 标签，需要 root）…'
-                          : '点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）',
+                    child: Padding(
+                      padding: const EdgeInsets.all(Space.lg),
+                      child: Text(
+                        _running
+                            ? '正在读取层日志（logcat 的 renderdoc 标签，需要 root）…'
+                            : '点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
                   )
                 : ListView.builder(
                     controller: _scroll,
                     itemCount: _lines.length,
-                    itemBuilder: (context, i) => Text(
-                      _lines[i],
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11,
+                    itemBuilder: (context, i) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 1),
+                      child: Text(
+                        _lines[i],
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          height: 1.35,
+                        ),
                       ),
                     ),
                   ),
@@ -905,9 +1170,8 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = appState.state;
-    return ListView(
-      key: const PageStorageKey<String>('settings'),
-      padding: const EdgeInsets.all(12),
+    return SingleColumnPage(
+      pageKey: const PageStorageKey<String>('settings'),
       children: [
         AnimatedBuilder(
           animation: themeController,
@@ -1225,12 +1489,25 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
           SettingsRow(
             title: '重新扫描外部来源',
             subtitle: '每次注入前重新获取，不使用旧副本替代。协议 9 在连接时验证。',
-            trailing: TextButton(
+            trailing: FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: Space.md),
+              ),
               onPressed: _scanning || appState.busy ? null : _scan,
               child: Text(_scanning ? '扫描中…' : '扫描 RenderDocCmd'),
             ),
           ),
-          if (_error.isNotEmpty) Text(_error),
+          if (_error.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.xs),
+              child: Text(
+                _error,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
           for (final item in _found)
             SettingsRow(
               title: '${item['package']}',
@@ -1244,6 +1521,9 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
               ),
             ),
         ],
+        // Provenance rows read better as a labelled block than as more rows in
+        // the same rhythm as the controls above them.
+        const SettingsRow(title: '当前投送信息'),
         SettingsRow(
           title: '所选 SO',
           subtitle:

@@ -58,6 +58,39 @@ class OverlayService : Service() {
         const val POLL_MS = 2500L
         const val DISARM_WARNING_MS = 3000L
 
+        // ------------------------------------------------------------ design tokens
+        //
+        // Mirrors the Flutter tokens in app/lib/theme.dart so the overlay and the app read as one
+        // surface. The overlay always floats on top of the game, so it stays on the dark palette
+        // regardless of the app's own light/dark theme.
+
+        // Dark card surface: theme.dart 0xFF1B1E24, at 90% so the game shows through faintly.
+        val SURFACE_CARD = Color.parseColor("#E61B1E24")
+
+        // Dark page surface: theme.dart 0xFF111318, near-opaque so panel text stays readable.
+        val SURFACE_PANEL = Color.parseColor("#F0111318")
+
+        // Resting fill of a control button.
+        val CONTROL_BG = Color.parseColor("#26FFFFFF")
+
+        // Pressed fill and ripple, tinted with the dark seed (0xFF7D95FF) and the primary it
+        // generates (~#B6C4FF).
+        val CONTROL_BG_PRESSED = Color.parseColor("#4D7D95FF")
+        val CONTROL_RIPPLE = Color.parseColor("#66B6C4FF")
+
+        // 1dp hairline shared by every rounded surface, including the buttons.
+        val HAIRLINE = Color.parseColor("#33FFFFFF")
+
+        // Panel body text is pure white; these are the two dimmer tiers below it.
+        val TEXT_SECONDARY = Color.parseColor("#B9C2D0")
+        val TEXT_TERTIARY = Color.parseColor("#9FB0C4")
+
+        // Corner radii in dp, matching the Radii tokens in theme.dart.
+        const val RADIUS_BUBBLE = 20
+        const val RADIUS_PANEL = 16
+        const val RADIUS_CONTROL = 12
+        const val RADIUS_NOTICE = 24
+
         @Volatile
         var running = false
             private set
@@ -215,11 +248,11 @@ class OverlayService : Service() {
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
     ).toInt()
 
-    private fun roundRect(color: Int, radiusDp: Int = 14): GradientDrawable =
+    private fun roundRect(color: Int, radiusDp: Int = RADIUS_PANEL): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(radiusDp).toFloat()
-            setStroke(dp(1), Color.parseColor("#33FFFFFF"))
+            setStroke(dp(1), HAIRLINE)
         }
 
     private fun addBubble(): Boolean {
@@ -228,7 +261,7 @@ class OverlayService : Service() {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
-            background = roundRect(Color.parseColor("#CC1F2430"), 20)
+            background = roundRect(SURFACE_CARD, RADIUS_BUBBLE)
         }
         val p = baseParams(dp(46), dp(46), 0)
         // drag to move, tap to expand
@@ -302,10 +335,11 @@ class OverlayService : Service() {
 
     private fun pressBackground(): RippleDrawable {
         val states = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), roundRect(Color.parseColor("#776D86B5"), 10))
-            addState(intArrayOf(), roundRect(Color.parseColor("#33FFFFFF"), 10))
+            addState(intArrayOf(android.R.attr.state_pressed), roundRect(CONTROL_BG_PRESSED, RADIUS_CONTROL))
+            addState(intArrayOf(), roundRect(CONTROL_BG, RADIUS_CONTROL))
         }
-        return RippleDrawable(ColorStateList.valueOf(Color.parseColor("#88AFC5FF")), states, roundRect(Color.WHITE, 10))
+        // The mask has to stay opaque white: it is the clip shape, not a palette colour.
+        return RippleDrawable(ColorStateList.valueOf(CONTROL_RIPPLE), states, roundRect(Color.WHITE, RADIUS_CONTROL))
     }
     private fun button(label: String, onClick: () -> Unit): Button =
         Button(this).apply {
@@ -326,7 +360,7 @@ class OverlayService : Service() {
 
         val root = TouchPanel(this) { handler.removeCallbacks(collapseAfterCapture) }.apply {
             orientation = LinearLayout.VERTICAL
-            background = roundRect(Color.parseColor("#E61A1D24"))
+            background = roundRect(SURFACE_PANEL)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         statusView = TextView(this).apply {
@@ -335,12 +369,12 @@ class OverlayService : Service() {
             text = OverlayBridge.stateSummary()
         }
         captureView = TextView(this).apply {
-            setTextColor(Color.parseColor("#B9C2D0"))
+            setTextColor(TEXT_SECONDARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             text = commandMessage
         }
         logView = TextView(this).apply {
-            setTextColor(Color.parseColor("#9FB0C4"))
+            setTextColor(TEXT_TERTIARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             maxLines = 6
             minLines = 6
@@ -470,7 +504,7 @@ class OverlayService : Service() {
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(14), dp(24), dp(14))
             maxWidth = minOf(dp(360), resources.displayMetrics.widthPixels - dp(32))
-            background = roundRect(Color.rgb(42, 44, 49), 32)
+            background = roundRect(SURFACE_CARD, RADIUS_NOTICE)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
         }

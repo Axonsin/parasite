@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'theme.dart';
 
 /// The same image participates in both ends of the thumbnail transition.
 class CapturePreviewImage extends StatelessWidget {
@@ -14,7 +17,7 @@ class CapturePreviewImage extends StatelessWidget {
   Widget build(BuildContext context) => Hero(
     tag: tag,
     child: ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: Radii.thumbBorder,
       child: Image.file(
         File(path),
         fit: BoxFit.contain,
@@ -26,28 +29,79 @@ class CapturePreviewImage extends StatelessWidget {
   );
 }
 
+/// Fades its child in once, [delay] after the first build.
+///
+/// The overlay chrome used to appear with the route fade, which put the close
+/// button on screen while the image was still scaling in. Under reduced motion
+/// the controller starts at 1, so the chrome is simply there — no timer is
+/// scheduled either way.
+class _DelayedFade extends StatefulWidget {
+  const _DelayedFade({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DelayedFade> createState() => _DelayedFadeState();
+}
+
+class _DelayedFadeState extends State<_DelayedFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: Motion.base,
+  );
+  Timer? _delay;
+
+  @override
+  void initState() {
+    super.initState();
+    // The controller cannot read the reduce-motion flag from a field
+    // initializer, so the decision is made here instead.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+      return;
+    }
+    // A cancellable Timer, not Future.delayed: the overlay is often dismissed
+    // before the delay elapses, and a leftover future would both forward a
+    // disposed controller and trip the widget tests' pending-timer check.
+    _delay = Timer(Motion.chromeDelay, () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: CurvedAnimation(parent: _controller, curve: Motion.standard),
+    child: widget.child,
+  );
+}
+
 void showCapturePreview(
   BuildContext context, {
   required String path,
   required Object tag,
   required String name,
 }) {
-  final reducedMotion = MediaQuery.disableAnimationsOf(context);
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.transparent,
       barrierDismissible: true,
       barrierLabel: '关闭预览',
-      transitionDuration: Duration(milliseconds: reducedMotion ? 0 : 320),
-      reverseTransitionDuration: Duration(
-        milliseconds: reducedMotion ? 0 : 240,
-      ),
+      transitionDuration: Motion.resolve(context, Motion.slow),
+      reverseTransitionDuration: Motion.resolve(context, Motion.base),
       pageBuilder: (context, animation, secondaryAnimation) {
         void close() => Navigator.of(context).pop();
         final fade = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutCubic,
+          curve: Motion.standard,
           reverseCurve: Curves.easeInCubic,
         );
         return CallbackShortcuts(
@@ -64,25 +118,20 @@ void showCapturePreview(
                     child: GestureDetector(
                       onTap: close,
                       excludeFromSemantics: true,
-                      child: const DecoratedBox(
-                        key: ValueKey('capture-preview-backdrop'),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Color(0xD91C1E23),
-                              Color(0xEB08090C),
-                              Color(0xF2121418),
-                            ],
-                          ),
-                        ),
+                      child: DecoratedBox(
+                        key: const ValueKey('capture-preview-backdrop'),
+                        decoration: overlayBackdrop(),
                       ),
                     ),
                   ),
                   SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 64, 16, 60),
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.lg,
+                        64,
+                        Space.lg,
+                        60,
+                      ),
                       child: FittedBox(
                         fit: BoxFit.contain,
                         child: CapturePreviewImage(path: path, tag: tag),
@@ -92,37 +141,42 @@ void showCapturePreview(
                   SafeArea(
                     child: FadeTransition(
                       opacity: fade,
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            top: 8,
-                            right: 12,
-                            child: IconButton.filledTonal(
-                              onPressed: close,
-                              tooltip: '关闭预览',
-                              style: IconButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                backgroundColor: const Color(0x663E4148),
-                              ),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ),
-                          Positioned(
-                            left: 24,
-                            right: 24,
-                            bottom: 16,
-                            child: Text(
-                              name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Color(0xFFD5D7DD),
-                                fontSize: 12,
+                      child: _DelayedFade(
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              top: Space.sm,
+                              right: Space.md,
+                              child: IconButton.filledTonal(
+                                onPressed: close,
+                                tooltip: '关闭预览',
+                                style: IconButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  backgroundColor: const Color(0x663E4148),
+                                ),
+                                icon: const Icon(Icons.close),
                               ),
                             ),
-                          ),
-                        ],
+                            Positioned(
+                              left: Space.xl,
+                              right: Space.xl,
+                              bottom: Space.lg,
+                              child: Builder(
+                                builder: (context) => Text(
+                                  name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.bodySmall?.copyWith(
+                                    color: overlayForeground,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'settings_widgets.dart';
+import 'theme.dart';
 
 class CompatibilitySettings extends StatelessWidget {
   final Map<String, dynamic> state;
@@ -71,16 +72,33 @@ class CompatibilitySettings extends StatelessWidget {
         if (pending)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.symmetric(vertical: Space.xs),
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.md,
+              vertical: Space.sm,
+            ),
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: Radii.controlBorder,
             ),
-            child: Text(
-              '兼容设置已修改，重新附加并启动后生效。',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onErrorContainer,
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.onErrorContainer,
+                ),
+                const SizedBox(width: Space.sm),
+                Expanded(
+                  child: Text(
+                    '兼容设置已修改，重新附加并启动后生效。',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         if (armed) const SettingsRow(title: '兼容设置已锁定', subtitle: '请先解除附加再修改'),
