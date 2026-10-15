@@ -348,8 +348,8 @@ class OverlayService : Service() {
         }
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(button("附加") { runCmd("附加", "arm") }, rowParams())
-        row1.addView(button("解除") { runCmd("解除", "disarm") }, rowParams())
+        row1.addView(button("附加") { runCmd("附加", "control arm") }, rowParams())
+        row1.addView(button("解除") { runCmd("解除", "control disarm") }, rowParams())
         row1.addView(button("启动") { runCmd("启动", "launch") }, rowParams())
         captureButton = button("截帧") {
             val session = liveStatus.optString("session")
@@ -455,7 +455,7 @@ class OverlayService : Service() {
         captureRequestPending = args.startsWith("target trigger") || args.startsWith("trigger")
         controlVersion++
         updateControlButtons()
-        if (args == "disarm") {
+        if (args == "control disarm") {
             warnBeforeDisarm(label, args)
             return
         }
@@ -526,7 +526,7 @@ class OverlayService : Service() {
 
     private fun executeCmd(label: String, args: String) {
         if (destroyed) return
-        setCommandMessage(if (args == "disarm") "0 秒 · 正在结束应用并解除附加…" else "$label …")
+        setCommandMessage(if (args == "control disarm") "0 秒 · 正在结束应用并解除附加…" else "$label …")
         Log.i("ParasiteOverlay", "execute=$args")
         val requestStarted = SystemClock.elapsedRealtime()
         val isTarget = args.startsWith("target")
@@ -538,6 +538,9 @@ class OverlayService : Service() {
             post {
                 busy = false; captureRequestPending = false
                 controlVersion++
+                if (args == "control arm" || args == "control disarm") {
+                    OverlayBridge.publishControl(args.substringAfter(' '), reply)
+                }
                 val result = runCatching { JSONObject(text) }.getOrNull()
                 if (args.startsWith("target trigger") && reply.ok && result?.optInt("code", 1) == 0) {
                     liveStatus.put("capturing", false)
@@ -549,7 +552,8 @@ class OverlayService : Service() {
                     OverlayBridge.statusReadError = text
                 else if (args.startsWith("target release"))
                     applyLiveControl(JSONObject().put("state", "disconnected").put("windows", JSONObject.NULL))
-                setCommandMessage(result?.optString("message")?.takeIf { it.isNotEmpty() } ?: if (text.isEmpty()) "$label：无输出" else text.lines().last())
+                val commandOutput = result?.optString("output")?.takeIf { it.isNotEmpty() }
+                setCommandMessage(result?.optString("message")?.takeIf { it.isNotEmpty() } ?: commandOutput?.lines()?.last() ?: if (text.isEmpty()) "$label：无输出" else text.lines().last())
                 updateControlButtons()
                 Log.i("ParasiteTiming", "ui_ready elapsed_ms=${SystemClock.elapsedRealtime()} request_started=$requestStarted")
                 logLines.addFirst("$label: ${text.lines().last()}")

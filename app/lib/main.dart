@@ -206,8 +206,57 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void>? _refreshTask;
-  Future<void> refresh({bool fresh = false}) =>
-      _refreshTask ??= _refreshOnce(fresh: fresh).whenComplete(() => _refreshTask = null);
+  Future<void>? _queuedFreshRefresh;
+  bool _refreshIsFresh = false;
+  int _refreshRevision = -1;
+  Future<void> refresh({bool fresh = false}) {
+    final current = _refreshTask;
+    if (current != null) {
+      if (!fresh || (_refreshIsFresh && _refreshRevision == _statusRevision)) {
+        return current;
+      }
+      // A resume or completed overlay command must not reuse an older snapshot.
+      return _queuedFreshRefresh ??= current.then((_) {
+        _queuedFreshRefresh = null;
+        return refresh(fresh: true);
+      });
+    }
+    _refreshIsFresh = fresh;
+    _refreshRevision = _statusRevision;
+    return _refreshTask = _refreshOnce(fresh: fresh)
+        .whenComplete(() => _refreshTask = null);
+  }
+
+  Future<void> handleOverlayControl(Map<String, dynamic> event) async {
+    final operation = event['operation'];
+    if (operation != 'arm' && operation != 'disarm') return;
+    _statusRevision++; // Discard reads begun before the operation completed.
+    final label = operation == 'arm' ? '附加' : '解除';
+    final stdout = event['stdout'] as String? ?? '';
+    final stderr = event['stderr'] as String? ?? '';
+    output = '$label\n${[stdout, stderr].where((s) => s.isNotEmpty).join('\n')}';
+    try {
+      final response = (jsonDecode(stdout) as Map).cast<String, dynamic>();
+      output = '$label\n${response['output'] ?? stdout}';
+      if (state != null && response['state'] is Map) {
+        state = state!.withControl(
+          (response['state'] as Map).cast<String, dynamic>(),
+        );
+        statusError = '';
+        agentReady = true;
+        statusUpdatedAt = DateTime.now();
+        if (operation == 'arm' && event['code'] == 0 && state!.armed) {
+          _compatEdited.removeAll(
+            state!.targetList.where((t) => t.deployed).map((t) => t.package),
+          );
+        }
+      }
+    } catch (_) {
+      // Transport failures have no control snapshot; retain the error and re-probe.
+    }
+    notifyListeners();
+    await refresh(fresh: true);
+  }
   Future<void> _refreshOnce({bool fresh = false}) async {
     final revision = _statusRevision;
     await refreshOverlayState();
@@ -413,6 +462,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _tab = 0;
   StreamSubscription<bool>? _overlaySubscription;
   StreamSubscription<Map<String, dynamic>>? _progressSubscription;
+  StreamSubscription<Map<String, dynamic>>? _controlSubscription;
   StreamSubscription<dynamic>? _captureSubscription;
   final _capturesKey = GlobalKey<CapturesPageState>();
   bool _consumingCapture = false;
@@ -454,6 +504,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _controlSubscription = Bridge.controlResults.listen(
+      (event) => unawaited(appState.handleOverlayControl(event)),
+      onError: (Object _) {},
+    );
     _captureSubscription = Bridge.captureNotifications.listen((_) => unawaited(_consumeCapture()), onError: (Object _) {});
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_consumeCapture()); });
     _progressSubscription = Bridge.operationProgress.listen((event) {
@@ -478,7 +532,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Permission results must not reuse a full status request begun before opening Settings.
       appState.refreshOverlayState();
       unawaited(
-        appState.refresh().whenComplete(() => appState.checkRepairJob()),
+        appState.refresh(fresh: true).whenComplete(() => appState.checkRepairJob()),
       );
     }
   }
@@ -488,6 +542,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _overlaySubscription?.cancel();
     _progressSubscription?.cancel();
+    _controlSubscription?.cancel();
     _captureSubscription?.cancel();
     super.dispose();
   }
@@ -506,7 +561,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             actions: [
               IconButton(
                 tooltip: '刷新状态',
-                onPressed: appState.refresh,
+                onPressed: () => appState.refresh(fresh: true),
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -537,7 +592,7 @@ class ControlPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = appState.state;
     return RefreshIndicator(
-      onRefresh: appState.refresh,
+      onRefresh: () => appState.refresh(fresh: true),
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [

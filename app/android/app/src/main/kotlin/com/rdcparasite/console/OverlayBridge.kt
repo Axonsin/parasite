@@ -16,6 +16,12 @@ import org.json.JSONObject
 object OverlayBridge {
     // Service lifecycle and Flutter channel callbacks both run on Android main thread.
     val runningListeners = mutableSetOf<(Boolean) -> Unit>()
+    val controlListeners = mutableSetOf<(Map<String, Any>) -> Unit>()
+    fun publishControl(operation: String, result: AgentClient.Result) {
+        val event = mapOf("operation" to operation, "code" to result.code,
+            "stdout" to result.stdout, "stderr" to result.stderr)
+        notifyAll(controlListeners.toList(), "OverlayBridge") { it(event) }
+    }
     fun publishRunning(running: Boolean) {
         notifyAll(runningListeners.toList(), "OverlayBridge") { it(running) }
     }

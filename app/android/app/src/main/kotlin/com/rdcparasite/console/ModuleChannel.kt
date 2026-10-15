@@ -44,6 +44,8 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     private val logChannel = EventChannel(engine.dartExecutor.binaryMessenger, LOG_CHANNEL)
     private val progressChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/progress")
     private val captureChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/capture_notifications")
+    private val controlChannel = EventChannel(engine.dartExecutor.binaryMessenger, "com.rdcparasite.console/control_results")
+    private var controlListener: ((Map<String, Any>) -> Unit)? = null
     private var captureListener: (() -> Unit)? = null
     private var progressListener: ((String, String) -> Unit)? = null
     private class OnceResult(val owner: ModuleChannel, val raw: MethodChannel.Result) : MethodChannel.Result {
@@ -80,12 +82,19 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         progressChannel.setStreamHandler(null)
         captureListener?.let { CaptureNotificationTap.listeners.remove(it) }; captureListener = null
         captureChannel.setStreamHandler(null)
+        clearControlListener()
+        controlChannel.setStreamHandler(null)
     }
     private var overlayListener: ((Boolean) -> Unit)? = null
 
     fun clearOverlayListener() {
         overlayListener?.let { OverlayBridge.runningListeners.remove(it) }
         overlayListener = null
+    }
+
+    private fun clearControlListener() {
+        controlListener?.let { OverlayBridge.controlListeners.remove(it) }
+        controlListener = null
     }
 
     private val pool = Executors.newCachedThreadPool()
@@ -99,6 +108,14 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
     fun register() {
         CaptureNotifications.initialize(activity)
         RealtimeClient.prepare(activity)
+        controlChannel.setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
+                clearControlListener()
+                controlListener = { event: Map<String, Any> -> if (!disposed) sink.success(event) }
+                    .also { OverlayBridge.controlListeners.add(it) }
+            }
+            override fun onCancel(arguments: Any?) { clearControlListener() }
+        })
         captureChannel.setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
                 captureListener?.let { CaptureNotificationTap.listeners.remove(it) }

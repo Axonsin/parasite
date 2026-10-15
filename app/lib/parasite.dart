@@ -7,6 +7,10 @@ import 'package:flutter/services.dart';
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
 class Bridge {
+  static final Stream<Map<String, dynamic>> controlResults = const EventChannel(
+    'com.rdcparasite.console/control_results',
+  ).receiveBroadcastStream().map((event) => (event as Map).cast<String, dynamic>());
+
   static final Stream<dynamic> captureNotifications = const EventChannel(
     'com.rdcparasite.console/capture_notifications',
   ).receiveBroadcastStream();
