@@ -76,6 +76,15 @@ def main():
  state=d.status(); assert state['api']==spec['api'] and state['module']['version']==spec['module_version']
  report['activated']=True; report['status']=state
  (WORK/'deployment.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+ # Reclaim older staging and displaced trees now that this deploy is verified. The tree
+ # this run displaced is the newest of its family, so keep_recovery=1 leaves the undo path
+ # for the deploy that just landed while the accumulated ones go.
+ import clean_device
+ try:
+  count,freed=clean_device.clean(d,keep_recovery=1)
+  if count: print('clean: reclaimed '+str(count)+' leftovers',flush=True)
+ except Exception as error:
+  print('clean: skipped ('+str(error)+')',flush=True)
  print('DEPLOY PASS: staged module verified; matching APK/API activated; captures='+str(len(state['captures'])),flush=True)
 
 if __name__=='__main__': main()

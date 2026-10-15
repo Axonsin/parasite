@@ -21,5 +21,12 @@ def main():
     hashes={f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in staging.glob('*')}
     assert all(d.hash('/data/adb/modules/parasite/bin/'+name)==digest for name,digest in hashes.items())
     (work/'installed-build.json').write_text(json.dumps({'hashes':hashes,'apk_sha256':hashlib.sha256((ROOT/'app/build/app/outputs/flutter-apk/app-release.apk').read_bytes()).hexdigest()},indent=2),encoding='utf8')
+    # The staging dir is consumed by the copy above; reclaim it and any older leftovers.
+    import clean_device
+    try:
+        count,freed=clean_device.clean(d,keep_recovery=1)
+        if count:print('clean: reclaimed '+str(count)+' leftovers',flush=True)
+    except Exception as error:
+        print('clean: skipped ('+str(error)+')',flush=True)
     print('UPDATE PASS',flush=True)
 if __name__=='__main__':main()

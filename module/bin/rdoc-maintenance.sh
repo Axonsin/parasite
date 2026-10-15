@@ -6,6 +6,8 @@ SCRIPT=${RDOC_SCRIPT:-$MODDIR/bin/rdoc.sh}
 exec 8>"$DATADIR/maintenance.lock" || exit 1
 lock_fd 8 || exit 0
 _run=''; _run_start=''; _index_dirty=0
+# How many repair-install package-database backups to keep. See prune_backups.
+BACKUP_KEEP=3
 cleanup() { [ -z "$_run" ] || { stop_process_tree "$_run" "$_run_start"; wait "$_run" 2>/dev/null; }; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -28,8 +30,25 @@ publish_index() {
   fi
   return "$_cache_rc"
 }
+# Keeps only the module's own package-database backups.
+#
+# $DATADIR/backups is shared: repair-install writes packages.xml.bak-<timestamp>
+# there (docs/REPAIR_INSTALL.md), and development snapshots — layer copies,
+# migration captures — also land in the same directory. This script did not
+# create those, so it must not delete them; the glob below is deliberately
+# narrow for that reason. Names are machine-generated (no spaces), so word
+# splitting the mtime-ordered listing is safe.
+prune_backups() {
+  [ -d "$DATADIR/backups" ] || return 0
+  _pb_kept=0
+  for _pb_file in $(ls -1t "$DATADIR/backups"/packages.xml.bak-* 2>/dev/null); do
+    _pb_kept=$((_pb_kept + 1))
+    [ "$_pb_kept" -le "$BACKUP_KEEP" ] || rm -f "$_pb_file"
+  done
+  return 0
+}
 mkdir -p "$DATADIR/capture-events"
-_sweep_at=0; _status_at=0
+_sweep_at=0; _status_at=0; _prune_at=0
 while :; do
   [ ! -f "$DATADIR/stopping" ] || exit 0
   for _event in "$DATADIR/capture-events"/*.event; do
@@ -69,6 +88,13 @@ while :; do
     _run=$!; _run_start=$(process_start "$_run"); wait "$_run"; _rc=$?; _run=''
     [ "$_rc" != 0 ] || mv "$DATADIR/status-cache.tmp" "$DATADIR/status-cache.json"
     _status_at=$(date +%s)
+  fi
+  # Reclaim repair-install package-database backups. They are written only during
+  # a repair, so this runs rarely and cheaply; the throttle keeps the 1s loop from
+  # stat-ing the directory every pass.
+  if [ "$((_now-_prune_at))" -ge 300 ]; then
+    prune_backups
+    _prune_at=$(date +%s)
   fi
   sleep 1
 done
