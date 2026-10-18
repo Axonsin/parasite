@@ -61,8 +61,9 @@ printf '{"valid":true,"size":21}\\n'
     def tearDown(self):
         self.temp.cleanup()
 
-    def run_script(self, *args, script='bin/rdoc.sh', check=True):
-        return subprocess.run(['sh', str(self.module / script), *args], env=self.env,
+    def run_script(self, *args, script='bin/rdoc.sh', check=True, env=None):
+        return subprocess.run(['sh', str(self.module / script), *args],
+                              env=dict(self.env, **(env or {})),
                               text=True, capture_output=True, timeout=10, check=check)
 
     def control(self, command):
@@ -209,6 +210,162 @@ printf '{"valid":true,"size":21}\\n'
                      ('com.example.game', 'unexpected', 'auto')]:
             self.assertNotEqual(self.run_script('compat-set', *args, check=False).returncode, 0)
         self.assertFalse((self.data / 'compat').exists())
+
+    def test_status_has_empty_layer_path_when_extended_unprepared(self):
+        self.config.write_text(self.config.read_text() + 'layer_source=extended\n')
+        result = self.run_script('status')
+        state = json.loads(result.stdout)
+        self.assertEqual(state['layer']['path'], '')
+        self.assertEqual(state['layer']['size'], 0)
+        self.assertEqual(state['layer']['sha256'], '')
+        self.assertFalse(state['layer_selection']['available'])
+        self.assertNotIn('unprepared.so', result.stdout)
+
+    def test_invalid_source_blocks_arm_and_reports_reason(self):
+        self.config.write_text(self.config.read_text() + 'layer_source=bogus\n')
+        status = json.loads(self.run_script('layer', 'status').stdout)
+        self.assertFalse(status['available'])
+        self.assertIn('来源无效', status['reason'])
+        self.assertEqual(status['sha256'], '')
+        self.assertEqual(status['features'],
+                         {'prop_trigger': False, 'overlay_control': False, 'short_hook': False})
+        self.assertEqual(status['effective_trigger_mode'], 'socket')
+        overview = json.loads(self.run_script('overview').stdout)['layer_selection']
+        self.assertFalse(overview['available'])
+        self.assertIn('来源无效', overview['reason'])
+        self.assertEqual(overview['features'],
+                         {'prop_trigger': False, 'overlay_control': False, 'short_hook': False})
+        self.assertEqual(overview['effective_trigger_mode'], 'socket')
+        result = self.run_script('arm', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('来源无效', result.stdout)
+        self.assertEqual(list(self.lib.iterdir()), [])
+        state = json.loads(self.run_script('status').stdout)
+        self.assertEqual(state['layer']['path'], '')
+        self.assertEqual(state['layer_selection']['sha256'], '')
+        self.assertFalse(state['layer_selection']['available'])
+
+    def test_empty_source_is_rejected_like_other_invalid_values(self):
+        self.config.write_text(self.config.read_text() + 'layer_source=\n')
+        status = json.loads(self.run_script('layer', 'status').stdout)
+        self.assertFalse(status['available'])
+        self.assertIn('来源无效', status['reason'])
+        result = self.run_script('arm', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('来源无效', result.stdout)
+        self.assertEqual(list(self.lib.iterdir()), [])
+        state = json.loads(self.run_script('status').stdout)
+        self.assertEqual(state['layer']['path'], '')
+
+    def test_invalid_source_keeps_existing_deployments_visible(self):
+        self.run_script('arm')
+        digest = hashlib.sha256((self.lib / DEPLOYED).read_bytes()).hexdigest()
+        self.config.write_text(self.config.read_text() + 'layer_source=bogus\n')
+        layer = json.loads(self.run_script('layer', 'status').stdout)
+        self.assertFalse(layer['available'])
+        self.assertIn('来源无效', layer['reason'])
+        self.assertEqual(layer['sha256'], '')
+        self.assertEqual(layer['features'],
+                         {'prop_trigger': False, 'overlay_control': False, 'short_hook': False})
+        self.assertEqual(layer['effective_trigger_mode'], 'socket')
+        self.assertEqual(len(layer['deployments']), 1)
+        self.assertEqual(layer['deployments'][0]['target'], 'com.example.game')
+        self.assertEqual(layer['deployments'][0]['source'], 'bundled')
+        self.assertEqual(layer['deployments'][0]['sha256'], digest)
+        overview = json.loads(self.run_script('overview').stdout)['layer_selection']
+        self.assertFalse(overview['available'])
+        self.assertIn('来源无效', overview['reason'])
+        self.assertEqual(overview['features'],
+                         {'prop_trigger': False, 'overlay_control': False, 'short_hook': False})
+        self.assertEqual(overview['effective_trigger_mode'], 'socket')
+        self.assertEqual(len(overview['deployments']), 1)
+        self.assertEqual(overview['deployments'][0]['sha256'], digest)
+        state = json.loads(self.run_script('status').stdout)
+        self.assertTrue(state['armed'])
+        self.assertTrue(state['targets'][0]['deployed'])
+
+    def test_overview_keeps_deployed_capabilities_when_source_unavailable(self):
+        self.run_script('set', 'trigger_mode', 'prop')
+        self.run_script('arm')
+        (self.tools / SOURCE).unlink()
+        overview = json.loads(self.run_script('overview').stdout)['layer_selection']
+        self.assertFalse(overview['available'])
+        self.assertIn('内置 SO 缺失', overview['reason'])
+        self.assertEqual(overview['features'],
+                         {'prop_trigger': True, 'overlay_control': True, 'short_hook': True})
+        self.assertEqual(overview['effective_trigger_mode'], 'prop')
+        self.assertEqual(len(overview['deployments']), 1)
+        layer = json.loads(self.run_script('layer', 'status').stdout)
+        self.assertFalse(layer['available'])
+        self.assertEqual(layer['features'],
+                         {'prop_trigger': True, 'overlay_control': True, 'short_hook': True})
+        self.assertEqual(layer['effective_trigger_mode'], 'prop')
+        self.assertTrue(layer['deployments'])
+
+    def test_unknown_deployed_hash_disables_capabilities(self):
+        self.run_script('arm')
+        record = self.lib / 'parasite-layer.conf'
+        record.write_text(''.join(
+            'sha256=deadbeef\n' if line.startswith('sha256=') else line + '\n'
+            for line in record.read_text().splitlines()))
+        layer = json.loads(self.run_script('layer', 'status').stdout)
+        self.assertEqual(layer['features'],
+                         {'prop_trigger': False, 'overlay_control': False, 'short_hook': False})
+        self.assertEqual(layer['effective_trigger_mode'], 'socket')
+        self.assertTrue(layer['deployments'])
+        overview = json.loads(self.run_script('overview').stdout)['layer_selection']
+        self.assertEqual(overview['features'],
+                         {'prop_trigger': False, 'overlay_control': False, 'short_hook': False})
+        self.assertEqual(overview['effective_trigger_mode'], 'socket')
+        self.assertEqual(overview['deployments'][0]['sha256'], 'deadbeef')
+
+    def test_action_propagates_arm_failure(self):
+        self.config.write_text(self.config.read_text() + 'layer_source=bogus\n')
+        result = self.run_script('action', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('状态：已附加', result.stdout)
+        self.assertNotIn('状态：已解除', result.stdout)
+        self.assertEqual(list(self.lib.iterdir()), [])
+
+    def test_action_propagates_disarm_failure(self):
+        self.run_script('arm')
+        (self.bin / 'ps').write_text('#!/bin/sh\nprintf "%s\\n" "1234 com.example.game"\n')
+        (self.bin / 'am').write_text('#!/bin/sh\nexit 1\n')
+        result = self.run_script('action', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('状态：已解除', result.stdout)
+        self.assertNotIn('状态：已附加', result.stdout)
+
+    def test_status_ignores_inherited_prepare_state(self):
+        digest = hashlib.sha256((self.tools / SOURCE).read_bytes()).hexdigest()
+        result = self.run_script(
+            'status',
+            env={'LP_PATH': str(self.root / 'bogus-layer.so'), 'LP_HASH': 'deadbeef'})
+        state = json.loads(result.stdout)
+        self.assertEqual(state['layer']['path'], str(self.tools / SOURCE))
+        self.assertEqual(state['layer']['sha256'], digest)
+        self.assertTrue(state['layer']['prop_trigger'])
+
+    def test_prepare_rejects_non_regular_final_path(self):
+        digest = hashlib.sha256((self.tools / SOURCE).read_bytes()).hexdigest()
+        (self.data / 'layers' / (digest + '.so')).mkdir(parents=True)
+        result = self.run_script('arm', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('暂存产物路径异常', result.stdout)
+        self.assertEqual(list(self.lib.iterdir()), [])
+
+    @unittest.skipIf(os.name == 'nt', 'symlink fixture requires POSIX')
+    def test_prepare_rejects_symlinked_final_path(self):
+        digest = hashlib.sha256((self.tools / SOURCE).read_bytes()).hexdigest()
+        parent = self.data / 'layers'
+        parent.mkdir(parents=True)
+        target = self.root / 'external.so'
+        target.write_bytes((self.tools / SOURCE).read_bytes())
+        (parent / (digest + '.so')).symlink_to(target)
+        result = self.run_script('arm', check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('暂存产物路径异常', result.stdout)
+        self.assertEqual(list(self.lib.iterdir()), [])
 
 
 if __name__ == '__main__':

@@ -99,6 +99,17 @@ printf '{"valid":true,"size":25,"sha256":"%s"}\\n' "$h"
   self.assertFalse(status['features']['prop_trigger']);self.assertEqual(status['deployments'][0]['source'],'extended')
   self.run_script('disarm');source.write_bytes(b'updated official fixture');self.run_script('arm')
   self.assertEqual((self.lib/'libVkLayer_Parasite.so').read_bytes(),source.read_bytes())
+ def test_removed_external_package_keeps_deployed_capabilities(self):
+  source=self.external_fixture();source.write_bytes((self.tools/SOURCE).read_bytes())
+  self.run_script('set','trigger_mode','prop');self.run_script('layer','select','extended');self.run_script('arm')
+  (self.bin/'pm').write_text('#!/bin/sh\ncase "$1" in path) case "$2" in org.renderdoc.*) exit 1 ;; *) echo package:'+str(self.root)+'/app/base.apk ;; esac ;; *) exit 1 ;; esac\n')
+  layer=json.loads(self.run_script('layer','status').stdout)
+  self.assertFalse(layer['available']);self.assertIn('未安装',layer['reason'])
+  self.assertEqual(layer['features'],{'prop_trigger':True,'overlay_control':True,'short_hook':True})
+  self.assertEqual(layer['effective_trigger_mode'],'prop');self.assertEqual(layer['deployments'][0]['source'],'extended')
+  overview=json.loads(self.run_script('overview').stdout)['layer_selection']
+  self.assertFalse(overview['available']);self.assertEqual(overview['features'],{'prop_trigger':True,'overlay_control':True,'short_hook':True})
+  self.assertEqual(overview['effective_trigger_mode'],'prop');self.assertEqual(len(overview['deployments']),1)
  def test_selected_external_survives_switch_and_package_removal(self):
   self.external_fixture();self.run_script('layer','select','extended')
   self.run_script('layer','select','bundled')

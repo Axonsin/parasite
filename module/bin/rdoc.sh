@@ -106,8 +106,6 @@ app_libdir() {
   echo "$(dirname "$_p")/lib/arm64"
 }
 
-so_path() { if [ -n "$LP_PATH" ]; then echo "$LP_PATH"; elif [ "${layer_source:-bundled}" = extended ]; then echo "$DATADIR/layers/unprepared.so"; else echo "$MODDIR/tools/libVkLayer_GLES_RenderDoc.so"; fi; }
-
 # Keep the packaged filename/SONAME for replay helper linkage, but deploy the stock
 # layer under the module's name. ZZZ exits when the legacy basename stays mapped.
 # The compat profile can pick a disguise alias instead: khronos mimics Android's own
@@ -220,8 +218,11 @@ EOF
 }
 
 cmd_status() {
-  _so=$(so_path)
-  if [ "$LAYER_SOURCE" = extended ]; then _so=$(deployed_layer "$(app_libdir "$ACTIVE_TARGET")"); fi
+  case "$LAYER_SOURCE" in
+    extended) _so=$(deployed_layer "$(app_libdir "$ACTIVE_TARGET")") ;;
+    bundled) _so=$BUNDLED ;;
+    *) _so="" ;;
+  esac
   _sosha=$(file_sha "$_so")
   _sosize=$( [ -f "$_so" ] && stat -c %s "$_so" 2>/dev/null || echo 0 )
   _armed=0
@@ -330,8 +331,10 @@ cmd_agent() {
 _cmd_arm_impl() {
   _pkgs=$*
   [ -n "$_pkgs" ] || _pkgs=$(first_target)
-  _so=$(so_path)
-  if [ ! -f "$_so" ]; then echo "ERROR: layer not found: $_so"; return 1; fi
+  _so=$LP_PATH
+  if [ -z "$_so" ] || [ -L "$_so" ] || [ ! -f "$_so" ]; then
+    echo "ERROR: layer not prepared: ${_so:-<empty>}"; return 1
+  fi
 
   # roll every target's deployment name once per arm so the deployed file, the GLES
   # layer property and the recorded deployed_name all agree (random rolls fresh here)
@@ -725,10 +728,10 @@ cmd_set() {
 cmd_action() {
   _libdir=$(app_libdir "$(first_target)" 2>/dev/null)
   if deployed_layer "$_libdir" >/dev/null; then
-    cmd_disarm
+    cmd_disarm || return $?
     echo "状态：已解除"
   else
-    cmd_arm
+    cmd_arm || return $?
     echo "状态：已附加。启动目标应用后，可用 WebUI 的「截帧」或再点一次 action"
   fi
 }

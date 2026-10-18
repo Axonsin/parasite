@@ -152,7 +152,7 @@ function render() {
   $('switchHint').hidden = !s?.armed;
   $('arm').disabled = locked || !t?.installed || s?.armed === true || s?.layer_selection?.available === false;
   const layer = s?.layer_selection;
-  $('layerInfo').textContent = layer ? `${layer.source} · ${layer.package || '随包 fork'}\n${layer.reason || ''}\n实际触发 ${layer.effective_trigger_mode || '待确认'} · 扩展 ${layer.features?.prop_trigger ? '已确认' : '未确认，需要 bundled'}` : '等待层来源上报';
+  $('layerInfo').textContent = layer ? `${layer.source} · ${layer.package || '随包 fork'}\n${layer.reason || ''}\n实际触发 ${layer.effective_trigger_mode || '待确认'} · 扩展 ${layer.features?.prop_trigger ? '已确认' : '未确认'}` : '等待层来源上报';
   if (layer?.deployments?.length) $('layerInfo').textContent += layer.deployments.map(item => `\n实际投送 ${item.target} · ${item.source} · ${item.package || '随包 fork'}\n${item.version || ''}\n${item.sha256}`).join('');
   $('layerBundled').disabled = $('layerExtended').disabled = locked || !!s?.armed;
   $('layerScan').disabled = BUSY;

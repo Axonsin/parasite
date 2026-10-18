@@ -12,7 +12,7 @@ rdoc.sh layer select extended
 rdoc.sh layer select extended org.renderdoc.renderdoccmd.arm64
 ```
 
-`layer_selection` 包含所选 source/package/version/input/sha256、available/reason/locked、features、effective_trigger_mode 和实际 deployments。完整 status 和 control 响应使用完整记录；overview 保持轻量，不读取 SO 哈希或解压 APK，只检查来源是否存在，最终是否可注入以附加前完整校验为准。
+`layer_selection` 包含所选 source/package/version/input/sha256、available/reason/locked、features、effective_trigger_mode 和实际 deployments。顶层 features 描述当前生效层：有部署记录时按部署 hash，未部署时按所选来源，非法来源为 false；deployments[].features 逐目标报告实际部署能力。完整 status 和 control 响应使用完整记录；overview 保持轻量，不读取 SO 哈希或解压 APK，只检查来源是否存在，最终是否可注入以附加前完整校验为准。
 
 scan/status 不保存配置、不生成暂存文件、不连接游戏。无候选允许保存 extended，但附加明确失败。一个有效候选可自动选择；多个候选需指定包。已选择的包卸载后不自动换用其他包，也不回退 bundled。
 

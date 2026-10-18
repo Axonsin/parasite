@@ -2,8 +2,15 @@
 # Sources are configuration, deployments are immutable records. Never source metadata.
 LAYERDIR=$DATADIR/layers
 BUNDLED=$MODDIR/tools/libVkLayer_GLES_RenderDoc.so
-LAYER_SOURCE=${layer_source:-bundled}
+# Unset means "not configured yet" and defaults to bundled; an explicitly empty
+# value is a broken selection and must fail layer_source_valid below.
+if [ "${layer_source+set}" = set ]; then LAYER_SOURCE=$layer_source; else LAYER_SOURCE=bundled; fi
 LAYER_PACKAGE=${layer_package:-}
+layer_source_valid() { case "$LAYER_SOURCE" in bundled|extended) return 0 ;; *) return 1 ;; esac; }
+layer_source_error() { printf '捕获层来源无效：%s（应为 bundled|extended）' "$LAYER_SOURCE"; }
+# Prepare outputs are internal state, never caller input. Clear inherited values so a
+# status query or capability check cannot be steered by an exported LP_PATH/LP_HASH.
+LP_INPUT=; LP_PACKAGE=; LP_VERSION=; LP_CODE=; LP_APKS=; LP_PATH=; LP_HASH=; LP_CAPS=
 layer_known_hash() { cat "$MODDIR/tools/BUNDLED_SHA256" 2>/dev/null; }
 layer_hash() { file_sha "$1"; }
 layer_caps() {
@@ -82,6 +89,7 @@ layer_select() {
   layer_status
 }
 layer_prepare() {
+  layer_source_valid || { echo "ERROR: $(layer_source_error)"; return 1; }
   LP_INPUT=$BUNDLED; LP_PACKAGE=; LP_VERSION=; LP_CODE=; LP_APKS=
   if [ "$LAYER_SOURCE" = extended ]; then
     if [ -z "$LAYER_PACKAGE" ]; then
@@ -114,15 +122,25 @@ layer_prepare() {
   LP_HASH=$(layer_hash "$_lp_temp"); [ -n "$LP_HASH" ] || { rm -f "$_lp_temp"; return 1; }
   [ "$LP_HASH" = "$_lp_expected_hash" ] || { rm -f "$_lp_temp"; echo '复制内容与已校验来源不同，本次注入已中止'; return 1; }
   LP_CAPS=$(layer_caps "$LP_HASH")
-  LP_PATH=$LAYERDIR/$LP_HASH.so
-  if [ -f "$LP_PATH" ]; then cmp -s "$_lp_temp" "$LP_PATH" || { rm -f "$_lp_temp"; return 1; }; rm -f "$_lp_temp"
-  else mv "$_lp_temp" "$LP_PATH" || return 1; fi
-  chmod 600 "$LP_PATH" || return 1
+  _lp_final=$LAYERDIR/$LP_HASH.so
+  if [ -L "$_lp_final" ] || { [ -e "$_lp_final" ] && [ ! -f "$_lp_final" ]; }; then
+    rm -f "$_lp_temp"; echo '暂存产物路径异常，请清理后重试'; return 1
+  fi
+  if [ -f "$_lp_final" ]; then
+    cmp -s "$_lp_temp" "$_lp_final" || { rm -f "$_lp_temp"; return 1; }
+    rm -f "$_lp_temp"
+  else
+    mv "$_lp_temp" "$_lp_final" || return 1
+  fi
+  [ -f "$_lp_final" ] && [ ! -L "$_lp_final" ] || { echo '暂存产物不可用'; return 1; }
+  LP_PATH=$_lp_final
+  chmod 600 "$LP_PATH" || { LP_PATH=; return 1; }
 }
 layer_deployed_record() {
   printf 'source=%s\npackage=%s\nversion=%s\nsha256=%s\n' "$LAYER_SOURCE" "$LP_PACKAGE" "$LP_VERSION" "$LP_HASH"
 }
 layer_runtime_hash() {
+  layer_source_valid || return 1
   [ -z "$LP_HASH" ] || { printf '%s\n' "$LP_HASH"; return; }
   _lrh_lib=$(app_libdir "$ACTIVE_TARGET")
   _lrh_file=$(deployed_layer "$_lrh_lib")
@@ -137,35 +155,44 @@ layer_effective_mode() { if layer_has prop_trigger; then echo "$TRIGGER_MODE"; e
 # Cheap overview never hashes SOs or invokes the native checker.
 layer_overview() {
   _lov_available=false; _lov_reason=; _lov_hash=
-  if [ "$LAYER_SOURCE" = bundled ]; then
+  if ! layer_source_valid; then
+    _lov_reason=$(layer_source_error)
+  elif [ "$LAYER_SOURCE" = bundled ]; then
     if [ -f "$BUNDLED" ]; then _lov_available=true; _lov_hash=$(layer_known_hash); else _lov_reason='内置 SO 缺失'; fi
   elif [ -n "$LAYER_PACKAGE" ] && [ -n "$(pm path "$LAYER_PACKAGE" 2>/dev/null)" ]; then _lov_available=true
   else _lov_reason='未扫描到可使用的 SO，请扫描并选择'; fi
   _lov_deployments=
   _lov_lib=$(app_libdir "$ACTIVE_TARGET"); _lov_file=$(deployed_layer "$_lov_lib")
   if [ -n "$_lov_file" ] && [ -f "$_lov_lib/parasite-layer.conf" ]; then
-    _lov_record=$_lov_lib/parasite-layer.conf; _lov_hash=$(layer_record_value "$_lov_record" sha256)
+    _lov_record=$_lov_lib/parasite-layer.conf
+    _lov_dep_hash=$(layer_record_value "$_lov_record" sha256)
     _lov_deployments=$(printf '{"target":"%s","source":"%s","package":"%s","version":"%s","sha256":"%s","features":%s}' \
       "$(json_escape "$ACTIVE_TARGET")" "$(json_escape "$(layer_record_value "$_lov_record" source)")" \
-      "$(json_escape "$(layer_record_value "$_lov_record" package)")" "$(json_escape "$(layer_record_value "$_lov_record" version)")" "$_lov_hash" "$(layer_caps "$_lov_hash")")
+      "$(json_escape "$(layer_record_value "$_lov_record" package)")" "$(json_escape "$(layer_record_value "$_lov_record" version)")" "$_lov_dep_hash" "$(layer_caps "$_lov_dep_hash")")
+    if layer_source_valid; then _lov_hash=$_lov_dep_hash; fi
   fi
   _lov_caps=$(layer_caps "$_lov_hash"); _lov_mode=socket
   printf '%s' "$_lov_caps" | grep -q '"prop_trigger":true' && _lov_mode=$TRIGGER_MODE
-  printf '{"source":"%s","package":"%s","available":%s,"reason":"%s","features":%s,"effective_trigger_mode":"%s","protocol":"pending_handshake","deployments":[%s]}' "$LAYER_SOURCE" "$(json_escape "$LAYER_PACKAGE")" "$_lov_available" "$(json_escape "$_lov_reason")" "$_lov_caps" "$_lov_mode" "$_lov_deployments"
+  printf '{"source":"%s","package":"%s","available":%s,"reason":"%s","features":%s,"effective_trigger_mode":"%s","protocol":"pending_handshake","deployments":[%s]}' "$(json_escape "$LAYER_SOURCE")" "$(json_escape "$LAYER_PACKAGE")" "$_lov_available" "$(json_escape "$_lov_reason")" "$_lov_caps" "$_lov_mode" "$_lov_deployments"
 }
 layer_status() {
-  _lst_available=false; _lst_reason=; _lst_input=$BUNDLED; _lst_version=; _lst_hash=
-  if [ "$LAYER_SOURCE" = bundled ]; then
+  _lst_available=false; _lst_reason=; _lst_input=; _lst_version=; _lst_hash=
+  if ! layer_source_valid; then
+    _lst_reason=$(layer_source_error)
+  elif [ "$LAYER_SOURCE" = bundled ]; then
+    _lst_input=$BUNDLED
     _lst_hash=$(layer_hash "$BUNDLED")
     if [ -n "$_lst_hash" ] && [ "$_lst_hash" = "$(layer_known_hash)" ]; then _lst_available=true; else _lst_reason='内置 SO 与构建清单不匹配'; fi
-  elif [ -z "$LAYER_PACKAGE" ]; then _lst_input=; _lst_reason='未扫描到可使用的 SO，请扫描并选择 RenderDocCmd'
+  elif [ -z "$LAYER_PACKAGE" ]; then _lst_reason='未扫描到可使用的 SO，请扫描并选择 RenderDocCmd'
   elif layer_resolve "$LAYER_PACKAGE"; then
     _lst_available=true; _lst_input=$LR_INPUT; _lst_version=$LR_VERSION
     _lst_hash=$(layer_check_hash)
   else _lst_input=; _lst_reason=$LR_ERROR; fi
-  _lst_caps=$(layer_caps "$_lst_hash"); _lst_busy=false; layer_busy && _lst_busy=true
+  # features describe the layer that is actually in effect: a deployed record wins over
+  # the selected source, matching effective_trigger_mode and layer_overview.
+  _lst_caps=$(layer_caps "$(layer_runtime_hash)"); _lst_busy=false; layer_busy && _lst_busy=true
   printf '{"source":"%s","package":"%s","version":"%s","input":"%s","sha256":"%s","available":%s,"locked":%s,"reason":"%s","features":%s,"effective_trigger_mode":"%s","protocol":"pending_handshake","deployments":[' \
-    "$LAYER_SOURCE" "$(json_escape "$LAYER_PACKAGE")" "$(json_escape "$_lst_version")" "$(json_escape "$_lst_input")" "$_lst_hash" "$_lst_available" "$_lst_busy" "$(json_escape "$_lst_reason")" "$_lst_caps" "$(layer_effective_mode)"
+    "$(json_escape "$LAYER_SOURCE")" "$(json_escape "$LAYER_PACKAGE")" "$(json_escape "$_lst_version")" "$(json_escape "$_lst_input")" "$_lst_hash" "$_lst_available" "$_lst_busy" "$(json_escape "$_lst_reason")" "$_lst_caps" "$(layer_effective_mode)"
   _lst_sep=
   for _lst_pkg in $TARGETS; do
     _lst_lib=$(app_libdir "$_lst_pkg"); _lst_file=$(deployed_layer "$_lst_lib")

@@ -423,7 +423,8 @@ class ParasiteState {
   Map<String, dynamic> get layerSelection =>
       (snapshot['layer_selection'] as Map?)?.cast<String, dynamic>() ?? {};
 
-  /// Layer features of the currently selected source (rdoc.sh layer_selection.features).
+  /// Layer features of the effective layer: the deployed record wins when present,
+  /// otherwise the selected source (rdoc.sh layer_selection.features).
   bool layerFeature(String feature) =>
       ((snapshot['layer_selection'] as Map?)?['features'] as Map?)?[feature] ==
       true;
