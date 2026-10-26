@@ -1,15 +1,20 @@
 {
   "schema_version": 1,
-  "renderdic_commit": "dba8fba01dd148b6f1386b750a1f9c1f8f3c0e8c",
+  "renderdic_commit": "5f3763615e5717e41b826bb392cd554a9a782fb6",
   "renderdic_dirty": true,
   "renderdoc_version": "1.46",
-  "source_digest": "2dfaa6a332b6c05b5dfdc656e225c8a931bd0e78ad6320bdaf5e347d56379efe",
-  "build_started_at": "2026-10-02T16:33:42.774064+00:00",
-  "host": "Linux-6.8.0-134-generic-x86_64-with-glibc2.29",
+  "source_digest": "4179b8c6bce2ea508b2179a2e444d26c72e86cdc5492b8befda942623b52d8be",
+  "parasite_patch": {
+    "file": "layer-selfhook-fix.patch",
+    "sha256": "67e07ad8d68a4930f760e4ac8cae703ad88ad2c7264742998ab28c8cdf34c60a",
+    "summary": "recognise our own image in the GOT sweep so hooked_dlsym cannot recurse"
+  },
+  "build_started_at": "2026-10-26T17:27:05.271457+00:00",
+  "host": "Linux 6.6.87.2-microsoft-standard-WSL2",
   "toolchain": {
     "ndk": "16.1.4479499",
     "ndk_clang": "Android clang version 5.0.300080  (based on LLVM 5.0.300080)",
-    "cmake": "cmake version 3.25.3",
+    "cmake": "cmake version 4.2.3",
     "android_api": "android-23",
     "llvm_static_dependency": "4.0.1"
   },
@@ -24,100 +29,34 @@
   },
   "container": {
     "platform": "x86_64",
-    "os": "NAME=\"Ubuntu\"\nVERSION=\"20.04.6 LTS (Focal Fossa)\"\nID=ubuntu\nID_LIKE=debian\nPRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\nVERSION_ID=\"20.04\"\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nVERSION_CODENAME=focal\nUBUNTU_CODENAME=focal"
+    "os": "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04.1 LTS (Resolute Raccoon)\"\nVERSION_CODENAME=resolute\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=resolute\nLOGO=ubuntu-logo"
   },
-  "build_time": "2026-10-02T16:33:58.481376+00:00",
+  "build_time": "2026-10-26T17:27:05.274852+00:00",
   "artifacts": [
     {
       "file": "libVkLayer_GLES_RenderDoc.so",
-      "size": 387134536,
-      "sha256": "61a36974ab9efa9f998e8a31e858a6f5b158974fe5896c94c071bb6fc6a1330b",
+      "size": 387131832,
+      "sha256": "f8f15ec48605bdeb8a1dca9f4d5f679e4fed23031ea993270fe4bdf55791e9ae",
       "elf_type": 3,
       "machine": "AArch64",
-      "build_id": "1af6cce4295ac5c40886eaa2a034894b8335189a",
+      "build_id": "d5f855a9d8dd75d3ded8847dfc836e84f709d0bf",
       "has_debug_info": true,
-      "needed": [
-        "libm.so",
-        "libdl.so",
-        "liblog.so",
-        "libandroid.so",
-        "libz.so",
-        "libstdc++.so",
-        "libc.so"
-      ],
-      "abi": "arm64-v8a"
-    },
-    {
-      "file": "libVkLayer_GLES_RenderDoc.so.dbg",
-      "size": 387134536,
-      "sha256": "61a36974ab9efa9f998e8a31e858a6f5b158974fe5896c94c071bb6fc6a1330b",
-      "elf_type": 3,
-      "machine": "AArch64",
-      "build_id": "1af6cce4295ac5c40886eaa2a034894b8335189a",
-      "has_debug_info": true,
-      "needed": [
-        "libm.so",
-        "libdl.so",
-        "liblog.so",
-        "libandroid.so",
-        "libz.so",
-        "libstdc++.so",
-        "libc.so"
-      ],
       "abi": "arm64-v8a"
     },
     {
       "file": "libVkLayer_GLES_RenderDoc.stripped.so",
-      "size": 29108888,
-      "sha256": "68acdce401b6de908ca9a1db47ab1870f86bf9bfe12556e30fbf2897be7aa9c3",
+      "size": 29098624,
+      "sha256": "8a37de0fcd803a38f1bdb9493ecb69412976870eb2c9fecc13d253bc3e112d37",
       "elf_type": 3,
       "machine": "AArch64",
-      "build_id": "1af6cce4295ac5c40886eaa2a034894b8335189a",
+      "build_id": "d5f855a9d8dd75d3ded8847dfc836e84f709d0bf",
       "has_debug_info": false,
-      "needed": [
-        "libm.so",
-        "libdl.so",
-        "liblog.so",
-        "libandroid.so",
-        "libz.so",
-        "libstdc++.so",
-        "libc.so"
-      ],
-      "abi": "arm64-v8a"
-    },
-    {
-      "file": "rdoc-trigger",
-      "size": 276696,
-      "sha256": "a16e015a6e2001b17c5c35ad08840f09da6881b2a22bb7ac65b3891fb708c399",
-      "elf_type": 2,
-      "machine": "AArch64",
-      "build_id": "896c5c38e12b55cfdf5c0441b68997b643b51b4c",
-      "has_debug_info": false,
-      "needed": [],
-      "abi": "arm64-v8a"
-    },
-    {
-      "file": "rdoc-capture",
-      "size": 332112,
-      "sha256": "d101a5751d3c7c69b25d92b973c304060e7ecde8b3dea999c34896bd49d54a35",
-      "elf_type": 3,
-      "machine": "AArch64",
-      "build_id": "2d200e46749da7a5b70ea606921965ad25343969",
-      "has_debug_info": true,
-      "needed": [
-        "libVkLayer_GLES_RenderDoc.so",
-        "liblog.so",
-        "libdl.so",
-        "libm.so",
-        "libstdc++.so",
-        "libc.so"
-      ],
       "abi": "arm64-v8a"
     }
   ],
   "deployment": {
     "file": "libVkLayer_GLES_RenderDoc.so",
     "source_artifact": "libVkLayer_GLES_RenderDoc.stripped.so",
-    "sha256": "68acdce401b6de908ca9a1db47ab1870f86bf9bfe12556e30fbf2897be7aa9c3"
+    "sha256": "8a37de0fcd803a38f1bdb9493ecb69412976870eb2c9fecc13d253bc3e112d37"
   }
 }

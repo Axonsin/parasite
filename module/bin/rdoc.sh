@@ -34,10 +34,17 @@ CONF=$DATADIR/config.sh
 . "$MODDIR/bin/rdoc-platform.sh"
 _operation=$1
 [ "$1" != control ] || _operation=$2
+# Set while this process holds operation.lock for a trigger.
+_trigger_locked=0
 case "$_operation" in
   trigger)
-    # The broker owns admission for a live session. Do not hold its admission lock while waiting.
-    if ! pid_record_alive "$DATADIR/realtime.pid" rdoc-control || ! pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control; then operation_lock || exit 1; fi ;;
+    # Serialise the local trigger work: the property path writes a global nonce, so two
+    # concurrent triggers would clear each other's request. The lock is released again before
+    # any broker call (see release_broker_lock) because realtime_admission() takes this same
+    # file - holding it across a connect deadlocked the CLI on a cold start, where the broker is
+    # up but no target-control worker exists yet.
+    operation_lock || exit 1
+    _trigger_locked=1 ;;
 esac
 case "$_operation:$2" in
   repair:start|launch:*|launch-set:*|compat-set:*|arm:*|disarm:*|set:*|select-target:*|target-add:*|target-remove:*|overlay:*|action:*)
@@ -88,6 +95,16 @@ API_VERSION=4
 prop_set() {
   _rp=$(resetprop_tool)
   if [ -n "$_rp" ]; then "$_rp" "$1" "$2" 2>/dev/null; else setprop "$1" "$2" 2>/dev/null; fi
+}
+
+# The realtime broker takes $DATADIR/operation.lock for admission, so a trigger that is about to
+# call it must drop the local lock first. When no broker runs the calls below talk to the
+# target-control worker directly, and the lock stays held for the whole operation.
+release_broker_lock() {
+  [ "$_trigger_locked" = 1 ] || return 0
+  pid_record_alive "$DATADIR/realtime.pid" rdoc-control || return 0
+  exec 8>&-
+  _trigger_locked=0
 }
 
 first_target() { echo "$ACTIVE_TARGET"; }
@@ -468,6 +485,7 @@ cmd_trigger() {
   if [ "${2:-}" = prop ] && ! layer_has prop_trigger; then echo '当前捕获层不支持属性截帧，请使用 socket'; return 1; fi
   if pid_record_alive "$TARGETDIR/worker.pid" rdoc-control; then
     _active_session=$(sed -n 's/.*"session":"\([^"]*\)".*/\1/p' "$TARGETDIR/status.json")
+    release_broker_lock
     target_command trigger "$_active_session" "$_frames" "$TRIGGER_WAIT"; _session_rc=$?
     [ "$_session_rc" != 0 ] || echo '捕获已完成；产物收集在后台执行' >&2
     return "$_session_rc"
@@ -575,6 +593,7 @@ trigger_socket() {
   if [ ! -f "$_bin" ]; then echo "ERROR: $_bin missing (rebuild module/src/rdoc_trigger.c)"; return 1; fi
   [ -x "$_bin" ] || chmod 755 "$_bin" 2>/dev/null
 
+  release_broker_lock
   _socket_list=$(target_list)
   _socket_count=$(printf '%s' "$_socket_list" | grep -o '"pid"' | wc -l)
   [ "$_socket_count" = 1 ] || { echo '请选择唯一进程后连接，不能猜测 socket'; return 1; }
