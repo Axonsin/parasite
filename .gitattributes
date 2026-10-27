@@ -10,6 +10,9 @@
 # the binary pins below must stay last to win for the native tools
 module/** text eol=lf
 
+# WSL build chain: shell is run under Linux bash and the archived patch must stay appliable
+scripts/wsl/** text eol=lf
+
 # the Flutter app: keep sources LF so diffs stay readable (Windows batch files want CRLF)
 app/** text eol=lf
 app/**/*.bat text eol=crlf

@@ -2,6 +2,8 @@
 
 本目录用于 Apple Silicon 主机。ARM64 Ubuntu 24.04 虚拟机使用 Apple VZ、Rosetta binfmt，运行 Ubuntu 20.04 `linux/amd64` 容器；NDK 的 Linux x86_64 编译器生成 Android ARM64 产物。
 
+x86_64 主机（WSL2 或普通 Linux）不需要这套虚拟机：同一个 Linux NDK 可以原生运行，见 `scripts/wsl/README.md`，两者共用本目录的 `downloads.sha256`。
+
 ## 首次建立
 
 1. 安装 Homebrew Lima，确保 macOS Rosetta 已安装。
