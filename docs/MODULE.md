@@ -27,7 +27,7 @@ Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据
 
 `bash scripts/build_module_zip.sh` 生成 `local/parasite_v0.5.0.zip`，在 KSU / SukiSU 管理器安装。配置位于模块外的 `/data/adb/parasite/config.sh`，更新保留已有配置。
 
-常规模块安装先放入 `modules_update`，重启后生效。本轮已备份旧模块并直接更新运行目录、重启 agent，未重启设备。后续测试更新也应先备份、停止 agent、复制文件、校验权限 / 哈希，再启动，避免执行中替换脚本。
+常规模块安装先放入 `modules_update`，重启后生效。也可以直接热更新运行目录：停止 agent → 复制文件 → 校验权限 / 哈希，再启动，避免执行中替换脚本。默认不备份；只有当用户需要回滚保险时，先说明并征得同意再备份。
 
 | 路径 | 用途 |
 | --- | --- |
