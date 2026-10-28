@@ -28,7 +28,7 @@
 
 请求每行依次为 token、`@protocol=4`、`@request=<UUID>`、命令、参数（可为空）。响应依次为 token、相同协议和请求 ID、退出码、输出。请求/响应使用原子替换。仅旧格式 `status` 可做版本探测；其他旧格式操作返回升级错误。新 App 不回退到旧变更协议。超时后已提交操作不自动重发，必须先重新探测状态。
 
-App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为 `trigger_wait + 30` 秒，auto 另加 `min(trigger_wait, 30)` 秒。原生工具匹配现有 RenderDoc 1.46 / socket 协议 9；捕获 SO 没有修改。
+App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为 `trigger_wait + 30` 秒，auto 另加 `min(trigger_wait, 30)` 秒（socket 未产出后的属性回退预算）。原生工具匹配现有 RenderDoc 1.46 / socket 协议 9；捕获 SO 没有修改。
 
 ## 升级、清理及回滚
 

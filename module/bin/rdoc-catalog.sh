@@ -123,6 +123,15 @@ catalog_json() {
   done
   printf ']'
 }
+# Distinct package names the catalog has ever registered (line 1 of each meta, plaintext).
+# Lock-free on purpose: catalog_write is atomic, so a concurrent writer always leaves a
+# complete file behind for this reader.
+catalog_packages() {
+  for _cpk_meta in "$INDEX"/*.meta; do
+    [ -f "$_cpk_meta" ] || continue
+    head -n 1 "$_cpk_meta"
+  done | sort -u
+}
 capture_pin() {
   mkdir -p "$DATADIR/capture-locks" || return 1
   exec 7>"$DATADIR/capture-locks/$1.lock" || return 1

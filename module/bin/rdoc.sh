@@ -60,6 +60,12 @@ case "$_operation:$2" in capture:delete|capture:delete-all) operation_lock || ex
 # ---- defaults, overridden by config.sh -------------------------------------------------------
 # config.sh uses lowercase keys (they are what the WebUI writes); the rest of the script works with
 # the uppercase names. Keep both spellings in sync in cmd_set/status.
+# Canonical decimal: a hand-edited '007' would reach status JSON as an invalid literal and shell
+# arithmetic would read it as octal. Applied on set and on config load alike.
+canon_number() {
+  _cnum=$(printf '%s' "$1" | sed 's/^0*//')
+  printf '%s' "${_cnum:-0}"
+}
 TARGETS="com.hottagames.yh.laohu"
 SETTINGS_GATE=1
 FORCE_DEBUGGABLE=1
@@ -70,16 +76,18 @@ AGENT=1
 ACTIVE_TARGET=""
 COLLECT=1
 COLLECT_WAIT=30
+LAYER_LOG_KEEP=7
 [ -f "$CONF" ] && . "$CONF"
 [ -n "$targets" ] && TARGETS=$targets
 [ -n "$settings_gate" ] && SETTINGS_GATE=$settings_gate
 [ -n "$force_debuggable" ] && FORCE_DEBUGGABLE=$force_debuggable
-[ -n "$trigger_wait" ] && TRIGGER_WAIT=$trigger_wait
+[ -n "$trigger_wait" ] && TRIGGER_WAIT=$(canon_number "$trigger_wait")
 [ -n "$trigger_mode" ] && TRIGGER_MODE=$trigger_mode
 [ -n "$overlay" ] && OVERLAY=$overlay
 [ -n "$agent" ] && AGENT=$agent
 [ -n "$active_target" ] && ACTIVE_TARGET=$active_target
 [ -n "$collect" ] && COLLECT=$collect
+[ -n "$layer_log_keep" ] && LAYER_LOG_KEEP=$(canon_number "$layer_log_keep")
 case " $TARGETS " in
   *" $ACTIVE_TARGET "*) ;;
   *) ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}') ;;
@@ -105,6 +113,14 @@ release_broker_lock() {
   pid_record_alive "$DATADIR/realtime.pid" rdoc-control || return 0
   exec 8>&-
   _trigger_locked=0
+}
+
+# The pair of release_broker_lock: local property work after a broker call needs the lock back.
+# _trigger_locked=0 can only mean this process released it above, so no broker liveness check.
+reacquire_broker_lock() {
+  [ "$_trigger_locked" = 0 ] || return 0
+  operation_lock || return 1
+  _trigger_locked=1
 }
 
 first_target() { echo "$ACTIVE_TARGET"; }
@@ -266,7 +282,7 @@ cmd_status() {
   cat <<EOF
 {"api":$API_VERSION,
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
-"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT,"layer_log_keep":$LAYER_LOG_KEEP},
 "layer_selection":$(layer_status),
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
@@ -503,19 +519,31 @@ cmd_trigger() {
     socket) trigger_socket "$_frames" || _rc=$? ;;
     prop) trigger_prop "$_frames" "$TRIGGER_WAIT" || _rc=$? ;;
     auto)
-      if layer_supports_prop; then
-        # keep the property attempt short so a layer without the patch (or a prop that never lands)
-        # does not make the caller wait twice
-        _pw=$([ "$TRIGGER_WAIT" -gt 30 ] && echo 30 || echo "$TRIGGER_WAIT")
-        if trigger_prop "$_frames" "$_pw"; then
-          collect_pending full 10
-          return 0
-        fi
-        echo "property trigger produced no capture - falling back to the socket client"
+      # socket is the default capture path - the same one the live floating window takes; the
+      # property trigger exists mainly for manual adb debugging and only runs as a fallback
+      # when the socket client cannot get the layer to capture
+      if trigger_socket "$_frames"; then
+        :
+      elif ! layer_supports_prop; then
+        echo "socket trigger produced no capture and the layer has no debug.rdoc.capturenow support"
+        _rc=1
+      elif ! reacquire_broker_lock; then
+        # the socket attempt dropped operation.lock for the broker; without it two triggers
+        # would clear each other's capture nonce, so skip the fallback instead of racing
+        echo 'property fallback skipped: another operation holds the trigger lock'
+        _rc=1
+      elif pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control; then
+        # the broker drops its admission lock right after queuing, so a request can already be
+        # pending before status shows capturing; match the entry branch and never run property
+        # work while any verified worker exists
+        echo 'property fallback skipped: a socket capture may still be in progress'
+        _rc=1
       else
-        echo "layer has no debug.rdoc.capturenow support - using the socket client"
+        echo "socket trigger produced no capture - falling back to debug.rdoc.capturenow"
+        # keep the property attempt short so a prop that never lands does not double the wait
+        _pw=$([ "$TRIGGER_WAIT" -gt 30 ] && echo 30 || echo "$TRIGGER_WAIT")
+        trigger_prop "$_frames" "$_pw" || _rc=$?
       fi
-      trigger_socket "$_frames" || _rc=$?
       ;;
     *) echo "unknown trigger_mode: $_mode (use socket|prop|auto)"; return 1 ;;
   esac
@@ -703,7 +731,7 @@ cmd_set() {
     trigger_wait)
       case "$_v" in ''|*[!0-9]*) echo 'wait must be an integer'; return 1 ;; esac
       [ "$_v" -ge 1 ] && [ "$_v" -le 600 ] || return 1
-      TRIGGER_WAIT=$_v ;;
+      _v=$(canon_number "$_v"); TRIGGER_WAIT=$_v ;;
     trigger_mode)
       [ "$_v" != prop ] || layer_has prop_trigger || { echo '当前捕获层不支持属性截帧'; return 1; }
       case "$_v" in
@@ -723,6 +751,10 @@ cmd_set() {
         *) echo "collect must be 0|1"; return 1 ;;
       esac
       ;;
+    layer_log_keep)
+      case "$_v" in ''|*[!0-9]*) echo "layer_log_keep must be an integer"; return 1 ;; esac
+      [ "$_v" -ge 0 ] && [ "$_v" -le 365 ] || { echo "layer_log_keep must be 0-365"; return 1; }
+      _v=$(canon_number "$_v"); LAYER_LOG_KEEP=$_v ;;
     overlay)
       layer_has overlay_control || { echo '当前捕获层不支持文字开关'; return 1; }
       case "$_v" in
@@ -786,6 +818,7 @@ case "$1" in
   layer) shift; cmd_layer "$@" ;;
   captures) shift; cmd_captures "$@" ;;
   collect) shift; cmd_collect "$@" ;;
+  layer-logs) shift; cmd_layer_logs "$@" ;;
   launch) shift; cmd_launch "$@" ;;
   packages) shift; cmd_packages "$@" ;;
   overlay) shift; cmd_overlay "$@" ;;
@@ -800,9 +833,10 @@ case "$1" in
   diagnostics) shift; cmd_diagnostics "$@" ;;
   repair) shift; cmd_repair "$@" ;;
   *)
-    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|collect|launch|packages|overlay|agent|log|set|action|repair} [args]"
+    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|collect|layer-logs|launch|packages|overlay|agent|log|set|action|repair} [args]"
     echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
     echo "  collect [full|quick] [budget_s]       move finished captures into the console's RenderDoc folder"
+    echo "  layer-logs                           prune expired RenderDoc_app_*.log session logs now"
     echo "  repair start PKG|status [JOB]|cancel JOB|cleanup   fix a Play streamed (incremental-fs) install"
     exit 1
     ;;

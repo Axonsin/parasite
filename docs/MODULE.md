@@ -61,13 +61,14 @@ action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作�
 | `active_target` | 第一项目标 | 当前控制目标 |
 | `settings_gate` | `1` | 附加时写入 gpu_debug_* settings，并设置 `debug.gles.layers` 属性供 EGL 加载器装载 GLES 层 |
 | `force_debuggable` | `1` | 附加时打开 ro.force.debuggable |
-| `trigger_mode` | `auto` | auto / prop / socket |
+| `trigger_mode` | `auto` | auto（socket 优先）/ prop / socket |
 | `trigger_wait` | `90` | 写入等待上限，1–600 秒 |
 | `overlay` | `unset` | 1 / 0 / unset，层内文字开关 |
 | `launch_activity` | 空 | status 中返回当前应用的覆盖值，`set` 写当前应用独立配置 |
 | `agent` | `1` | 开机启动代理；当前运行状态另由 agent start/stop 控制 |
+| `layer_log_keep` | `7` | 层会话日志保留天数，0–365；`0` = 不清理。清理在解除附加与开机时执行，每个游戏目录始终保留最新一份 |
 
-`prop` 使用层的 `debug.rdoc.capturenow`；`socket` 连接抽象 Unix socket `@renderdoc_<port>`（协议 9）。流协议 chunk 64 字节对齐，握手与触发必须分开写入；详见 `src/rdoc_trigger.c`。auto 优先支持属性触发的层，失败再走 socket。游戏必须持续出帧。
+`prop` 使用层的 `debug.rdoc.capturenow`；`socket` 连接抽象 Unix socket `@renderdoc_<port>`（协议 9）。流协议 chunk 64 字节对齐，握手与触发必须分开写入；详见 `src/rdoc_trigger.c`。auto 优先 socket（与悬浮窗实时路径同口径），socket 未产出且层支持属性时才回退；属性模式主要供 adb 手动截帧调试。游戏必须持续出帧。
 
 ## API 3
 
@@ -108,7 +109,7 @@ App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实
 
 产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target、collect；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
 
-产物归集：模块默认（`collect=1`）把抓帧完成的 RDC 从目标应用自己的 RenderDoc 目录移动到控制端自己的 `/sdcard/Android/media/com.rdcparasite.console/files/RenderDoc`，让所有游戏的产物集中在一处。移动是 `/data/media/0` 内的同分区重命名，瞬时完成，大小不变；冲突时保留较新副本。quick 模式（status 与 agent 每 15 秒）只移动超过一分钟的文件，因此不会与 trigger 的"新产物出现"判定竞争；full 模式（trigger 成功后、`rdoc.sh collect`）额外等待文件大小稳定。归集后的产物 package 从文件名前缀（RenderDoc 命名 `<包名>_<日期>_<时间>_frame<N>.rdc`）解析回目标包名，origin 仍报 `media`，协议字段不变。`capture delete / thumbnail / export-start` 的路径解析按"归集目录 → 目标 media → 目标 data"顺序命中，导出重试继续可用；delete-all 同步清理归集目录中该包名的产物。包名校验只做字符合法性，不要求在目标列表内——控制端时间线会列出后续从配置移除的目标的产物，其删除 / 缩略图 / 导出必须仍然可用。游戏目录始终保持兜底枚举，移动失败的产物不会丢失；`set collect 0` 可整体停用归集。归集目录属于控制端应用，App 卸载时被系统一并删除；层日志 `RenderDoc_app_*.log` 仍留在各游戏目录。
+产物归集：模块默认（`collect=1`）把抓帧完成的 RDC 从目标应用自己的 RenderDoc 目录移动到控制端自己的 `/sdcard/Android/media/com.rdcparasite.console/files/RenderDoc`，让所有游戏的产物集中在一处。移动是 `/data/media/0` 内的同分区重命名，瞬时完成，大小不变；冲突时保留较新副本。quick 模式（status 与 agent 每 15 秒）只移动超过一分钟的文件，因此不会与 trigger 的"新产物出现"判定竞争；full 模式（trigger 成功后、`rdoc.sh collect`）额外等待文件大小稳定。归集后的产物 package 从文件名前缀（RenderDoc 命名 `<包名>_<日期>_<时间>_frame<N>.rdc`）解析回目标包名，origin 仍报 `media`，协议字段不变。`capture delete / thumbnail / export-start` 的路径解析按"归集目录 → 目标 media → 目标 data"顺序命中，导出重试继续可用；delete-all 同步清理归集目录中该包名的产物。包名校验只做字符合法性，不要求在目标列表内——控制端时间线会列出后续从配置移除的目标的产物，其删除 / 缩略图 / 导出必须仍然可用。游戏目录始终保持兜底枚举，移动失败的产物不会丢失；`set collect 0` 可整体停用归集。归集目录属于控制端应用，App 卸载时被系统一并删除；层日志 `RenderDoc_app_*.log` 仍留在各游戏目录（compat_status 从那里读最新一份）——不迁移、只清理：超过 `layer_log_keep` 天（默认 7）的旧日志在解除附加成功后与开机时由 `layer_log_sweep` 删除（`rdoc.sh layer-logs` 可手动触发），每个目录始终保留最新一份，覆盖范围是当前目标与 catalog 登记过的全部包名，`set layer_log_keep 0` 关闭。
 
 status 新增 `capabilities.fast_control=true`。`control arm|disarm` 与原命令执行相同操作、共用互斥锁，并在同一响应返回 `{"code":退出码,"output":"命令输出","state":{"armed":布尔值,"targets":[实际目标状态],"props":实际属性}}`；即使操作失败，也以响应中的实际状态更新界面。`control state` 只读轻量状态。控制响应不计算 SO 哈希、枚举产物或扫描 logcat，App / WebUI 合并这些实时字段并保留原完整快照；未声明能力的旧模块使用原命令。
 

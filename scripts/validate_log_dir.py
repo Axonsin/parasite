@@ -83,8 +83,8 @@ check('_openLogFolder surfaces the directory via the clipboard SnackBar',
       '_openLogFolder' in pages and "['directory']" in pages and '复制目录路径' in pages)
 check('about page shows the log dir row', "'日志目录': text(module['log_dir'])" in text('app/lib/about_info.dart'))
 
-check('module.prop is v0.12.1 / code 13',
-      'version=v0.12.1\nversionCode=13' in text('module/module.prop'))
+check('module.prop is v0.13.0 / code 14',
+      'version=v0.13.0\nversionCode=14' in text('module/module.prop'))
 check('pubspec is 0.7.1+8', 'version: 0.7.1+8' in text('app/pubspec.yaml'))
 check('REALTIME_CONTROL.md documents the log location',
       'files/logs' in text('docs/REALTIME_CONTROL.md'))

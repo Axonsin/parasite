@@ -113,6 +113,7 @@ class _PreviewBackend {
     'force_debuggable': 1,
     'trigger_mode': 'prop',
     'trigger_wait': 30,
+    'layer_log_keep': 7,
     'launch_activity': '',
   };
   final captures = <Map<String, dynamic>>[

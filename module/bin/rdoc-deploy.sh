@@ -98,6 +98,9 @@ cmd_disarm() {
   done
   [ "$_disarm_fail" = 0 ] || return 1
   _cmd_disarm_impl $_disarm_pkgs || return 1
+  # The games are stopped by now, so no layer log fd is open: prune the expired ones
+  # without ever letting a best-effort cleanup fail the disarm.
+  layer_log_sweep
 }
 
 recover_deployment() {

@@ -27,6 +27,7 @@ void main() {
       'config': {
         'active_target': 'com.example.very_long_game_package_name',
         'trigger_wait': 90,
+        'layer_log_keep': 7,
         'force_debuggable': 1,
         'settings_gate': 1,
         'agent': 1,
@@ -199,21 +200,26 @@ void main() {
     'numeric draft survives refresh and offscreen scrolling, saves explicitly and survives rejection',
     (tester) async {
       await show(tester);
-      await reach(tester, find.byType(TextField));
-      await tester.enterText(find.byType(TextField), '123');
+      // two numeric fields exist now: always scope to the trigger_wait one
+      final waitField = find.descendant(
+        of: find.byKey(const ValueKey('trigger_wait')),
+        matching: find.byType(TextField),
+      );
+      await reach(tester, waitField);
+      await tester.enterText(waitField, '123');
       (snapshot['config'] as Map)['trigger_wait'] = 120;
       await appState.refresh();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(waitField).controller!.text,
         '123',
       );
       await reach(tester, find.text('关于'));
       await tester.fling(find.byType(ListView), const Offset(0, 5000), 10000);
       await tester.pumpAndSettle();
-      await reach(tester, find.byType(TextField));
+      await reach(tester, waitField);
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(waitField).controller!.text,
         '123',
       );
       await reach(tester, find.text('保存等待时间'));
@@ -224,21 +230,49 @@ void main() {
       await appState.refresh();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(waitField).controller!.text,
         '124',
         reason:
             '${appState.output}; ${appState.statusError}; ${appState.state?.triggerWait}',
       );
       failWrite = true;
-      await tester.enterText(find.byType(TextField), '999');
+      await tester.enterText(waitField, '999');
       await tester.tap(find.text('保存等待时间'));
       await tester.pumpAndSettle();
       expect(appState.output, contains('write rejected'));
       expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        tester.widget<TextField>(waitField).controller!.text,
         '999',
       );
       expect(appState.state!.triggerWait, 124);
+    },
+  );
+
+  testWidgets(
+    'layer log keep row saves its own key and follows external changes',
+    (tester) async {
+      await show(tester);
+      final keepField = find.descendant(
+        of: find.byKey(const ValueKey('layer_log_keep')),
+        matching: find.byType(TextField),
+      );
+      await reach(tester, keepField);
+      expect(tester.widget<TextField>(keepField).controller!.text, '7');
+      expect(tester.widget<TextField>(keepField).decoration!.suffixText, '天');
+      await tester.enterText(keepField, '14');
+      await reach(tester, find.text('保存保留天数'));
+      await tester.tap(find.text('保存保留天数'));
+      await tester.pumpAndSettle();
+      expect(commands, contains(equals(['set', 'layer_log_keep', '14'])));
+      expect(appState.state!.layerLogKeep, 14);
+      (snapshot['config'] as Map)['layer_log_keep'] = 30;
+      await appState.refresh();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(keepField).controller!.text,
+        '30',
+        reason: '${appState.output}; ${appState.statusError}',
+      );
     },
   );
 
@@ -257,8 +291,18 @@ void main() {
   testWidgets('busy state prevents configuration writes', (tester) async {
     appState.busy = true;
     await show(tester);
-    await reach(tester, find.byType(TextField));
-    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    await reach(tester, find.byKey(const ValueKey('trigger_wait')));
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(
+              of: find.byKey(const ValueKey('trigger_wait')),
+              matching: find.byType(TextField),
+            ),
+          )
+          .enabled,
+      isFalse,
+    );
     await reach(tester, find.byKey(const ValueKey('force_debuggable')));
     expect(
       tester

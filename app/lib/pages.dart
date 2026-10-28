@@ -1656,7 +1656,7 @@ class SettingsPage extends StatelessWidget {
                 value: s.triggerMode,
                 enabled: !appState.busy,
                 options: const {
-                  'auto': '自动（不支持属性时使用 socket）',
+                  'auto': '自动（优先 socket，失败时回退属性）',
                   'prop': '属性（debug.rdoc.capturenow）',
                   'socket': 'socket（模块里的 rdoc-trigger）',
                 },
@@ -1680,6 +1680,23 @@ class SettingsPage extends StatelessWidget {
                   'trigger_wait = $v',
                   () => Parasite.setKey('trigger_wait', v),
                 ),
+              ),
+              SettingsNumber(
+                key: const ValueKey('layer_log_keep'),
+                label: '层日志保留天数',
+                value: '${s.layerLogKeep}',
+                enabled: !appState.busy,
+                suffix: '天',
+                saveLabel: '保存保留天数',
+                onSubmitted: (v) => appState.run(
+                  'layer_log_keep = $v',
+                  () => Parasite.setKey('layer_log_keep', v),
+                ),
+              ),
+              SettingsRow(
+                title: '层日志清理',
+                subtitle:
+                    '超过保留天数的层会话日志在解除附加与开机时清理；0 = 不清理，每个游戏目录始终保留最新一份',
               ),
               SettingsChoice(
                 label: '层内文字显示',

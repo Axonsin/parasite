@@ -1,12 +1,17 @@
 #!/system/bin/sh
-# KernelSU runs this at boot (late_start service). The module is otherwise inert: this only starts
-# the root-side agent that the console app talks to, and only when it is enabled in the config.
+# KernelSU runs this at boot (late_start service). The module is otherwise inert: this prunes
+# expired layer session logs once (disarm is the other trigger; this one covers setups that
+# stay attached), and starts the root-side agent that the console app talks to when enabled.
 #
 # Turn it off with:  sh /data/adb/modules/parasite/bin/rdoc.sh set agent 0
 # (and stop a running one with:  ... rdoc.sh agent stop)
 MODDIR=${0%/*}
 CONF=/data/adb/parasite/config.sh
 [ -f "$CONF" ] && . "$CONF"
+
+# Storage may still be coming up: the prune no-ops on missing dirs and the next disarm
+# catches up, so there is no boot-time wait here either.
+sh "$MODDIR/bin/rdoc.sh" layer-logs >/dev/null 2>&1
 
 [ "$agent" = "1" ] || exit 0
 

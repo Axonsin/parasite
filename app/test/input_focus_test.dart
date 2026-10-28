@@ -111,7 +111,8 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(find.byType(CheckedPopupMenuItem<String>), findsNothing);
-        expect(find.byType(TextField), findsOneWidget);
+        // both numeric settings (trigger wait, layer log keep) stay mounted
+        expect(find.byType(TextField), findsNWidgets(2));
         if (choose) {
           expect(commands, contains(equals(['set', 'trigger_mode', 'socket'])));
         }

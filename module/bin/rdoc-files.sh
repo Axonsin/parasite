@@ -166,6 +166,46 @@ cmd_collect() {
   esac
 }
 
+# ---- layer log pruning --------------------------------------------------------------------------
+# The layer's own session logs (RenderDoc_app_*.log) stay in each game's folder by design:
+# compat_status reads the newest one there and the running game holds its fd. They are not
+# captures, so collection never moves them - but nothing removed them either, and they pile
+# up one per day forever. layer_log_sweep prunes the expired ones. It runs after a successful
+# disarm (the game was just force-stopped, so no fd is open) and once at boot; lower-fs paths
+# keep it working before the FUSE view is mounted. The newest log per directory is always
+# kept: it is the evidence for the session that just ended and the one compat_status reads.
+# LAYER_LOG_KEEP is days; 0 disables pruning. Best-effort by contract: never fails the caller.
+layer_log_sweep() {
+  _ll_deleted=0
+  case "$LAYER_LOG_KEEP" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$LAYER_LOG_KEEP" -gt 0 ] || return 0
+  _ll_limit=$((LAYER_LOG_KEEP * 86400))
+  _ll_now=$(date +%s)
+  for pkg in $TARGETS $(catalog_packages); do
+    valid_package "$pkg" >/dev/null 2>&1 || continue
+    for _ll_dir in /data/media/0/Android/media/$pkg/files/RenderDoc /data/media/0/Android/data/$pkg/files/RenderDoc; do
+      [ -d "$_ll_dir" ] || continue
+      _ll_new=$(ls -1t "$_ll_dir"/RenderDoc_app_*.log 2>/dev/null | head -1)
+      [ -n "$_ll_new" ] || continue
+      for _ll_file in "$_ll_dir"/RenderDoc_app_*.log; do
+        [ -f "$_ll_file" ] && [ ! -L "$_ll_file" ] || continue
+        [ "$_ll_file" != "$_ll_new" ] || continue
+        # An unreadable mtime means "cannot date it": never delete what we cannot date.
+        _ll_mtime=$(stat -c %Y "$_ll_file" 2>/dev/null) || continue
+        case "$_ll_mtime" in ''|*[!0-9]*) continue ;; esac
+        [ "$((_ll_now - _ll_mtime))" -gt "$_ll_limit" ] || continue
+        rm -f "$_ll_file" && _ll_deleted=$((_ll_deleted + 1))
+      done
+    done
+  done
+  return 0
+}
+
+cmd_layer_logs() {
+  layer_log_sweep
+  echo "layer logs pruned: $_ll_deleted"
+}
+
 cmd_diagnostics() {
   _diag_summary=""
   if [ "$1" = --app-summary-base64 ]; then

@@ -48,6 +48,9 @@ agent=1
 # media folder (1 = yes), so every game's output shows in one place. Game folders stay scanned
 # either way, so a capture that failed to move is never lost.
 collect=1
+# layer_log_keep: prune each game's leftover RenderDoc_app_*.log session logs older than this many
+# days when you disarm (and once at boot); the newest log is always kept. 0 disables pruning.
+layer_log_keep=7
 EOF
 fi
 

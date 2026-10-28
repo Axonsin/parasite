@@ -283,6 +283,8 @@ class SettingsNumber extends StatefulWidget {
   final String value;
   final bool enabled;
   final Future<void> Function(String) onSubmitted;
+  final String suffix;
+  final String saveLabel;
 
   const SettingsNumber({
     super.key,
@@ -290,6 +292,8 @@ class SettingsNumber extends StatefulWidget {
     required this.value,
     required this.enabled,
     required this.onSubmitted,
+    this.suffix = '秒',
+    this.saveLabel = '保存等待时间',
   });
 
   @override
@@ -368,7 +372,7 @@ class _SettingsNumberState extends State<SettingsNumber>
                     _submitted = null;
                   },
                   onSubmitted: (_) => _save(),
-                  decoration: const InputDecoration(suffixText: '秒'),
+                  decoration: InputDecoration(suffixText: widget.suffix),
                 ),
               ),
               const SizedBox(width: Space.sm),
@@ -383,7 +387,7 @@ class _SettingsNumberState extends State<SettingsNumber>
                   textStyle: theme.textTheme.labelMedium,
                 ),
                 icon: const Icon(Icons.check, size: 16),
-                label: const Text('保存等待时间'),
+                label: Text(widget.saveLabel),
               ),
             ],
           ),

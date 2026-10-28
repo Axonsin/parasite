@@ -351,6 +351,7 @@ class ParasiteState {
   final int forceDebuggable;
   final String triggerMode;
   final int triggerWait;
+  final int layerLogKeep;
   final String layerPath;
   final int layerSize;
   final String layerSha;
@@ -398,6 +399,7 @@ class ParasiteState {
     this.configuredOverlay = 'unset',
     this.launchActivity = '',
     this.agentEnabled = true,
+    this.layerLogKeep = 7,
     this.snapshot = const {},
   });
 
@@ -463,6 +465,7 @@ class ParasiteState {
       forceDebuggable: asInt(cfg['force_debuggable']),
       triggerMode: asStr(cfg['trigger_mode']),
       triggerWait: asInt(cfg['trigger_wait']),
+      layerLogKeep: asInt(cfg['layer_log_keep'] ?? 7),
       layerPath: asStr(layer['path']),
       layerSize: asInt(layer['size']),
       layerSha: asStr(layer['sha256']),
