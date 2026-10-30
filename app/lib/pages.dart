@@ -1009,6 +1009,7 @@ class _CaptureTileState extends State<CaptureTile> {
               ),
             ),
             ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
               leading: const Icon(Icons.download),
               title: const Text('导出到 Download'),
               onTap: () {
@@ -1017,6 +1018,7 @@ class _CaptureTileState extends State<CaptureTile> {
               },
             ),
             ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
               leading: const Icon(Icons.folder_open),
               title: const Text('打开所在文件夹'),
               onTap: () {
@@ -1025,6 +1027,7 @@ class _CaptureTileState extends State<CaptureTile> {
               },
             ),
             ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
               leading: const Icon(Icons.share),
               title: const Text('分享'),
               onTap: () {
