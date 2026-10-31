@@ -1,5 +1,7 @@
 # Parasite Android ARM64 原生产物：Lima + Rosetta
 
+> 规范文档见 [docs/guides/BUILD.md](../../docs/guides/BUILD.md)；本文件是实现细节。当前导出链只导出 `rdoc-trigger` / `rdoc-capture`，不导出 `rdoc-control` / `rdoc-layer`。
+
 本目录用于 Apple Silicon 主机。ARM64 Ubuntu 24.04 虚拟机使用 Apple VZ、Rosetta binfmt，运行 Ubuntu 20.04 `linux/amd64` 容器；NDK 的 Linux x86_64 编译器生成 Android ARM64 产物。
 
 x86_64 主机（WSL2 或普通 Linux）不需要这套虚拟机：同一个 Linux NDK 可以原生运行，见 `scripts/wsl/README.md`，两者共用本目录的 `downloads.sha256`。
@@ -50,13 +52,15 @@ LLVM 仅在 VM 的依赖源码副本中按 interceptor-lib README 排除 Hello p
 
 `artifacts/libVkLayer_GLES_RenderDoc.so` 保留全部调试符号，用于本轮真机测试；`.so.dbg` 是其完整备份。`.stripped.so` 为分发副本，Build ID 应与前两者一致。`rdoc-trigger`、`rdoc-capture` 由同一 NDK、同一 RenderDic checkout 和新 SO 构建。
 
+**注意**：`export_artifacts.sh` 和 `package.sh` 只导出/覆盖 `rdoc-trigger` 和 `rdoc-capture`。`rdoc-control` 和 `rdoc-layer` 仍来自仓库 `module/bin/` 中已提交的二进制；改了它们的源码时，需要手工复制新二进制到 `module/bin/` 后再打包。
+
 构建脚本运行原有 Linux 句柄守卫 CTest 和 benchmark，并生成 ARM64 lifecycle、benchmark、integration，供真机验证。`ARTIFACT_SHA256SUMS.txt`、`elf-details.txt`、`layer-exports.txt` 保存产物检查证据。
 
 本脚本只负责构建，不自动替换设备文件或提交 Git。部署必须先备份并记录设备状态，再按测试报告中的受控步骤进行。完整验收必须包括新 RDC 的设备端完整回放和 PNG，不能以编译成功或 OpenFile 成功代替。
 
 两款游戏验收后，执行 `bash scripts/lima/host.sh package`，通过仓库现有打包脚本在 VM 临时副本中生成带时间戳的模块 ZIP，采用 stripped SO 和本轮匹配工具；SHA-256 与路径写入导出目录。打包不安装模块、不重启设备。
 
-本次构建来源、真机完整回放和状态恢复证据见 [2026-10-02 验收报告](../../docs/LIMA_BUILD_2026-10-02.md)；仓库交付文件哈希见 `tools/SHA256SUMS.lima.txt`。
+本次构建来源、真机完整回放和状态恢复证据见 [2026-10-02 验收报告](../../docs/guides/LIMA_BUILD_2026-10-02.md)；当前交付文件哈希以 `tools/BUILD_INFO.json` 为准，`tools/SHA256SUMS.lima.txt` 是 v0.5.0 历史清单。
 
 ## 自动构建来源记录
 

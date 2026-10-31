@@ -1,8 +1,8 @@
-> 当前 App 0.4.0+4 / 模块 v0.8.0 / API 4 的文件接口见 [API_4.md](API_4.md)，悬浮窗持续连接和实例选择见 [LIVE_TARGET_CONTROL.md](LIVE_TARGET_CONTROL.md)。以下保留旧版本说明。
+# Parasite App
 
-# Parasite App 0.2.0+2
+> 使用、权限和请求通道参考。版本以 `app/pubspec.yaml` 为准；构建见 [BUILD.md](../guides/BUILD.md)，安装与升级见 [INSTALL.md](../guides/INSTALL.md)，API 协议见 [API_4.md](API_4.md)。
 
-Flutter 主界面配合 Kotlin 悬浮窗、权限桥接与前台导出服务。模块 API 3 提供完整功能；API 2 保留基础控制，新功能提示升级。
+Flutter 主界面配合 Kotlin 悬浮窗、权限桥接与前台导出服务。当前模块 API 为 4；旧模块只可读取状态确认版本，其他操作提示升级。
 
 App、模块 WebUI 和通知统一显示 Parasite，APK 文件名为 `parasite.apk`。Android 包 ID 保持 `com.rdcparasite.console`，覆盖安装继续保留数据和现有模块请求通道。
 
@@ -50,43 +50,22 @@ SO 版本与构建环境来自 `tools/BUILD_INFO.json`，仅在其中某个 arti
 
 此设备应用命名空间看不到 su，特权操作统一经过模块 agent，不能在 App 内直接 exec su。App 的状态、日志、悬浮窗和文件命令共用公平队列。
 
-私有目录为 `/data/user/0/com.rdcparasite.console/files`。每个新 App 进程更新 token，避免导出恢复时接收旧进程的响应。API 3 请求依次为 token、`@request=<UUID>`、命令、每行一个参数；响应为 token、相同 ID、退出码、输出。原子 rename 提交，拒绝迟到 / 串包响应。超时报告“可能仍在执行”，不自动重发截帧或删除。首次 status 使用兼容 API 2 的旧格式；旧响应超时后更换 token，避免误接迟到结果。
+私有目录为 `/data/user/0/com.rdcparasite.console/files`。每个新 App 进程更新 token，避免导出恢复时接收旧进程的响应。API 4 请求依次为 token、`@protocol=4`、`@request=<UUID>`、命令、每行一个参数；响应为 token、相同协议和请求 ID、退出码、输出。原子 rename 提交，拒绝迟到 / 串包响应。超时报告“可能仍在执行”，不自动重发截帧或删除。首次版本探测仍使用旧格式 `status`；旧响应超时后更换 token，避免误接迟到结果。
 
 从管理器启动的 agent 优先进入 init 挂载命名空间，并使用标准 `/data/user/0` 路径，避免管理器中 `/data/data` 缺失。
 
 App 刷新只请求一次完整 status，不再为检测 agent 先重复查询一次。支持 `capabilities.fast_control` 的模块在附加 / 解除响应内直接返回实际控制状态，保留已有产物和设置快照，避免操作后等待完整统计。旧模块回退为原命令加一次新 status；超时不会自动重发操作。刷新使用版本校验，操作前的迟到快照不能覆盖已确认的新状态。
 
-## 构建与验证
+## 构建与安装
 
-PowerShell：
+App 构建、签名前置和产物路径见 [BUILD.md](../guides/BUILD.md)；APK 安装、升级与回滚见 [INSTALL.md](../guides/INSTALL.md)。
 
-```powershell
-$env:HTTP_PROXY='http://127.0.0.1:7897'
-$env:HTTPS_PROXY=$env:HTTP_PROXY
-$env:ALL_PROXY=$env:HTTP_PROXY
-cd D:\Projects\rdc_parasite\app
-D:\flutter\bin\flutter.bat analyze
-D:\flutter\bin\flutter.bat test
-D:\flutter\bin\flutter.bat build apk --release
-adb -s HA29QMVJ install -r build/app/outputs/flutter-apk/app-release.apk
-```
+- 保留仓库现有 release keystore，以同签名覆盖安装保留数据；不要用 debug 签名覆盖 release。
+- 原签名文件为 `app/android/keystore/rdoc-release.jks` 和 `app/android/key.properties`。`storeFile=../keystore/rdoc-release.jks` 相对 Android app 目录解析，不依赖旧机器绝对路径。
+- 签名证书 SHA-256：`4e9573fa9d77174b0323766604497f60582360768242117eea2ef864526850fc`。
+- 构建脚本缺文件时直接失败，不自动生成密钥；直接 Flutter / Gradle release 构建也不会退回 debug 签名。
 
-保留仓库现有 release keystore，以同签名覆盖安装保留数据；不要用 debug 签名覆盖 release。本机 NDK 版本和 Gradle nonProxyHosts 已在工程中配置。
-
-原签名文件已纳入 `Axonsin/parasite` 私有仓库：`app/android/keystore/rdoc-release.jks` 和
-`app/android/key.properties`。配置中的 `storeFile=../keystore/rdoc-release.jks` 相对 Android app
-目录解析，不依赖旧机器绝对路径；新机器更新 / clone 后保留两份文件即可沿用原签名。
-签名证书 SHA-256 为 `4e9573fa9d77174b0323766604497f60582360768242117eea2ef864526850fc`。
-此前 Android 的忽略规则导致这两份文件未提交，与脚本注释不符；现已为这两个确切路径增加例外，
-其它签名文件继续忽略。构建脚本缺文件时直接失败，不再自动生成密钥或配置；直接 Flutter / Gradle
-release 构建也不再退回 debug 签名。原密钥未重新生成，APK 包 ID 不变。
-
-2026-10-02 修复验证：release APK 构建成功，apksigner 验证其证书 SHA-256 与上面的原指纹一致；
-分别缺少密钥 / 配置的脚本测试均在调用构建工具前失败且未生成替代文件；直接 Gradle
-`assembleRelease --dry-run --offline --no-configuration-cache` 在缺少配置时拒绝执行。
-Git 暂存的密钥字节和原文件一致，签名配置仅按仓库规则规范为 LF，所有测试后原配置已恢复。
-
-本轮验证见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)，后续工作见 [TODO.md](TODO.md)。悬浮窗按钮已通过实测，旧版本仅凭 agent 缺少 trigger 的“触摸穿透”判断已撤回。
+本轮及后续验证记录见 [VALIDATION_0.5.0.md](../reports/VALIDATION_0.5.0.md)、[VALIDATION_0.10.0.md](../reports/VALIDATION_0.10.0.md) 和目录中的其他验收报告。悬浮窗按钮已通过实测，旧版本仅凭 agent 缺少 trigger 的“触摸穿透”判断已撤回。
 
 ## 捕获层来源
 

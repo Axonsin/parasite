@@ -66,7 +66,7 @@ def audit():
 
 def package(result):
  spec=release_spec(); RELEASE.mkdir(exist_ok=True,parents=True)
- artifacts={spec['module_zip']:ROOT/'local'/spec['module_zip'],'parasite.apk':ROOT/'app/build/app/outputs/flutter-apk/app-release.apk','rdoc-capture':ROOT/'module/bin/rdoc-capture','rdoc-trigger':ROOT/'module/bin/rdoc-trigger','VALIDATION_0.7.0.md':ROOT/'docs/VALIDATION_0.7.0.md','API_4.md':ROOT/'docs/API_4.md'}
+ artifacts={spec['module_zip']:ROOT/'local'/spec['module_zip'],'parasite.apk':ROOT/'app/build/app/outputs/flutter-apk/app-release.apk','rdoc-capture':ROOT/'module/bin/rdoc-capture','rdoc-trigger':ROOT/'module/bin/rdoc-trigger','VALIDATION_0.7.0.md':ROOT/'docs/reports/VALIDATION_0.7.0.md','API_4.md':ROOT/'docs/reference/API_4.md'}
  for n,p in artifacts.items():shutil.copy2(p,RELEASE/n)
  evidence=RELEASE/'evidence';evidence.mkdir(exist_ok=True)
  evidence_names={'apk-build.txt','apk-signature.txt','original-signature.txt','rollback-signature.txt','deployment.json','device-agent-stop.json','device-faults.json','device-faults.log','device-validation.json','device-validation.log','app-validation.json','app-validation.log','flutter-analyze.log','flutter-tests.log','python-tests.log','webui-tests.log','package-build.log','rollback-rehearsal.json','rollback-manifest.json','rollback-last.json','upgrade-task-state.json','ui-permissions-before.json','downloads-before.json','overlay.log','overlay.png','overlay-game.png','share.png','final-audit.json','final-status.json','rollback-check.log','native-elf.txt'}

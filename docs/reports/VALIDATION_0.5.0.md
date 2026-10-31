@@ -73,7 +73,7 @@ APK 使用仓库原 release keystore；旧 0.1.0+1 与新 APK 的签名证书 SH
 - RenderDoc 源码基线：`005177fb08d14e3d38d720e64fcb43add8929f33`；本轮仅增加 optical-flow / stale-handle 关联 TODO 及版本文档，严格句柄守卫和帧生成禁用行为不变。
 - 层 Build ID：`9da069e77e56c17962b89fb38bafeaaf9cd645fb`；符号文件同 Build ID。
 - 符号文件：WSL `/home/danny/build-android-arm64/lib/libVkLayer_GLES_RenderDoc.so.dbg`，387,872,920 字节，SHA-256 `463c4efd228d73811127ecfc523dea2426f46e006666822e3eb0ac3034fc977e`。
-- 辅助工具 Build ID：`0bcc77bb651d5826bf45ea0b53d81f4416e5452a`。工具与当前层使用同版本 RenderDoc 头文件 / 库和 Android NDK r16b clang、ARM64、API 23、libc++_static；构建命令见 MODULE.md。
+- 辅助工具 Build ID：`0bcc77bb651d5826bf45ea0b53d81f4416e5452a`。工具与当前层使用同版本 RenderDoc 头文件 / 库和 Android NDK r16b clang、ARM64、API 23、libc++_static；构建命令见 docs/reference/MODULE.md。
 - 层运行日志仍含 CMake 缓存的旧提交标签 `61ebb9577097247ae1ff249482906970300a9750`。该标签不代表本轮源码基线；部署版本以实际 SHA-256 / Build ID 为准。历史 guard-only 版本另见 `D:\Projects\renderdoc\docs\HANDLE_GUARD_ANDROID.md`。
 
 已运行并通过：Flutter analyze（无问题）、Flutter test（5 项）、release APK 构建；host agent 协议测试（4 项）；原生 rdoc-capture / rdoc-trigger 构建；模块 shell 语法、WebUI JavaScript 语法、两仓库 git diff --check。Flutter 测试覆盖多目标 / 同名来源隔离、API 2 默认目标、设置回显 / 空参数、导出状态和取消身份。协议测试覆盖 legacy 参数、UUID 回显与请求消费、shell 参数退出码、错误 token 不执行。
@@ -129,7 +129,7 @@ App 原刷新先用完整 status 探测 agent，再查询一次完整 status；�
 
 终末地 Unity 通过 `vkGetInstanceProcAddr(NULL, ...)` 取得 vkCreateInstance，系统短入口的 inline hook 失败，原有 create 名称的 PLT / dlsym 回退没有覆盖这条间接路径。SO 载入不等于渲染实例已注入；旧版只创建了控制 socket，没有捕获层初始化记录，实测 NO_CAPTURE。
 
-现已拦截全局入口查询，非空 instance 的分派链保持原状。终末地层 overlay 出现，socket 和 App 按钮截帧均成功；App 的对应请求到成功响应为 1.605 秒。终末地新 RDC 完整回放执行 68 / 238 / 359，57 个绘制；异环回归执行 105 / 850 / 1343，147 个绘制。两次均读回纹理并输出 PNG，详细证据与新 SO 哈希见 [TARGET_ENDFIELD_2026-09-30.md](TARGET_ENDFIELD_2026-09-30.md)。
+现已拦截全局入口查询，非空 instance 的分派链保持原状。终末地层 overlay 出现，socket 和 App 按钮截帧均成功；App 的对应请求到成功响应为 1.605 秒。终末地新 RDC 完整回放执行 68 / 238 / 359，57 个绘制；异环回归执行 105 / 850 / 1343，147 个绘制。两次均读回纹理并输出 PNG，详细证据与新 SO 哈希见 [TARGET_ENDFIELD_2026-09-30.md](../games/endfield/TARGET_ENDFIELD_2026-09-30.md)。
 
 本次模块 ZIP 已更新，APK 字节未改，版本保持 v0.5.0 / 0.2.0+2。保留开始时的终末地配置、已附加状态和 agent PID；测试游戏已停止。原 22 份异环 RDC 的大小 / mtime 与原备份一致，3 份新增 RDC 已备份并校验 PC / 设备 SHA-256，均未删除。截图中的 Parasite 悬浮窗权限仍为未授权，没有更改用户权限；RenderDoc 层 overlay 与该 App 悬浮窗是两个独立功能。
 
@@ -140,4 +140,4 @@ App 原刷新先用完整 status 探测 agent，再查询一次完整 status；�
 3. 完整回放覆盖本报告的两份 Vulkan / Adreno RDC。其他 GPU、渲染 API、驱动或版本需分别验证；PC 缺少 QCOM 扩展不作为通过条件。
 4. 帧生成恢复明确不属于本轮验收：扩展入口仍缺 optical-flow wrapper、句柄转换、捕获 / 回放支持，SDK 初始化失败后的非法清理也未根治。TODO 指向现有审计，禁止通过移除严格守卫代替修复。
 
-后续交接见 [TODO.md](TODO.md)，App 操作见 [APP.md](APP.md)，模块接口见 [MODULE.md](MODULE.md)。
+后续交接见 [TODO.md](../TODO.md)，App 操作见 [APP.md](../reference/APP.md)，模块接口见 [MODULE.md](../reference/MODULE.md)。

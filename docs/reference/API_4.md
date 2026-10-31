@@ -1,6 +1,6 @@
-# Parasite v0.7.0 / API 4 / App 0.3.0+3
+# Parasite API 4：捕获身份、协议与存储
 
-模块、App、WebUI 和本地工具必须同步更新。App 仅允许 API 4 的操作；旧模块只可读取状态确认版本。
+> 接口与协议参考。模块、App、WebUI 和本地工具必须同步更新。App 仅允许 API 4 的操作；旧模块只可读取状态确认版本。构建见 [BUILD.md](../guides/BUILD.md)，安装与回滚见 [INSTALL.md](../guides/INSTALL.md)。
 
 ## 捕获身份和存储
 
@@ -32,7 +32,7 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 
 ## 升级、清理及回滚
 
-升级前停止旧 agent/App/任务并完整备份。历史导出仅在包名、来源、文件名、大小和时间唯一匹配时补充 ID；歧义记录保留，重试须重新选择。未完成旧任务显示升级中止，已发布文件保持不变。
+升级、卸载与回滚的完整步骤见 [INSTALL.md](../guides/INSTALL.md)。升级前停止旧 agent/App/任务并完整备份。历史导出仅在包名、来源、文件名、大小和时间唯一匹配时补充 ID；歧义记录保留，重试须重新选择。未完成旧任务显示升级中止，已发布文件保持不变。
 
 锁使用内核 flock 和显式继承的描述符；缺少 ROM flock 时使用 `rdoc-trigger --lock-fd`。附加使用部署及属性/settings journal，失败恢复先前部署；解除失败保留剩余真实状态并允许重试。卸载先停止接单/agent/worker，再解除部署，失败保留管理状态。卸载 App 本身会由 Android 删除应用所属 media 目录，卸载前须备份。
 
@@ -40,16 +40,16 @@ App、悬浮窗及 WebUI 使用总截止时间，包含排队：socket 截帧为
 
 `scripts/backup_captures.py` 不调用旧 status，独立枚举全部 media/data/归集文件，按身份分别保存，检查清单数量和两端哈希，遗漏/变化/校验失败退出失败，空目录报告 BACKUP_EMPTY。
 
-发布验证读取 `module.prop`、`pubspec.yaml` 和实际 API；旧验证脚本保留在 `scripts/archive/v0.5.0/`。当前入口为 `scripts/validate_release.py --exercise --real-capture`。回滚入口 `scripts/rollback_release.py --check` / `--apply`，使用相同 versionCode 3 的基线同签名 APK。设备、原始文件和 archive 必须保持可访问。
+发布验证读取 `module.prop`、`pubspec.yaml` 和实际 API；旧验证脚本保留在 `scripts/archive/v0.5.0/`。当前入口为 `scripts/validate_release.py --exercise --real-capture`，支持 `--device` / `--output` 等参数。回滚入口为 `scripts/rollback_release.py --check` / `--apply`；回滚 APK 必须使用原签名，且 versionCode 不低于当前安装版本，具体基线由本次发布包决定。设备、原始文件和 archive 必须保持可访问。
 
 ## 捕获层来源
 
 `layer scan|status|select` 管理来源选择；来源切换需先解除附加。详情见 [LAYER_SOURCES.md](LAYER_SOURCES.md)。
 
-## 安装修复
+## 日志目录
 
 四类日志（agent / collect / control / runtime）落盘在 App 可见的 `Android/media/com.rdcparasite.console/files/logs/`（写入走 `/data/media/0` lower 路径，0755/0644，免 root 可读；存储不可用窗口回退到模块数据目录 logs/）；status / overview 的 `module` 对象与 about 的 `module_details` 新增 `log_dir`（/sdcard 视图路径）。
 
 ## 安装修复
 
-v0.11.0 / App 0.7.0+7 新增 `capabilities.repair_install`、`repair start|status|cancel|cleanup` 命令族，status 的 targets[] 与 overview 的 active target 新增 `install` 探测对象（fs / installer / pairip）；arm 对增量安装目录快速失败并输出 `install_incremental` 错误码。协议、状态机与回滚边界见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。
+API 4 增加 `capabilities.repair_install`、`repair start|status|cancel|cleanup` 命令族，status 的 targets[] 与 overview 的 active target 新增 `install` 探测对象（fs / installer / pairip）；arm 对增量安装目录快速失败并输出 `install_incremental` 错误码。协议、状态机与回滚边界见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。

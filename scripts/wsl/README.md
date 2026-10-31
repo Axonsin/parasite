@@ -1,5 +1,7 @@
 # Parasite Android ARM64 原生产物：WSL2 / x86_64 Linux
 
+> 规范文档见 [docs/guides/BUILD.md](../../docs/guides/BUILD.md)；本文件是实现细节。当前流程只构建捕获层，不构建 `module/src` 下的原生工具。
+
 本目录用于 x86_64 Linux 主机（WSL2 即可）。`scripts/lima/` 面向 Apple Silicon：它用 Apple VZ 起 ARM64 Ubuntu 虚拟机，再把 Ubuntu 20.04 `linux/amd64` 容器跑在 Rosetta 上，因为 Linux x86_64 的 NDK 在 ARM 主机上不能直接执行。x86_64 主机上同一个 NDK 可以原生运行，所以这里只需要一个普通的 Linux 用户环境。
 
 两条路径共用 `scripts/lima/downloads.sha256` 里的版本与校验值，产物一致（同一 NDK r16b、CMake 3.25.3、LLVM 4.0.1、API 23）。
@@ -52,6 +54,8 @@ bash scripts/build_module_zip.sh
 ```
 
 `package.sh` 产出 `$EXPORT/artifacts/` 下的完整与 strip 两个 SO，并生成 `$EXPORT/BUILD_INFO.json`；`--install` 会把 strip 后的层写进 `tools/libVkLayer_GLES_RenderDoc_patched.so`、记录写进 `tools/BUILD_INFO.json`，随后用仓库原有的打包脚本生成模块 zip。
+
+**注意**：`package.sh` 只处理层 SO 和 BUILD_INFO，不构建也不导出 `rdoc-trigger` / `rdoc-capture` / `rdoc-control` / `rdoc-layer`。改了原生工具源码时，按 [BUILD.md](../../docs/guides/BUILD.md) 第 7 节单独构建并复制到 `module/bin/`。
 
 strip 使用 NDK 自带的 `aarch64-linux-android-strip --strip-unneeded`：只去调试节，所有已分配节与 Build ID 保持不变，`stage_build_info.py` 会用 `BUILD_INFO.json` 里的 sha256 校验这一步的结果。
 

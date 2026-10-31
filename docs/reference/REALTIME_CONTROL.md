@@ -1,6 +1,6 @@
-# Parasite v0.10.0 / App 0.6.0+6
+# 实时请求通道
 
-API 4 和 RenderDoc Target Control 协议 9 保持不变。捕获 SO 未修改。v0.10.0 声明 `capabilities.realtime_control=true`；新 App 在实时服务就绪时使用独立通道，旧 App、CLI、WebUI 仍使用原同步命令并等待最终结果。
+> 行为参考。版本以 `module/module.prop`、`app/pubspec.yaml` 为准。API 4 和 RenderDoc Target Control 协议 9 保持不变；捕获 SO 未修改。模块声明 `capabilities.realtime_control=true`；新 App 在实时服务就绪时使用独立通道，旧 App、CLI、WebUI 仍使用原同步命令并等待最终结果。
 
 ## 请求与状态
 
@@ -34,6 +34,4 @@ Android 冻结目标进程时，轻量状态通过 cgroup.events 和 wchan 报�
 
 ## 构建环境
 
-本轮新增 Flutter 3.47.7 / Dart 3.13.5，目录 `C:\Users\Admin\Desktop\Projects\parasite\local\toolchain\flutter`；其 `bin` 已加入用户 PATH，重开终端生效，系统 PATH 未修改。复用 Android Studio JBR 与既有 Android SDK/NDK；Gradle 自动补充 android-36 和 build-tools 36.0.0。WSL Ubuntu 安装 build-essential、clang-format、zlib1g-dev 用于 Linux 回归，不参与 APK 签名。
-
-原生控制器用现有 NDK 30.0.16248370，目标 aarch64-linux-android26，静态编译并开启 `-Wall -Wextra -Werror`。NDK 23 静态产物在该设备被 Bionic 的 TLS 对齐检查拒绝，本轮改用 NDK 30；旧捕获 SO 及其他原生工具不重编译。APK 使用仓库原发布密钥，同签名覆盖安装。Windows 可使用本地 Flutter 的 flutter.bat；模块包使用 scripts/build_module_zip.sh 构建。
+App 构建、工具链和产物见 [BUILD.md](../guides/BUILD.md)。原生控制器当前使用 NDK 30.0.16248370、目标 `aarch64-linux-android26` 静态编译，并开启 `-Wall -Wextra -Werror`。旧 NDK 23 静态产物在该设备被 Bionic 的 TLS 对齐检查拒绝，不要用旧工具链重建控制器。APK 使用仓库原发布密钥，同签名覆盖安装；模块包使用 `scripts/build_module_zip.sh` 构建。

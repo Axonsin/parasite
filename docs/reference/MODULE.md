@@ -1,8 +1,8 @@
-> 当前 v0.8.0 / API 4 的文件身份、锁与删除接口见 [API_4.md](API_4.md)，持续连接和实例选择见 [LIVE_TARGET_CONTROL.md](LIVE_TARGET_CONTROL.md)。以下保留旧版本说明。
+# Parasite 模块
 
-# Parasite 模块 v0.5.0（API 3）
+> 行为与接口参考。版本、命令和默认配置以 `module/module.prop`、`module/bin/rdoc.sh` 为准；构建见 [BUILD.md](../guides/BUILD.md)，安装、升级与卸载见 [INSTALL.md](../guides/INSTALL.md)。
 
-模块提供 root agent、捕获层部署、截帧、文件工具、WebUI 和 action 菜单。App 0.2.0+2 配合 API 3；原 API 2 命令与 JSON 字段继续兼容。未附加时不投送层、不设置捕获属性；`service.sh` 仅在配置 `agent=1` 时启动代理。
+模块提供 root agent、捕获层部署、截帧、文件工具、WebUI 和 action 菜单。未附加时不投送层、不设置捕获属性；`service.sh` 仅在配置 `agent=1` 时启动代理。
 
 ## 安装与目录
 
@@ -18,16 +18,16 @@ CLI：`rdoc.sh compat-set PACKAGE hook_policy auto` 或
 `/data/adb/parasite/compat/PACKAGE`，不会作为 shell 脚本执行；更新模块保留配置。
 附加时生成应用 lib 目录中的 `parasite-compat.conf`，层在启动注册 hooks 时读取。
 
-API 3 增加 `capabilities.compatibility` 与 `status.compatibility`，旧客户端继续兼容。
+API 接口增加 `capabilities.compatibility` 与 `status.compatibility`，旧客户端继续兼容。
 状态区分所选策略、实际投送文件和当前 PID 的运行日志。`runtime_hook` 为 `short`、`inline`、
 `fallback` 或 `unknown`；`engine_capture=observed` 仅表示当前引擎注入和层初始化日志已出现——
 Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据 `Initialising Android GLES layer`
 加 OpenGLES capturer 注册（GLES 经 EGL 加载器装载，不产生 VKINJECT 记录）——不代替 RDC 回放验收。
 `graphics_api` 标注证据来源（`vulkan` / `gles` / `unknown`）。没有记录时显示尚未确认，不能据配置推断成功。
 
-`bash scripts/build_module_zip.sh` 生成 `local/parasite_v0.5.0.zip`，在 KSU / SukiSU 管理器安装。配置位于模块外的 `/data/adb/parasite/config.sh`，更新保留已有配置。
+`bash scripts/build_module_zip.sh` 生成 `local/parasite_<module version>.zip`，在 KSU / SukiSU 管理器安装。配置位于模块外的 `/data/adb/parasite/config.sh`，更新保留已有配置。
 
-常规模块安装先放入 `modules_update`，重启后生效。也可以直接热更新运行目录：停止 agent → 复制文件 → 校验权限 / 哈希，再启动，避免执行中替换脚本。默认不备份；只有当用户需要回滚保险时，先说明并征得同意再备份。
+安装、升级、热更新和卸载见 [INSTALL.md](../guides/INSTALL.md)。热更新默认不备份；只有用户需要回滚保险时，先说明并征得同意再备份。
 
 | 路径 | 用途 |
 | --- | --- |
@@ -47,7 +47,7 @@ Vulkan 侧依据 `VKINJECT` 引擎记录加 Vulkan 层初始化，GLES 侧依据
 
 WebUI 首页仅显示模块版本、当前目标、附加状态、目标进程及 root 代理状态，主入口为“打开 Parasite 应用”。“备用与维护”二级页面提供目标选择、附加、即时解除（会结束目标进程）、启动、固定 1 帧截取，以及代理启停和开机配置。诊断详情展开后才读取完整状态及最近 120 行日志。目标登记记录保留；WebUI 不再管理 RDC、移除目标或编辑高级启动配置。日常操作统一使用 Flutter 应用。
 
-首页及基础刷新使用只读 `rdoc.sh overview`（API 3，`capabilities.overview=true`），直接经过管理器执行，不依赖 root 代理。返回 `module.version`、`active_target`、`armed`、单个 `target`（`package/installed/deployed/pid`）、`agent`（`enabled/running/pid`）和 `app.installed`。`armed` 沿用模块整体附加语义；当前目标部署情况单列在 `target.deployed`。此接口不计算 SO 哈希、不枚举 RDC、不解析捕获日志或图形报告；`status` 与 `control` 原接口保持兼容。WebUI 与脚本须配套升级。
+首页及基础刷新使用只读 `rdoc.sh overview`（`capabilities.overview=true`），直接经过管理器执行，不依赖 root 代理。返回 `module.version`、`active_target`、`armed`、单个 `target`（`package/installed/deployed/pid`）、`agent`（`enabled/running/pid`）和 `app.installed`。`armed` 沿用模块整体附加语义；当前目标部署情况单列在 `target.deployed`。此接口不计算 SO 哈希、不枚举 RDC、不解析捕获日志或图形报告；`status` 与 `control` 原接口保持兼容。WebUI 与脚本须配套升级。
 
 WebUI 首次进入、手动刷新及操作完成时查询概览，不进行周期轮询。失败保留并标记上次状态，禁用依赖有效状态的操作，但代理维护入口仍可使用；超时不重发写操作。应用未安装时展示配套 APK 安装说明。打开应用仅启动 `com.rdcparasite.console/.MainActivity`，不会自动附加或启动代理。
 
@@ -70,12 +70,13 @@ action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作�
 
 `prop` 使用层的 `debug.rdoc.capturenow`；`socket` 连接抽象 Unix socket `@renderdoc_<port>`（协议 9）。流协议 chunk 64 字节对齐，握手与触发必须分开写入；详见 `src/rdoc_trigger.c`。auto 优先 socket（与悬浮窗实时路径同口径），socket 未产出且层支持属性时才回退；属性模式主要供 adb 手动截帧调试。游戏必须持续出帧。
 
-## API 3
+## 常用命令
 
-以下命令在设备以 root 运行，前缀为 `sh /data/adb/modules/parasite/bin/rdoc.sh`。App 使用参数数组，不拼接文件名或 Activity 的 shell 字符串。
+以下为常用入口；完整命令、参数和返回字段以 [API_4.md](API_4.md) 的「操作命令」为准。命令在设备以 root 运行，前缀为 `sh /data/adb/modules/parasite/bin/rdoc.sh`。App 使用参数数组，不拼接文件名或 Activity 的 shell 字符串。
 
 ```sh
 status
+overview
 about
 control arm
 control disarm
@@ -84,22 +85,13 @@ arm
 launch
 trigger 1 auto
 disarm
-set launch_activity ''
-launch-info com.example.game
-launch-set com.example.game 'com.example.game/.MainActivity'
-launch-set com.example.game ''
 target-add com.example.game
 select-target com.example.game
-target-remove com.example.game
+launch-info com.example.game
+launch-set com.example.game 'com.example.game/.MainActivity'
 agent start
 agent stop
 agent status
-capture delete PACKAGE media NAME.rdc
-capture delete-all PACKAGE
-capture thumbnail PACKAGE media NAME.rdc APP_PRIVATE_EXISTING_JPG
-capture export-start PACKAGE media NAME.rdc APP_PRIVATE_EXISTING_PART UUID
-capture export-status UUID
-capture export-cancel UUID
 diagnostics
 ```
 
@@ -107,9 +99,9 @@ diagnostics
 
 App 的启动 Activity 编辑器位于控制卡片中，空值灰字展示真实默认组件，下方“使用额外启动参数”开关默认关闭，开启后才展示参数框；开关、参数与 Activity 共用保存并按应用恢复，关闭保留参数但启动不传递；未记录启用状态的旧配置也默认关闭；“恢复自动入口”只重置 Activity，保留额外参数；存在草稿时，切换或启动前需保存、放弃或取消。输入框右侧的选择图标通过 Android PackageManager 扫描该应用声明的全部 Activity（含别名和内部入口）；灰黑渐变遮罩上的窗口支持搜索、标记默认入口和禁用已停用项。选择仅填写草稿，不会启动应用或自动保存。
 
-产物身份为包名＋来源 `media|data`＋文件名。status 保留 name / size / mtime，新增 package / origin / path；config 返回完整设置、active_target、collect；agent 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。
+产物身份以持久化 `capture_id` 为主；`status` 同时保留 `name` / `size` / `mtime` / `package` / `origin` / `path`。`config` 返回完整设置、`active_target`、`collect`；`agent` 返回实际进程状态。名称允许空格 / 引号，拒绝路径分隔符、遍历路径和非 RDC。完整规则见 [API_4.md](API_4.md)。
 
-产物归集：模块默认（`collect=1`）把抓帧完成的 RDC 从目标应用自己的 RenderDoc 目录移动到控制端自己的 `/sdcard/Android/media/com.rdcparasite.console/files/RenderDoc`，让所有游戏的产物集中在一处。移动是 `/data/media/0` 内的同分区重命名，瞬时完成，大小不变；冲突时保留较新副本。quick 模式（status 与 agent 每 15 秒）只移动超过一分钟的文件，因此不会与 trigger 的"新产物出现"判定竞争；full 模式（trigger 成功后、`rdoc.sh collect`）额外等待文件大小稳定。归集后的产物 package 从文件名前缀（RenderDoc 命名 `<包名>_<日期>_<时间>_frame<N>.rdc`）解析回目标包名，origin 仍报 `media`，协议字段不变。`capture delete / thumbnail / export-start` 的路径解析按"归集目录 → 目标 media → 目标 data"顺序命中，导出重试继续可用；delete-all 同步清理归集目录中该包名的产物。包名校验只做字符合法性，不要求在目标列表内——控制端时间线会列出后续从配置移除的目标的产物，其删除 / 缩略图 / 导出必须仍然可用。游戏目录始终保持兜底枚举，移动失败的产物不会丢失；`set collect 0` 可整体停用归集。归集目录属于控制端应用，App 卸载时被系统一并删除；层日志 `RenderDoc_app_*.log` 仍留在各游戏目录（compat_status 从那里读最新一份）——不迁移、只清理：超过 `layer_log_keep` 天（默认 7）的旧日志在解除附加成功后与开机时由 `layer_log_sweep` 删除（`rdoc.sh layer-logs` 可手动触发），每个目录始终保留最新一份，覆盖范围是当前目标与 catalog 登记过的全部包名，`set layer_log_keep 0` 关闭。
+产物归集：默认 `collect=1` 会把完成的 RDC 从目标应用自己的 RenderDoc 目录移动到控制端媒体目录，使用同分区重命名，冲突时保留较新副本；游戏目录始终兜底枚举，移动失败的产物不会丢失。归集、索引、删除、缩略图与导出的完整规则见 [API_4.md](API_4.md)。层日志按 `layer_log_keep` 清理，每个目录始终保留最新一份。
 
 status 新增 `capabilities.fast_control=true`。`control arm|disarm` 与原命令执行相同操作、共用互斥锁，并在同一响应返回 `{"code":退出码,"output":"命令输出","state":{"armed":布尔值,"targets":[实际目标状态],"props":实际属性}}`；即使操作失败，也以响应中的实际状态更新界面。`control state` 只读轻量状态。控制响应不计算 SO 哈希、枚举产物或扫描 logcat，App / WebUI 合并这些实时字段并保留原完整快照；未声明能力的旧模块使用原命令。
 
@@ -125,33 +117,22 @@ export-start 立即返回 job ID，长期复制不占用 agent。App 提供持�
 
 ## 原生工具构建与回放
 
-使用当前 RenderDoc 源码和同版本 SO。本机已验证的 WSL 工具链是 NDK r16b clang / libc++_static / arm64-v8a / android-23：
-
-```sh
-cmake -S /mnt/d/Projects/rdc_parasite/module/src -B /home/danny/rdoc-helper-libcxx \
-  -DCMAKE_TOOLCHAIN_FILE=/home/danny/android-ndk-r16b/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_static \
-  -DCMAKE_BUILD_TYPE=Release -DRENDERDOC_SOURCE=/mnt/d/Projects/renderdoc \
-  -DRENDERDOC_LIBRARY=/home/danny/build-android-arm64/lib/libVkLayer_GLES_RenderDoc.so
-cmake --build /home/danny/rdoc-helper-libcxx -j4
-```
-
-设备示例：
+构建命令、工具链矩阵和工具与层 SO 的配对要求见 [BUILD.md](../guides/BUILD.md) 第 7 节。设备回放示例：
 
 ```sh
 LD_LIBRARY_PATH=/data/adb/modules/parasite/tools \
   /data/adb/modules/parasite/bin/rdoc-capture verify /path/capture.rdc /data/local/tmp/replay.png
 ```
 
-完整验证包含 OpenFile → OpenCapture → 枚举绘制动作 → 首 / 中 / 末绘制事件 → 末尾颜色输出纹理读回 → PNG。当前 Adreno 830 已通过历史和本轮新 RDC，具体事件与证据见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)。PC NVIDIA 缺 QCOM 扩展，不作为本轮回放环境。
+完整验证包含 OpenFile → OpenCapture → 枚举绘制动作 → 首 / 中 / 末绘制事件 → 末尾颜色输出纹理读回 → PNG。当前 Adreno 830 已通过历史和本轮新 RDC，具体事件与证据见 [VALIDATION_0.5.0.md](../reports/VALIDATION_0.5.0.md)。PC NVIDIA 缺 QCOM 扩展，不作为本轮回放环境。
 
-当前层 SHA-256 为 `46d9d76c5c5ececb09590d9a98ad6b3c5a1f1c364fae4f2be6001fa9dcbe1fce`，Build ID 为 `7f4f95c64e39398c63bb1a1aa46d54a377f291f1`。已补全 Unity 的全局 Vulkan 入口查询注入，实机验证见 [终末地修复报告](TARGET_ENDFIELD_2026-09-30.md)。历史 guard-only 705a14ed 版本另见 RenderDoc 的 HANDLE_GUARD_ANDROID.md。帧生成仍禁用，严格句柄守卫和 optical-flow TODO 保留。
+当前层哈希、Build ID 和构建环境以 `tools/BUILD_INFO.json` 与实际 `sha256sum` 为准，不在本文固定。已补全 Unity 的全局 Vulkan 入口查询注入，实机验证见 [终末地修复报告](../games/endfield/TARGET_ENDFIELD_2026-09-30.md)。帧生成仍禁用，严格句柄守卫和 optical-flow TODO 保留。
 
-维护状态、备份规则和剩余旧系统验证见 [TODO.md](TODO.md)。删除前先备份并校验，不能用删除代替本轮交付收尾。
+维护状态、备份规则和剩余旧系统验证见 [TODO.md](../TODO.md)。删除前先备份并校验，不能用删除代替本轮交付收尾。
 
 ## 关于接口与构建记录
 
-`status.capabilities.about=true` 表示支持只读 `about` 命令；API 仍为 3，原有字段与控制流程兼容。`about` 返回 schema 1：`status` 是本次完整状态；`module_details` 包含名称、versionCode、作者、配置目录；`environment` 包含内核、SELinux 和有来源标注的 GLES 系统报告。构建记录以 `build_info_base64` 返回，避免多行 JSON 破坏 shell 的外层响应，`build_record_state` 为 present / missing / unreadable / invalid_size。读取大小限制为 256 KiB，记录从不作为 shell 配置执行。
+`status.capabilities.about=true` 表示支持只读 `about` 命令；API 保持 4，原有字段与控制流程兼容。`about` 返回 schema 1：`status` 是本次完整状态；`module_details` 包含名称、versionCode、作者、配置目录；`environment` 包含内核、SELinux 和有来源标注的 GLES 系统报告。构建记录以 `build_info_base64` 返回，避免多行 JSON 破坏 shell 的外层响应，`build_record_state` 为 present / missing / unreadable / invalid_size。读取大小限制为 256 KiB，记录从不作为 shell 配置执行。
 
 `diagnostics --app-summary-base64 <摘要>` 可附加 App 的信息快照；参数采用单行 Base64，兼容代理的一行一个参数协议，模块只解码为文本，不执行内容。摘要参数限制约 64 KiB；旧模块继续使用无参数 diagnostics。
 

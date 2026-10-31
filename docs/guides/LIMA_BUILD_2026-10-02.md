@@ -1,5 +1,7 @@
 # Lima + Rosetta 构建和真机验收（2026-10-02）
 
+> 2026-10-02 历史环境快照。当前构建入口见 [BUILD.md](BUILD.md)；本文的版本、哈希和设备状态只代表当时，不要当作当前值。
+
 状态：全部验收通过。设备保留新版完整符号 SO 和匹配工具；已恢复原来的终末地目标配置、未附加状态与运行中的 agent，两款游戏已停止。
 
 ## 可重复编译环境
@@ -46,7 +48,7 @@ RenderDic 基于 `dba8fba01dd148b6f1386b750a1f9c1f8f3c0e8c`，Parasite 基于 `0
 
 ## 本机证据与使用
 
-构建脚本和说明：[scripts/lima/README.md](../scripts/lima/README.md)。本机编译日志、工具链完整包版本、下载校验值、镜像摘要、ELF 检查、原生测试及增量重启日志均在 `local/lima-build/`；设备测试在 `local/lima-build/verification-20261002/`，游戏各有 RDC、thumbnail/verify 日志、PNG、稳定性采样和 crash/tombstone 清单。
+构建脚本和说明：[scripts/lima/README.md](../../scripts/lima/README.md)。本机编译日志、工具链完整包版本、下载校验值、镜像摘要、ELF 检查、原生测试及增量重启日志均在 `local/lima-build/`；设备测试在 `local/lima-build/verification-20261002/`，游戏各有 RDC、thumbnail/verify 日志、PNG、稳定性采样和 crash/tombstone 清单。
 
 旧版设备备份：`/data/adb/parasite/backups/lima-20261002`；Mac 备份：`local/lima-build/verification-20261002/backup/` 与 `backup.tar`。
 

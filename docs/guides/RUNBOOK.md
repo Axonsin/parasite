@@ -1,6 +1,6 @@
 # RenderDic KSU 截帧 Runbook（联想 TB322FC / Android 15 / NTE 验证）
 
-当前模块 v0.5.0 / App 0.2.0+2 的实现和验收见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)；后续事项见 [TODO.md](TODO.md)。本页保留历史排查记录，旧版待办与版本信息以当前报告为准。
+> 历史排查记录。当前构建见 [BUILD.md](BUILD.md)，安装、升级与回滚见 [INSTALL.md](INSTALL.md)；本页的旧版本、旧哈希和早期 `make renderdoc` 配方不代表当前流程。历史验收见 [VALIDATION_0.5.0.md](../reports/VALIDATION_0.5.0.md)。
 
 目标：在 SukiSU Ultra root 的原厂 Android 15 上，对 release 构建、非 debuggable 的游戏
 （已验证：异环 NTE `com.hottagames.yh.laohu`，UE 引擎 + 腾讯 TP 系保护）做隐藏式截帧。
@@ -221,7 +221,7 @@ GLES 游戏的关键在最后一行：settings 只是门控，EGL 加载器要�
 （如碧蓝航线）里层会因检测到 `EGL_ANDROID_GLES_layers` 而放弃自带 EGL hook，只剩系统
 UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的，多目标按部署名去重逗号列出；
 `rdoc.sh` 的 arm/disarm 已自动设置/清理，截帧触发（prop nonce 与 socket 协议）与产物发现
-对 GLES 均实测可用（2026-10-04，详见 docs/GLES_LAYERS_FIX_2026-10-04.md）。
+对 GLES 均实测可用（2026-10-04，详见 docs/games/azurlane/AZURLANE_GLES_FIX_2026-10-04.md）。
 
 ### layer .so 的放置（关键决策：放游戏自己的 native lib 目录）
 - 位置：`/data/app/~~xxx/com.hottagames.yh.laohu-yyy/lib/arm64/libVkLayer_GLES_RenderDoc.so`
@@ -276,11 +276,11 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
 - Play 商店页验证：显示「开始游戏/卸载」即识别正常；账号成就不受影响；后续 Play 更新由
   商店本尊提交会话，安装来源被写回真实值。**该类应用不可从 TapTap/APKPure 更新**。
 - 手工流程仅适用于 v0.11 之前的模块；v0.11+ 一律走 App 内「修复安装」或
-  `rdoc.sh repair start PKG`，见 [REPAIR_INSTALL.md](REPAIR_INSTALL.md)。
+  `rdoc.sh repair start PKG`，见 [REPAIR_INSTALL.md](../reference/REPAIR_INSTALL.md)。
 
 ## 待办 / 后续
 - [x] **KSU 插件化（2026-09-30）**：`module/` 变成可用模块（WebUI 选目标应用 / 附加 / 启动 /
-  设备端一键截帧），设备端脚本与触发工具实测通过；见 [MODULE.md](MODULE.md)。
+  设备端一键截帧），设备端脚本与触发工具实测通过；见 [MODULE.md](../reference/MODULE.md)。
       剩下的是**界面本身未经人眼确认**：WebUI 只在 PC 上过了 JS 语法检查，需要你在管理器里
       打开看一眼布局与交互。
 - [ ] 用 NDK 构建移植版 hider（Zygisk_renderdochider 的 hide_* 套件，standalone so，
@@ -290,7 +290,7 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
       （full strip 已在 2026-09-29 落地：`-DSTRIP_ANDROID_LIBRARY=On`，见文末「流程固化」）
 - [x] **帧生成外来销毁已定性（2026-09-30）**：SDK 初始化失败后清理未初始化句柄字段。
       两种注入范围均为 19 次调用（9 丢弃 + 10 启发式转发）；这 9 次丢弃可归因泄漏为 0 个对象。
-      守卫保留作兼容缓解，不能视为完整根治；见 [专项报告](NTE_HANDLE_AUDIT_2026-09-30.md)。
+      守卫保留作兼容缓解，不能视为完整根治；见 [专项报告](../games/nte/NTE_HANDLE_AUDIT_2026-09-30.md)。
 - [ ] SDK 上游修复 / 后续版本验证：初始化全部句柄并正确处理失败清理；地址形态守卫仍会转发
       指针形垃圾，不宣称任意运行条件安全。
 - [ ] TP 长时游玩稳定性观察（当前仅 3 分钟判定通过）
@@ -332,10 +332,10 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
 
 ## 本仓库结构
 - `app/` — **手机 App（Parasite，Flutter）**：细分设置 + 悬浮窗；通过模块的 root 侧代理执行
-  `rdoc.sh`（本 ROM 上应用看不到 su）。见 [APP.md](APP.md)
+  `rdoc.sh`（本 ROM 上应用看不到 su）。见 [APP.md](../reference/APP.md)
 - `scripts/build_app.sh` — 构建/签名 APK（`local/parasite.apk`）
 - `module/` — **KSU 插件本体**（WebUI + 设备端脚本 + 触发工具）：选目标应用、附加、启动、
-  一键截帧都在管理器里完成，不需要 PC。详见 [MODULE.md](MODULE.md)
+  一键截帧都在管理器里完成，不需要 PC。详见 [MODULE.md](../reference/MODULE.md)
 - `scripts/build_module_zip.sh` — 打可刷入的模块 zip（`local/parasite_vX.zip`）
 - `tools/libVkLayer_GLES_RenderDoc_patched.so` — fork 补丁构建（arm64，stripped ~28.9MB）。
   构建环境：WSL `~/build-android-arm64`，NDK r16b + interceptor-lib(LLVM 4.0.1)，Makefile 生成器；
@@ -351,7 +351,7 @@ UI（hwui）的 Vulkan 捕获者，无 overlay、无截帧。属性是全局的�
 `module/` 从"模块壳"变成可用插件；PC 侧脚本流程保留不变。同日又加了两样东西：层的
 **属性触发**（`debug.rdoc.capturenow`）与 **overlay 开关**（`debug.rdoc.overlay`），以及给手机
 App 用的 **root 侧代理**（`module/bin/rdoc-agent.sh`，因为这台 ROM 上 susfs 的 `try_umount`
-把 KSU 的 su mount 从应用命名空间里摘掉，应用根本 exec 不到 `su`）。App 侧见 [APP.md](APP.md)。
+把 KSU 的 su mount 从应用命名空间里摘掉，应用根本 exec 不到 `su`）。App 侧见 [APP.md](../reference/APP.md)。
 
 ### 关键事实：target control 在设备上是抽象 unix socket
 
@@ -379,7 +379,7 @@ App 用的 **root 侧代理**（`module/bin/rdoc-agent.sh`，因为这台 ROM �
 `ksud module install` → 手动从 `modules_update/` 提到 `modules/`（KSU 的暂存语义，避免重启）→
 `rdoc.sh status/arm/launch/trigger/disarm` 与 `action.sh` 全部通过；设备端触发产出
 `frame50944.rdc`（585,659,493 字节，文件头 `RDOC`）与 `frame55677.rdc`，未经过 PC。
-细节、配置项、边界与重新构建步骤见 [MODULE.md](MODULE.md)。
+细节、配置项、边界与重新构建步骤见 [MODULE.md](../reference/MODULE.md)。
 
 ## 2026-09-28 深度攻坚更新：QGL GLES-on-VK 真相与 VK 层路线
 
@@ -516,12 +516,12 @@ python scripts/verify_rdc.py <rdc>  # 产物校验；pymodule 从 RDPY_DIR 或 .
 powershell -File scripts/cleanup_nte.ps1   # 每轮收尾必跑：还原属性/settings、删除层 so
 ```
 
-构建（WSL；strip 是链接后的 POST_BUILD 步骤，改了源码要先删产物再构建，否则不会重跑）：
+构建（历史 WSL 工作树配方；当前已由 `scripts/wsl/build.sh` + `scripts/wsl/package.sh` 取代，见 [BUILD.md](BUILD.md)）：
 
 ```
 # 上机测试/排查崩溃（保留 DWARF，~383MB）
 cd ~/build-android-arm64 && source env.sh && make -j12 renderdoc
-# 投送部署（stripped，~21MB；同目录会留 .so.dbg，符号没丢）
+# 投送部署（stripped；当时约 21MB，当前体积以实际产物为准）
 rm -f lib/libVkLayer_GLES_RenderDoc.so lib/libVkLayer_GLES_RenderDoc.so.dbg
 cmake -DSTRIP_ANDROID_LIBRARY=On . && make -j12 renderdoc
 ```
@@ -631,7 +631,7 @@ DESTROYLOG 探针拿到 caller。这条已补进源码 TODO，说明泄漏不是
 需复查时临时改 1，构建未 strip 版本，取完日志恢复 0。原 CREATELOG / DEVICELOG 注释探针保留，DESTROYLOG 已升级；诊断可产生每轮约 100 MB 日志。
 
 详细材料：
-- [专项报告：逐值分类、根因、量化边界、回归及处置](NTE_HANDLE_AUDIT_2026-09-30.md)
+- [专项报告：逐值分类、根因、量化边界、回归及处置](../games/nte/NTE_HANDLE_AUDIT_2026-09-30.md)
 - `scripts/audit_nte_handles.py <完整单进程日志>`：资源配对/统计，存量不等于泄漏。
 - `scripts/check_framegen_constructor.py <原始SDK.so>`：固定 SHA-256 的离线构造验证，依赖 unicorn/pyelftools。
 - 原始日志、SO、rdc、反汇编和 JSON 在 local/，不入 git。

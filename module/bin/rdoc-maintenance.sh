@@ -33,7 +33,7 @@ publish_index() {
 # Keeps only the module's own package-database backups.
 #
 # $DATADIR/backups is shared: repair-install writes packages.xml.bak-<timestamp>
-# there (docs/REPAIR_INSTALL.md), and development snapshots — layer copies,
+# there (docs/reference/REPAIR_INSTALL.md), and development snapshots — layer copies,
 # migration captures — also land in the same directory. This script did not
 # create those, so it must not delete them; the glob below is deliberately
 # narrow for that reason. Names are machine-generated (no spaces), so word

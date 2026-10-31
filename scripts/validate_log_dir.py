@@ -87,8 +87,8 @@ check('module.prop is v0.13.0 / code 14',
       'version=v0.13.0\nversionCode=14' in text('module/module.prop'))
 check('pubspec is 0.7.1+8', 'version: 0.7.1+8' in text('app/pubspec.yaml'))
 check('REALTIME_CONTROL.md documents the log location',
-      'files/logs' in text('docs/REALTIME_CONTROL.md'))
-api4 = text('docs/API_4.md')
+      'files/logs' in text('docs/reference/REALTIME_CONTROL.md'))
+api4 = text('docs/reference/API_4.md')
 check('API_4.md documents log_dir', 'log_dir' in api4)
 
 failed = [name for name, ok in CHECKS if not ok]

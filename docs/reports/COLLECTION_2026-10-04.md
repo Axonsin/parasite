@@ -1,4 +1,4 @@
-> 当前 v0.7.0 / API 4 行为与接口见 [API_4.md](API_4.md)。以下保留旧版本说明；文件身份、协议、锁与删除规则以 API 4 为准。
+> 当前 v0.7.0 / API 4 行为与接口见 [API_4.md](../reference/API_4.md)。以下保留旧版本说明；文件身份、协议、锁与删除规则以 API 4 为准。
 
 # 截帧产物统一归集（2026-10-04）
 
@@ -32,7 +32,7 @@
 
 ## 实机验收（HA29QMVJ，Android 15）
 
-部署：App `adb install -r` 覆盖安装；模块按 docs/MODULE.md 规程热更新（备份 `module-v0.5-bin-backup-20261004` → 停 agent → 推送 rdoc.sh / rdoc-files.sh / rdoc-agent.sh / module.prop → sha256 校验 → 启 agent），免重启。
+部署：App `adb install -r` 覆盖安装；模块按 docs/reference/MODULE.md 规程热更新（备份 `module-v0.5-bin-backup-20261004` → 停 agent → 推送 rdoc.sh / rdoc-files.sh / rdoc-agent.sh / module.prop → sha256 校验 → 启 agent），免重启。
 
 | 项目 | 结果 |
 |---|---|

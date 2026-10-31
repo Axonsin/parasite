@@ -1,6 +1,6 @@
 # 实时连接与实例选择
 
-模块 v0.8.0（API 4）与 App 0.4.0+4 使用现有 RenderDoc 1.46 捕获层的 target-control 协议 9。新增静态 ARM64 工具 `rdoc-control`，不修改捕获 SO。Android 支持范围仍为 API 26+。
+> 行为参考。版本以 `module/module.prop`、`app/pubspec.yaml` 为准。模块与 App 使用现有 RenderDoc 1.46 捕获层的 target-control 协议 9；新增静态 ARM64 工具 `rdoc-control`，不修改捕获 SO。Android 支持范围仍为 API 26+。
 
 ## 悬浮窗
 
@@ -14,7 +14,7 @@
 
 API 项保留 `presenting`、`supported` 与 `supportMessage`。同时上报 Vulkan 与 GLES 不能证明“Vulkan 管线、GLES 最终混合”等执行顺序；单个 API 上报也不足以断言应用完全没有使用另一 API。界面展示协议事实，不给出未经验证的混合管线结论。
 
-收起为气泡会继续维持连接。关闭悬浮窗会释放它拥有的连接；已经接受的捕获等全部请求帧结束后再释放。通过命令行创建的手动连接不随悬浮窗关闭。App 独立线程每 5 秒更新租约，15 秒未更新则释放；租约不经过串行 root agent，长捕获不会阻塞更新。v0.10.0 使用设备单调时钟，前台恢复先续租；设备日期变化不会使租约失效。旧租约格式继续兼容。
+收起为气泡会继续维持连接。关闭悬浮窗会释放它拥有的连接；已经接受的捕获等全部请求帧结束后再释放。通过命令行创建的手动连接不随悬浮窗关闭。App 独立线程每 5 秒更新租约，15 秒未更新则释放；租约不经过串行 root agent，长捕获不会阻塞更新。实时控制使用设备单调时钟，前台恢复先续租；设备日期变化不会使租约失效。旧租约格式继续兼容。
 
 ## 专用命令
 
@@ -58,6 +58,6 @@ target release SESSION
 
 `scripts/test_native_control.py` 使用真实解析器验证分包、粘包、历史通知、API 字段、占用与接管、会话过期、总超时、租约关闭、多帧及文件失败。`scripts/test_target_discovery.py` 验证实际 procfs 发现与停止接单。Flutter/WebUI 回归验证绑定会话失败后不触发全局回退。
 
-`scripts/build_target_fixture.py` 构建临时双窗口 GLES 与独立子进程夹具。`scripts/validate_live_targets.py` 验证后端窗口红/绿轮换、多进程选择、实际捕获和恢复；`scripts/validate_live_overlay.py` 验证真实悬浮窗、接管确认、气泡租约和当前 Vulkan 游戏截帧；`scripts/validate_live_inflight.py` 验证关闭服务后已接受的十帧捕获完整结束。脚本仅清理本轮新建文件并恢复原配置。
+`scripts/build_target_fixture.py` 构建临时双窗口 GLES 与独立子进程夹具。`scripts/archive/v0.12-cleanup/validate_live_targets.py` 验证后端窗口红/绿轮换、多进程选择、实际捕获和恢复；`scripts/validate_live_overlay.py` 验证真实悬浮窗、接管确认、气泡租约和当前 Vulkan 游戏截帧；`scripts/archive/v0.12-cleanup/validate_live_inflight.py` 验证关闭服务后已接受的十帧捕获完整结束。脚本仅清理本轮新建文件并恢复原配置。
 
-发布包保留逐项结果、截图、产物哈希和旧版本回滚包。回滚 APK 使用原签名及与新 App 相同的 versionCode，避免依赖降级安装。`scripts/rollback_live_release.py --bundle PATH` 默认只校验，添加 `--apply` 才停止服务、隔离当前状态、恢复基线并覆盖安装回滚 APK；RDC 独立备份路径记录在 `baseline.json`，回滚前必须能够读取。API 26–28 的本轮新增悬浮窗流程未做旧系统真机覆盖。
+发布包保留逐项结果、截图、产物哈希和旧版本回滚包。回滚 APK 使用原签名及与当前 App 一致的 versionCode（不得低于当前安装版本），避免依赖降级安装。`scripts/archive/v0.12-cleanup/rollback_live_release.py --bundle PATH` 默认只校验，添加 `--apply` 才停止服务、隔离当前状态、恢复基线并覆盖安装回滚 APK；RDC 独立备份路径记录在 `baseline.json`，回滚前必须能够读取。API 26–28 的本轮新增悬浮窗流程未做旧系统真机覆盖。

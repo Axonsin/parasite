@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # repair worker: reinstall a Play streamed (incremental-fs) app through a pm install session so
 # its lib dir becomes writable again, then restore the installer attribution for PairIP apps.
-# Created by rdoc.sh repair start; polled via repair status; see docs/REPAIR_INSTALL.md.
+# Created by rdoc.sh repair start; polled via repair status; see docs/reference/REPAIR_INSTALL.md.
 MODDIR=$1; DATADIR=$2; JOBDIR=$3; TMPD=$4
 PATH=/system/bin:/system/xbin:/data/adb/ksu/bin:$PATH
 export PATH

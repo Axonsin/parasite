@@ -1,4 +1,6 @@
-# 安装修复（v0.11.0 / API 4）
+# 安装修复（API 4）
+
+> 入口与操作步骤见 [INSTALL.md](../guides/INSTALL.md) 的「安装修复」一节；本文记录状态机、错误码与回滚边界。
 
 Google Play 的流式安装把应用目录挂在 incremental-fs 上：该文件系统拒绝任何文件创建（root 也不例外），附加时层文件无法复制进应用 lib 目录。修复方式是把设备上已安装的 APK 重新喂给 pm install 会话做一次完整覆盖安装——新目录落在普通文件系统上，数据保留、无需重新下载。带 PairIP 启动校验的应用（如 com.studioside.starMain）在安装来源不是 com.android.vending 时会自杀于 `com.pairip.licensecheck.LicenseActivity`，因此非商店来源的重装还必须把安装来源恢复为商店值。
 

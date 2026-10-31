@@ -1,4 +1,6 @@
-# 捕获层来源（v0.9.0 / API 4）
+# 捕获层来源
+
+> 行为参考。版本与能力以 `module/bin/rdoc-layer.sh`、`tools/BUILD_INFO.json` 和实际 `status.layer_selection` 为准。构建见 [BUILD.md](../guides/BUILD.md)。
 
 设置中的捕获层来源只有两种：bundled 使用随模块分发的 fork；extended 使用 Android 设备安装的 RenderDocCmd ARM64 层。来源选择要求所有目标解除附加、主进程及子进程退出、控制连接断开。来源切换不自动重启游戏。
 

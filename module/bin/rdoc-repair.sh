@@ -4,7 +4,7 @@
 # which materialises a normal directory. PairIP apps additionally kill themselves at launch
 # when the recorded installer is not com.android.vending, so after such a reinstall the
 # installer attribution is restored from a packages.xml edit made while the framework is
-# stopped (backup kept under $DATADIR/backups). See docs/REPAIR_INSTALL.md.
+# stopped (backup kept under $DATADIR/backups). See docs/reference/REPAIR_INSTALL.md.
 
 REPAIR_JOBS=$DATADIR/repair-jobs
 REPAIR_TMP=$DATADIR/repair-tmp

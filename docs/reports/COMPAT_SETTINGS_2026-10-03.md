@@ -11,7 +11,7 @@ Flutter 设置页增加折叠的「高级兼容设置」，显示当前包名，
 
 状态明确区分所选配置与当前进程的日志证据：实际投送文件、PID、实际策略、短入口/常规 inline/PLT 回退，以及 Unity 注入和层初始化是否已观察到。缺失记录为 unknown，不能根据设置值显示成功。快速控制回复同步更新兼容状态，避免解除后继续显示旧进程结果。
 
-本轮一起提交此前的短入口与缓存指针处理、GFL2 lazy-memory 修复、沙箱跳过及 ZZZ 部署名称修复。历史证据见 `CAPTURE_COMPAT_2026-10-02.md` 和 `ZZZ_STARTUP_FIX_2026-10-02.md`。
+本轮一起提交此前的短入口与缓存指针处理、GFL2 lazy-memory 修复、沙箱跳过及 ZZZ 部署名称修复。历史证据见 `docs/games/gfl2/GFL2_ZZZ_CAPTURE_COMPAT_2026-10-02.md` 和 `docs/games/zzz/ZZZ_STARTUP_FIX_2026-10-02.md`。
 
 ## 验证
 
