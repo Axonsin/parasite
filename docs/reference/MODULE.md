@@ -72,7 +72,7 @@ action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作�
 
 ## 常用命令
 
-以下为常用入口；完整命令、参数和返回字段以 [API_4.md](API_4.md) 的「操作命令」为准。命令在设备以 root 运行，前缀为 `sh /data/adb/modules/parasite/bin/rdoc.sh`。App 使用参数数组，不拼接文件名或 Activity 的 shell 字符串。
+以下为常用入口；完整命令、参数和返回字段以 [CLI.md](CLI.md) 和 [API_4.md](API_4.md) 的「操作命令」为准。命令在设备以 root 运行，前缀为 `sh /data/adb/modules/parasite/bin/rdoc.sh`。App 使用参数数组，不拼接文件名或 Activity 的 shell 字符串。
 
 ```sh
 status

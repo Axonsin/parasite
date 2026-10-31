@@ -64,7 +64,7 @@
 ## 进阶
 
 ### 1. 命令行交互 (CLI)
-除了使用app回放，还可以通过 ADB Shell 或终端执行 `rdoc.sh` 可完全脱离 GUI 执行所有操作。安装与升级步骤见 [docs/guides/INSTALL.md](docs/guides/INSTALL.md)。
+除了使用app回放，还可以通过 ADB Shell 或终端执行 `rdoc.sh` 可完全脱离 GUI 执行所有操作。完整命令索引见 [docs/reference/CLI.md](docs/reference/CLI.md)；安装与升级步骤见 [docs/guides/INSTALL.md](docs/guides/INSTALL.md)。
 ```sh
 # 查看当前状态与概览
 sh /data/adb/modules/parasite/bin/rdoc.sh overview

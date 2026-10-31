@@ -177,7 +177,7 @@ adb shell dumpsys package com.rdcparasite.console | grep -E 'versionName|version
 | App 签名 | 原 release 证书 |
 | `about.build_record_state` | `present`（有构建记录时） |
 
-如果 App 显示读不到模块状态，先确认模块已安装、agent 已运行、`status` 返回当前 API；必要时执行 `rdoc.sh agent start`。
+如果 App 显示读不到模块状态，先确认模块已安装、agent 已运行、`status` 返回当前 API；必要时执行 `rdoc.sh agent start`。完整命令索引见 [../reference/CLI.md](../reference/CLI.md)。
 
 ## 6. 升级与热更新
 

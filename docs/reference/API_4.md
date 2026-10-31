@@ -10,7 +10,7 @@
 
 ## 操作命令
 
-设备 root 前缀：`sh /data/adb/modules/parasite/bin/rdoc.sh`。
+命令索引与常用流程见 [CLI.md](CLI.md)。设备 root 前缀：`sh /data/adb/modules/parasite/bin/rdoc.sh`。
 
 | 操作 | 命令 |
 | --- | --- |

@@ -9,6 +9,7 @@
 | [MODULE.md](reference/MODULE.md) | 模块目录、目标管理、API、配置与附加行为 |
 | [APP.md](reference/APP.md) | App 使用、权限、导出与请求通道 |
 | [API_4.md](reference/API_4.md) | 捕获身份与存储、命令、agent 文件协议、日志目录、安装修复 |
+| [CLI.md](reference/CLI.md) | `rdoc.sh` 命令索引、常用流程与退出约定 |
 | [LAYER_SOURCES.md](reference/LAYER_SOURCES.md) | bundled / extended 捕获层来源与能力矩阵 |
 | [LIVE_TARGET_CONTROL.md](reference/LIVE_TARGET_CONTROL.md) | 悬浮窗持续连接、实例选择与协议 9 |
 | [REALTIME_CONTROL.md](reference/REALTIME_CONTROL.md) | 实时请求通道、broker 与回执 |
