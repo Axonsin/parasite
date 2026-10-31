@@ -6,11 +6,11 @@
 
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v0.10.0-blue.svg" alt="Release" />
+  <img src="https://img.shields.io/badge/Release-v0.13.0-blue.svg" alt="Release" />
   <img src="https://img.shields.io/badge/Android-8.0+_(API_26+)-brightgreen.svg" alt="Android" />
   <img src="https://img.shields.io/badge/Architecture-ARM64--v8a-orange.svg" alt="Architecture" />
-  <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-red.svg" alt="Root Solution" />
-  <img src="https://img.shields.io/badge/RenderDoc-Protocol_9_(v1.44~v1.46+)-blueviolet.svg" alt="RenderDoc Protocol" />
+  <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20SukiSU-red.svg" alt="Root Solution" />
+  <img src="https://img.shields.io/badge/RenderDoc-Protocol_9_(1.46+)-blueviolet.svg" alt="RenderDoc Protocol" />
   <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="License" />
 </p>
 
@@ -18,7 +18,7 @@
 
 ## 项目简介
 
-**Parasite** 结合 **KernelSU 模块** 与 **Flutter 宿主 App**，通过在模块间通信以及使用su权限准备设备环境，调配renderdoc.so，并能在不连接电脑端的情况下完成截帧。
+**Parasite** 结合 **KernelSU 模块** 与 **Flutter 宿主 App**，通过模块间通信和模块的 root 侧代理准备设备环境，调配 renderdoc.so，并能在不连接电脑端的情况下完成截帧。
 
 尤其适合release的裁剪后无插桩包体执行debug操作，便于复现发布包反馈的渲染问题做对比。
 
@@ -42,9 +42,9 @@
 |  | 要求说明 |
 | :--- | :--- |
 | **建议的设备架构** | `AArch64 (ARM64-v8a)` |
-| **Android 版本** | Android 15 |
-| **Root 运行环境** | KernelSU/ SukiSU-Ultra |
-| **必要系统支持** | 设备需至少具备 `resetprop` 工具支持。这个功能在ksu原生自带，在较新的Magisk上也可以使用/ |
+| **Android 版本** | 最低 Android 8.0（API 26）；真机实测 Android 15 |
+| **Root 运行环境** | KernelSU / SukiSU-Ultra（APatch / Magisk 未做真机验收） |
+| **必要系统支持** | 设备需至少具备 `resetprop` 工具支持。KSU 原生自带；Magisk 需确认在 PATH 中 |
 | **PC 回放环境** | RenderDoc 官方 v1.46+ |
 
 建议配合使用的模块：
@@ -53,10 +53,18 @@
 
 ---
 
+## 构建与安装
+
+- 从源码构建 App、模块 ZIP、捕获层和原生工具：[docs/guides/BUILD.md](docs/guides/BUILD.md)
+- 真机安装、升级、热更新、安装修复与回滚：[docs/guides/INSTALL.md](docs/guides/INSTALL.md)
+- 文档总索引：[docs/README.md](docs/README.md)
+
+---
+
 ## 进阶
 
 ### 1. 命令行交互 (CLI)
-除了使用app回放，还可以通过 ADB Shell 或终端执行 `rdoc.sh` 可完全脱离 GUI 执行所有操作。
+除了使用app回放，还可以通过 ADB Shell 或终端执行 `rdoc.sh` 可完全脱离 GUI 执行所有操作。安装与升级步骤见 [docs/guides/INSTALL.md](docs/guides/INSTALL.md)。
 ```sh
 # 查看当前状态与概览
 sh /data/adb/modules/parasite/bin/rdoc.sh overview

@@ -4,6 +4,8 @@
 # usage: bash scripts/build_module_zip.sh [output.zip]
 #   default output: local/parasite_<version>.zip
 #
+# see docs/guides/BUILD.md. This script packages existing binaries; it does not compile them.
+#
 # The zip root must contain module.prop (KernelSU requirement), so the staging copy is the contents
 # of module/ with the layer .so added under tools/. module/src (the trigger's C source, which needs
 # the NDK) is left out - the built binary is already checked in at module/bin/rdoc-trigger.

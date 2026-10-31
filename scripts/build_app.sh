@@ -3,6 +3,8 @@
 #
 # usage: bash scripts/build_app.sh [debug|release]      (default: release)
 #
+# see docs/guides/BUILD.md for prerequisites, signing and toolchain details.
+#
 # Release builds use the original keystore and key.properties tracked in this private repo.
 # Never generate a replacement key: retaining the release identity permits APK upgrade installs.
 set -eu

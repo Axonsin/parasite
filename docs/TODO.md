@@ -1,6 +1,6 @@
-# Parasite v0.5.0 / App 0.2.0+2 交接
+# Parasite 交接与待办
 
-P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)。帧生成按约定保持禁用。
+历史 P0–P4 与真机验证记录见 [VALIDATION_0.5.0.md](reports/VALIDATION_0.5.0.md)；当前版本、构建与安装以源码和 [BUILD.md](guides/BUILD.md)、[INSTALL.md](guides/INSTALL.md) 为准。帧生成按约定保持禁用。
 
 ## 核心洩漏與低 fork 修正（2026-10-13）
 
@@ -23,8 +23,8 @@ P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALID
 - P4：历史及本轮新 RDC 的设备端完整回放（动作执行、纹理读回、PNG 输出）；当前层 / 符号哈希与 Build ID 已对齐。optical-flow 和 stale-handle 的关联 TODO 已保留。
 - 后续 UI 修复：App / WebUI 附加与解除高亮跟随实际状态，点击立即显示处理中；控制响应直接返回状态，移除 App 重复 status 查询并拒绝迟到快照回退。实机 App 请求到响应约 0.5 秒，根命令约 0.6 秒，失败状态与旧模块回退有回归测试。
 - 目标选择器修复：每次打开重新查询启动应用，移除首次受限列表的永久缓存；读取失败显示错误，原生查询记录数量。实机同一进程重复读取 45 个应用，名称 / 包名搜索通过，不新增完整应用查询权限。
-- 终末地捕获修复：补上 `vkGetInstanceProcAddr(NULL, ...)` 路径，Unity 渲染实例实际注入，层 overlay 和 App 按钮截帧通过；终末地 / 异环新 RDC 均完成绘制、纹理读回和 PNG 验证。新 SO 与模块 ZIP 已同步，详情见 [TARGET_ENDFIELD_2026-09-30.md](TARGET_ENDFIELD_2026-09-30.md)。
-- 交付：模块 v0.5.0 / API 3、App 0.2.0+2、匹配 ARM64 工具。当前名称为 Parasite，APK 为 `parasite.apk`；最新安装包与 SHA256SUMS 在 `local/release-parasite/`，使用原 release keystore 覆盖安装。最初 P0–P4 验收文件保留在 `local/release-v0.5.0/`。
+- 终末地捕获修复：补上 `vkGetInstanceProcAddr(NULL, ...)` 路径，Unity 渲染实例实际注入，层 overlay 和 App 按钮截帧通过；终末地 / 异环新 RDC 均完成绘制、纹理读回和 PNG 验证。新 SO 与模块 ZIP 已同步，详情见 [TARGET_ENDFIELD_2026-09-30.md](games/endfield/TARGET_ENDFIELD_2026-09-30.md)。
+- 交付（v0.5.0 历史）：模块 v0.5.0 / API 3、App 0.2.0+2、匹配 ARM64 工具。当时 APK 为 `parasite.apk`，使用原 release keystore 覆盖安装。`local/release-parasite/` 和 `local/release-v0.5.0/` 是 v0.5.0 快照，不是当前安装包；当前产物以本次构建为准。
 
 ## 数据与设备
 
@@ -44,10 +44,12 @@ P0–P4 已实现，Android 15 真机验证记录见 [VALIDATION_0.5.0.md](VALID
 
 ## 维护入口
 
-- [APP.md](APP.md)：App、权限、导出与构建。
-- [MODULE.md](MODULE.md)：API 3、目标、agent、菜单与配置。
-- [VALIDATION_0.5.0.md](VALIDATION_0.5.0.md)：本轮实测矩阵和复现证据。
-- [RUNBOOK.md](RUNBOOK.md)：历史排查；其中旧版本的“未验证 / 待办”以本页为准。
+- [BUILD.md](guides/BUILD.md)：构建 App、模块 ZIP、捕获层与原生工具。
+- [INSTALL.md](guides/INSTALL.md)：安装、升级/热更新、安装修复、卸载与回滚。
+- [APP.md](reference/APP.md)：App 使用、权限、导出与请求通道。
+- [MODULE.md](reference/MODULE.md)：模块目录、API、目标、agent、菜单与配置。
+- [VALIDATION_0.5.0.md](reports/VALIDATION_0.5.0.md)：P0–P4 实测矩阵和复现证据（历史）。
+- [RUNBOOK.md](guides/RUNBOOK.md)：历史排查；其中旧版本的“未验证 / 待办”以本页为准。
 - `D:/Projects/renderdoc/docs/HANDLE_GUARD_ANDROID.md`：当前 SO 与历史守卫版审计。
 
 GitHub 操作、依赖安装前设置 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY 为 `http://127.0.0.1:7897`。测试部署无需重启设备。
@@ -58,7 +60,7 @@ GitHub 操作、依赖安装前设置 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY 为 `
 
 - 修复防御代码未覆盖的真实缺陷：`$_pkg_fs` 笔误、collect pin 失败误计、OverlayService 气泡赋值顺序、AgentClient 第三重 deadline 丢弃晚到响应、customize.sh 缺 rdoc-control 执行位、capture sync 前台空转 9.5 分钟。
 - 删除兼容垫片：API 版本死分支、8 个能力位（fast_control / layer_sources / launch_profiles / repair_install / about / compatibility / realtime_control 及 install 可空）、AgentClient 旧协议探测（v4=false + token 轮换 + -5 报错）、ExportStore 迁移、minSdk 26 恒真分支、模块侧 layer/launch/日志目录三条迁移链路、tombstone 命令（delete / import-layer / shell / scan-layers / capture migrate）、so_file 配置键。
-- C 侧：lease_alive 旧客户端 mtime 兜底、rt_request 与调用方重复的 .req 校验、恒真 range()、抵消的 +8192 条件；rdoc-control 以 NDK r30(30.0.16248370)/android-26 静态重建（-Wall -Wextra -Werror 通过），rdoc-trigger / rdoc-layer 以 NDK r16b/android-23 重建；rdoc-capture 未改动不重编。
+- C 侧：lease_alive 旧客户端 mtime 兜底、rt_request 与调用方重复的 .req 校验、恒真 range()、抵消的 +8192 条件；rdoc-control 以 NDK r30(30.0.16248370)/android-26 静态重建（-Wall -Wextra -Werror 通过；实际 ELF note 曾显示 API 37，后续重建以 `llvm-readelf -n` 核验为准），rdoc-trigger / rdoc-layer 以 NDK r16b/android-23 重建；rdoc-capture 未改动不重编。
 - 收窄吞异常：_consumeCapture try 收窄、OverlayService 六处空 catch 删除、notifyAll 共享通知带日志、repair 解析失败不再静默归无。
 - 去重：Bridge.module 委托 moduleArgs（原生 exec 仅 args 形态）、JSONArray?.objects()/isStatus/captureRejection()/showDirectoryError/try_、json_escape+install_mount_type+resetprop_tool 入 rdoc-platform.sh、验收脚本 make_check/make_wait/make_publish 入 validate_release 共享层、33+ 处未用 import。
 - 轮询：产物页同步进度并入 1s 生命周期定时器；通知 deliver 忙等 500ms→2s、缩略图重试改 10s×3+30s 退避；service.sh 删除开机 20 秒等待。
