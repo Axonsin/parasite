@@ -21,19 +21,46 @@ su -c "sh $SH status"
 约定：
 
 - 退出码 `0` 表示成功；非零表示失败，通常同时输出 `ERROR:` 或 `usage:`。
-- `status`、`overview`、`about`、`control`、`trigger`、`layer`、`target`、`capture list/sync/export-*`、`repair` 以 JSON 为主；`arm`、`disarm`、`launch`、`set`、`agent` 等输出人类可读文本。
+- `status`、`health`、`overview`、`about`、`control`、`trigger`、`layer`、`target`、`capture list/sync/export-*`、`repair` 以 JSON 为主；`arm`、`disarm`、`launch`、`set`、`agent` 等输出人类可读文本。
 - App 使用 API 4 的参数数组和请求 UUID，不解析本文中的人类可读输出。
 
 ## 状态与诊断
 
 | 命令 | 用途 | 详情 |
 | :--- | :--- | :--- |
-| `status` | 完整状态快照：目标、附加状态、层、产物、agent | [API_4.md](API_4.md) |
+| `status` | 完整状态快照：目标、附加状态、层、产物、agent、health | [API_4.md](API_4.md) |
+| `health` | 聚合健康检查 JSON，供脚本和卡片共用 | 本文「模块健康」 |
+| `card` | 刷新模块面板的 `status: <health> · <attach>` / `target: <pkg>` 两行描述 | 本文「模块健康」 |
 | `overview` | 轻量状态，不计算 SO 哈希、不枚举产物 | [MODULE.md](MODULE.md) |
 | `about` | 只读模块、环境和构建记录 | [MODULE.md](MODULE.md) |
 | `diagnostics [--app-summary-base64 <摘要>]` | 生成诊断包到 `/sdcard/Download/rdoc_diag_*.txt` | [MODULE.md](MODULE.md) |
 | `log [N]` | 最近 N 行 runtime 日志（默认 60，最大 2000） | [REALTIME_CONTROL.md](REALTIME_CONTROL.md) |
 | `captures [N]` | 列出目标目录和归集目录的最近 RDC（默认 20） | [API_4.md](API_4.md) |
+
+## 模块健康
+
+`rdoc.sh health` 输出聚合结果，`rdoc.sh card` 用同一结果刷新模块面板：
+
+```json
+{"state":"running","reason":"","checks":{"enabled":true,"agent":true,"api":true,"version":true,"layer":true,"target":true}}
+```
+
+| 条件 | `state` | 卡片文本 |
+| :--- | :--- | :--- |
+| 模块被禁用或标记删除 | `not_running` | `Not running` |
+| agent 未运行，且 `agent=0` 或存在 `agent.stopped` | `not_running` | `Not running` |
+| agent 未运行，但配置 `agent=1` 且没有 stop 标记 | `problems` | `❌ meet some problems` |
+| API、版本、层或目标检查失败 | `problems` | `❌ meet some problems` |
+| 全部通过 | `running` | `✅ success running` |
+
+卡片固定两行：
+
+```text
+status: ✅ success running · ⚪ Not attached
+target: com.Sunborn.SnqxExilium
+```
+
+附加状态单独保留为 `✅ Attached` / `⚪ Not attached`。模块被 KSU 禁用后不会执行 `service.sh`，卡片无法自我更新；此时以管理器的启用开关为准。如果禁用时 agent 仍存活，维护循环会在 30 秒内检测到 `disable` 标记并写入 `Not running`。
 
 ## 目标管理
 

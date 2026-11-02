@@ -13,8 +13,11 @@ CONF=/data/adb/parasite/config.sh
 # catches up, so there is no boot-time wait here either.
 sh "$MODDIR/bin/rdoc.sh" layer-logs >/dev/null 2>&1
 
-[ "$agent" = "1" ] || exit 0
+if [ "$agent" = "1" ]; then
+  # The agent itself tolerates a missing app dir and picks the token up on its
+  # next loop, so there is no boot-time wait here.
+  sh "$MODDIR/bin/rdoc.sh" agent start >/dev/null 2>&1
+fi
 
-# The agent itself tolerates a missing app dir and picks the token up on its
-# next loop, so there is no boot-time wait here.
-sh "$MODDIR/bin/rdoc.sh" agent start >/dev/null 2>&1
+# cmd_agent start refreshes the card; this also covers agent=0 and start failures.
+sh "$MODDIR/bin/rdoc.sh" card >/dev/null 2>&1

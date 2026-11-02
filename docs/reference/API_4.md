@@ -8,6 +8,8 @@
 
 `status`、`overview` 均只读。新文件由 agent 启动/周期同步、截帧结束或显式 `capture sync` 注册；`collect quick` / `collect full [秒]` 归集。扫描覆盖已移除目标的原始目录，操作 ID 不依赖目标仍在配置中。
 
+`status` 新增 `health` 对象：`state` 为 `running` / `problems` / `not_running`，`reason` 为首个失败原因，`checks` 给出 `enabled/agent/api/version/layer/target` 布尔值。`rdoc.sh health` 返回同一对象；`overview` 不包含 health，保持轻量。详见 [CLI.md](CLI.md) 的「模块健康」。
+
 ## 操作命令
 
 命令索引与常用流程见 [CLI.md](CLI.md)。设备 root 前缀：`sh /data/adb/modules/parasite/bin/rdoc.sh`。

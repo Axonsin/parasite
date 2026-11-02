@@ -5,6 +5,8 @@
 # implementation of "what does armed mean". Runs as root (KSU WebUI exec / action.sh / su).
 #
 #   rdoc.sh status              print a JSON snapshot (the WebUI renders this)
+#   rdoc.sh health              print the aggregated module health JSON
+#   rdoc.sh card                refresh the manager card (health + attach + target)
 #   rdoc.sh arm [pkg ...]       deploy the layer into the target app's native lib dir + set props
 #   rdoc.sh disarm [pkg ...]    remove the layer and restore props/settings
 #   rdoc.sh trigger [frames]    ask the in-process layer for a capture (on-device, no PC)
@@ -95,6 +97,8 @@ esac
 
 # the phone app checks this to know which commands/fields it can rely on
 API_VERSION=4
+# Card health expects this API. Bump together with API_VERSION and the App.
+HEALTH_API=4
 
 # ---- defaults, overridden by config.sh -------------------------------------------------------
 
@@ -194,28 +198,127 @@ set_card() {
   _prop=$MODDIR/module.prop
   [ -f "$_prop" ] || return 0
   _desc=$1
-  if grep -q '^description=' "$_prop"; then
-    if ! sed -i "s|^description=.*|description=$_desc|" "$_prop" 2>/dev/null; then
-      # no sed -i on some toybox builds: rewrite through a temp file
-      sed "s|^description=.*|description=$_desc|" "$_prop" > "$_prop.tmp" && mv "$_prop.tmp" "$_prop"
-    fi
-  else
-    echo "description=$_desc" >> "$_prop"
+  _current=$(grep -a '^description=' "$_prop" 2>/dev/null | head -n1)
+  [ "$_current" = "description=$_desc" ] && return 0
+  # Keep the original ownership/mode: this runs as root and replaces the file atomically.
+  _owner=$(stat -c '%u:%g' "$_prop" 2>/dev/null)
+  _mode=$(stat -c '%a' "$_prop" 2>/dev/null)
+  # Rewrite instead of sed: the description carries a literal \n for the manager's
+  # Java-properties parser, and sed would turn it into a real newline and break the file.
+  _tmp=$_prop.tmp.$$
+  {
+    grep -v '^description=' "$_prop" 2>/dev/null || true
+    printf '%s\n' "description=$_desc"
+  } > "$_tmp" 2>/dev/null && mv "$_tmp" "$_prop" || { rm -f "$_tmp"; return 0; }
+  [ -z "$_owner" ] || chown "$_owner" "$_prop" 2>/dev/null
+  [ -z "$_mode" ] || chmod "$_mode" "$_prop" 2>/dev/null
+}
+
+# Aggregate health used by the module card and `rdoc.sh health`.
+# Reuses pid_record_alive (rdoc-locks.sh), layer_overview (rdoc-layer.sh) and app_libdir.
+module_health() {
+  _mh_pkg=${1:-$ACTIVE_TARGET}
+  _mh_state=running
+  _mh_reason=
+  _mh_enabled=true
+  _mh_agent=true
+  _mh_api=true
+  _mh_version=true
+  _mh_layer=true
+  _mh_target=true
+
+  if [ -f "$MODDIR/disable" ] || [ -f "$MODDIR/remove" ]; then
+    _mh_enabled=false
+    _mh_state=not_running
+    _mh_reason=module_disabled
+    return 0
   fi
+
+  if ! agent_running; then
+    _mh_agent=false
+    if [ "$AGENT" != 1 ] || [ -f "$DATADIR/agent.stopped" ]; then
+      _mh_state=not_running
+      _mh_reason=agent_disabled
+    else
+      _mh_state=problems
+      _mh_reason=agent_not_running
+    fi
+    return 0
+  fi
+
+  if [ "$API_VERSION" != "$HEALTH_API" ]; then
+    _mh_api=false
+    _mh_state=problems
+    _mh_reason=api_mismatch
+  fi
+
+  _mh_ver=$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2-)
+  _mh_code=$(grep -a '^versionCode=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)
+  case "$_mh_code" in ''|*[!0-9]*) _mh_version=false ;; esac
+  [ -n "$_mh_ver" ] || _mh_version=false
+  if [ "$_mh_version" != true ]; then
+    _mh_state=problems
+    [ -n "$_mh_reason" ] || _mh_reason=version_invalid
+  fi
+
+  case "$(layer_overview)" in
+    *'"available":true'*) ;;
+    *) _mh_layer=false; _mh_state=problems; [ -n "$_mh_reason" ] || _mh_reason=layer_unavailable ;;
+  esac
+
+  _mh_lib=""
+  [ -n "$_mh_pkg" ] && [ "$_mh_pkg" != none ] && _mh_lib=$(app_libdir "$_mh_pkg" 2>/dev/null)
+  if [ -z "$_mh_lib" ]; then
+    _mh_target=false
+    _mh_state=problems
+    [ -n "$_mh_reason" ] || _mh_reason=target_missing
+  fi
+  return 0
+}
+
+health_json() {
+  module_health "$1"
+  printf '{"state":"%s","reason":"%s","checks":{"enabled":%s,"agent":%s,"api":%s,"version":%s,"layer":%s,"target":%s}}' \
+    "$_mh_state" "$(json_escape "$_mh_reason")" \
+    "$_mh_enabled" "$_mh_agent" "$_mh_api" "$_mh_version" "$_mh_layer" "$_mh_target"
+}
+
+cmd_health() {
+  health_json "$ACTIVE_TARGET"
+  printf '\n'
 }
 
 card_text() {
-  _state=$1
-  if [ "$_state" = "armed" ]; then
-    # show the name actually on disk: random aliases roll per arm, so recomputing
-    # here could advertise a name that is not the deployed one
-    _card_name=$(deployed_layer "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" 2>/dev/null)
-    _card_name=${_card_name##*/}
-    [ -n "$_card_name" ] || _card_name=$(deployment_file)
-    printf '%s: 已附加 %s · %s' "RenderDoc 层寄生" "$TARGETS" "$_card_name"
+  _state=${1:-}
+  _pkg=${2:-$ACTIVE_TARGET}
+  [ -n "$_pkg" ] || _pkg=none
+
+  if [ "$_pkg" = none ]; then
+    _attach="⚪ Not attached"
+  elif [ "$_state" = armed ]; then
+    _attach="✅ Attached"
+  elif [ "$_state" = disarmed ]; then
+    _attach="⚪ Not attached"
   else
-    printf 'RenderDoc 层寄生：未附加（点 action 或 WebUI 附加，目标 %s）' "$TARGETS"
+    _libdir=$(app_libdir "$_pkg" 2>/dev/null)
+    if [ -n "$_libdir" ] && deployed_layer "$_libdir" >/dev/null 2>&1; then
+      _attach="✅ Attached"
+    else
+      _attach="⚪ Not attached"
+    fi
   fi
+
+  module_health "$_pkg"
+  case "$_mh_state" in
+    running) _health="✅ success running" ;;
+    not_running) _health="Not running" ;;
+    *) _health="❌ meet some problems" ;;
+  esac
+  printf '%s' "status: $_health · $_attach\ntarget: $_pkg"
+}
+
+cmd_card() {
+  set_card "$(card_text)"
 }
 
 # ---- commands ---------------------------------------------------------------------------------
@@ -278,6 +381,7 @@ cmd_status() {
   done
 
   _caps=$(catalog_json)
+  _status_health=$(health_json "$ACTIVE_TARGET")
 
   cat <<EOF
 {"api":$API_VERSION,
@@ -289,6 +393,7 @@ cmd_status() {
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
 "props":{"force_debuggable":"$(json_escape "$(getprop ro.force.debuggable | tr -d '\r')")","enable_gpu_debug_layers":"$(json_escape "$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')")","gpu_debug_app":"$(json_escape "$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')")","rdoc_capturenow":"$(json_escape "$(getprop debug.rdoc.capturenow | tr -d '\r')")","rdoc_overlay":"$(json_escape "$(getprop debug.rdoc.overlay | tr -d '\r')")","gles_layers":"$(json_escape "$(getprop debug.gles.layers | tr -d '\r')")"},
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
+"health":$_status_health,
 "port":$(find_port),
 "targets":[$_targets_json],
 "target_control":$(target_status),
@@ -340,7 +445,8 @@ agent_running() { pid_record_alive "$DATADIR/agent.pid" rdoc-agent.sh; }
 cmd_agent() {
   case "$1" in
     start)
-      if agent_running; then echo "agent already running (pid $(agent_pid))"; return 0; fi
+      rm -f "$DATADIR/agent.stopped"
+      if agent_running; then echo "agent already running (pid $(agent_pid))"; set_card "$(card_text)"; return 0; fi
       # A manager WebUI shell inherits its app mount namespace. Enter init's mount
       # namespace when possible so app-private paths and target lib directories agree.
       if command -v nsenter >/dev/null 2>&1 && nsenter -t 1 -m -- true 2>/dev/null; then
@@ -349,10 +455,23 @@ cmd_agent() {
         nohup sh "$MODDIR/bin/rdoc-agent.sh" 8>&- >/dev/null 2>&1 &
       fi
       sleep 1
-      if agent_running; then echo "agent started (pid $(agent_pid))"; else echo "agent failed to start"; return 1; fi
+      if agent_running; then
+        echo "agent started (pid $(agent_pid))"
+        set_card "$(card_text)"
+      else
+        echo "agent failed to start"
+        set_card "$(card_text)"
+        return 1
+      fi
       ;;
     stop)
-      sh "$MODDIR/bin/rdoc-agent.sh" --stop
+      if sh "$MODDIR/bin/rdoc-agent.sh" --stop; then
+        : > "$DATADIR/agent.stopped"
+        set_card "$(card_text)"
+      else
+        set_card "$(card_text)"
+        return 1
+      fi
       ;;
     status)
       if agent_running; then echo "running (pid $(agent_pid))"; else echo "not running"; fi
@@ -466,7 +585,7 @@ _cmd_arm_impl() {
       fi ;;
   esac
 
-  set_card "$(card_text armed)"
+  set_card "$(card_text armed "${_pkgs%% *}")"
   echo "arm done. launch the app, then: rdoc.sh trigger  (mode: $TRIGGER_MODE)"
 }
 
@@ -722,7 +841,8 @@ cmd_set() {
     targets)
       [ -n "$_v" ] || { echo 'at least one target required'; return 1; }
       for _pkg in $_v; do valid_package "$_pkg" || return 1; done
-      TARGETS=$_v ;;
+      TARGETS=$_v
+      case " $TARGETS " in *" $ACTIVE_TARGET "*) ;; *) ACTIVE_TARGET=$(echo "$TARGETS" | awk '{print $1}') ;; esac ;;
     active_target)
       case " $TARGETS " in *" $_v "*) ACTIVE_TARGET=$_v ;; *) echo 'target not configured'; return 1 ;; esac ;;
     settings_gate|force_debuggable)
@@ -773,6 +893,7 @@ cmd_set() {
   printf "%s='%s'\n" "$_k" "$_v" >> "$CONF.tmp"
   mv "$CONF.tmp" "$CONF"
   echo "$_k=$_v"
+  case "$_k" in targets|active_target|agent) set_card "$(card_text)" ;; esac
 }
 
 # action.sh shows this in a dialog: keep it to a few lines and make it a toggle
@@ -810,6 +931,8 @@ case "$1" in
   launch-set) shift; cmd_launch_set "$@" ;;
   compat-set) shift; cmd_compat_set "$@" ;;
   status) shift; cmd_status "$@" ;;
+  health) cmd_health ;;
+  card) cmd_card ;;
   about) shift; cmd_about "$@" ;;
   control) shift; cmd_control "$@" ;;
   arm) shift; cmd_arm "$@" ;;

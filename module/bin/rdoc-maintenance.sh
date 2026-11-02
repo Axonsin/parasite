@@ -48,7 +48,7 @@ prune_backups() {
   return 0
 }
 mkdir -p "$DATADIR/capture-events"
-_sweep_at=0; _status_at=0; _prune_at=0
+_sweep_at=0; _status_at=0; _prune_at=0; _card_at=0
 while :; do
   [ ! -f "$DATADIR/stopping" ] || exit 0
   for _event in "$DATADIR/capture-events"/*.event; do
@@ -88,6 +88,12 @@ while :; do
     _run=$!; _run_start=$(process_start "$_run"); wait "$_run"; _rc=$?; _run=''
     [ "$_rc" != 0 ] || mv "$DATADIR/status-cache.tmp" "$DATADIR/status-cache.json"
     _status_at=$(date +%s)
+  fi
+  # Refresh the module card only when the health/attach text changes. This catches
+  # disable/layer/target changes while the agent is still alive.
+  if [ "$((_now-_card_at))" -ge 30 ]; then
+    sh "$SCRIPT" card >/dev/null 2>&1 8>&-
+    _card_at=$(date +%s)
   fi
   # Reclaim repair-install package-database backups. They are written only during
   # a repair, so this runs rarely and cheaply; the throttle keeps the 1s loop from

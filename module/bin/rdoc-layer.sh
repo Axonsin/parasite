@@ -212,7 +212,11 @@ cmd_layer() {
       [ ! -f "$DATADIR/stopping" ] || { echo 'Module is stopping'; return 1; }
       operation_lock || return 1
       shift
-      layer_select "$@" ;;
+      if layer_select "$@"; then
+        set_card "$(card_text)"
+      else
+        return $?
+      fi ;;
     *) echo 'usage: layer scan|status|select bundled|select extended [PACKAGE]'; return 1 ;;
   esac
 }

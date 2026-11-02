@@ -45,7 +45,8 @@ printf '{"valid":true,"size":21}\\n'
             'setprop': 'echo "$@" >> "$TEST_PROPS"',
             'resetprop': 'echo "$@" >> "$TEST_PROPS"',
             'chown': 'exit 0', 'chcon': 'exit 0', 'am': 'exit 0',
-            'stat': "python3 -c 'import os,sys; print(os.stat(sys.argv[-1]).st_size)' \"$@\"",
+            # rdoc.sh needs -c formats (size, mtime, owner, mode); use the real stat.
+            'stat': f'exec {shutil.which("stat") or "/usr/bin/stat"} "$@"',
         }.items():
             path = self.bin / command
             path.write_text('#!/bin/sh\n' + body + '\n')
@@ -366,6 +367,85 @@ printf '{"valid":true,"size":21}\\n'
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('暂存产物路径异常', result.stdout)
         self.assertEqual(list(self.lib.iterdir()), [])
+
+
+    # ---- module card health -------------------------------------------------
+    def _start_fake_agent(self):
+        proc = subprocess.Popen(['bash', '-c', 'exec -a rdoc-agent.sh sleep 30'])
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.terminate)
+        stat = Path(f'/proc/{proc.pid}/stat').read_text()
+        start = stat.rsplit(') ', 1)[1].split()[19]
+        (self.data / 'agent.pid').write_text(f'{proc.pid} {start}\n')
+        return proc
+
+    def health(self):
+        return json.loads(self.run_script('health').stdout)
+
+    def card_description(self):
+        for line in (self.module / 'module.prop').read_text().splitlines():
+            if line.startswith('description='):
+                return line
+        return None
+
+    def test_health_reports_not_running_when_agent_disabled(self):
+        self.config.write_text(self.config.read_text() + 'agent=0\n')
+        state = self.health()
+        self.assertEqual(state['state'], 'not_running')
+        self.assertEqual(state['reason'], 'agent_disabled')
+        self.assertFalse(state['checks']['agent'])
+
+    def test_health_reports_not_running_for_disable_marker(self):
+        (self.module / 'disable').write_text('')
+        state = self.health()
+        self.assertEqual(state['state'], 'not_running')
+        self.assertFalse(state['checks']['enabled'])
+
+    def test_health_reports_not_running_after_explicit_stop(self):
+        (self.data / 'agent.stopped').write_text('')
+        state = self.health()
+        self.assertEqual(state['state'], 'not_running')
+
+    def test_health_reports_problems_when_agent_is_missing(self):
+        state = self.health()
+        self.assertEqual(state['state'], 'problems')
+        self.assertEqual(state['reason'], 'agent_not_running')
+
+    def test_health_reports_problems_when_layer_is_missing(self):
+        self._start_fake_agent()
+        (self.tools / SOURCE).unlink()
+        state = self.health()
+        self.assertEqual(state['state'], 'problems')
+        self.assertEqual(state['reason'], 'layer_unavailable')
+        self.assertFalse(state['checks']['layer'])
+
+    def test_health_reports_problems_when_target_is_missing(self):
+        self._start_fake_agent()
+        (self.bin / 'pm').write_text('#!/bin/sh\nexit 1\n')
+        state = self.health()
+        self.assertEqual(state['state'], 'problems')
+        self.assertEqual(state['reason'], 'target_missing')
+        self.assertFalse(state['checks']['target'])
+
+    def test_health_reports_running_and_card_is_two_lines(self):
+        self._start_fake_agent()
+        state = self.health()
+        self.assertEqual(state['state'], 'running')
+        self.assertTrue(all(state['checks'].values()))
+
+        self.run_script('card')
+        self.assertEqual(
+            self.card_description(),
+            'description=status: ✅ success running · ⚪ Not attached\\ntarget: com.example.game',
+        )
+        before = (self.module / 'module.prop').stat().st_mtime_ns
+        self.run_script('card')
+        self.assertEqual((self.module / 'module.prop').stat().st_mtime_ns, before)
+
+    def test_status_includes_health(self):
+        self._start_fake_agent()
+        state = json.loads(self.run_script('status').stdout)
+        self.assertEqual(state['health']['state'], 'running')
 
 
 if __name__ == '__main__':

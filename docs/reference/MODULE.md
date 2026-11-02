@@ -53,6 +53,15 @@ WebUI 首次进入、手动刷新及操作完成时查询概览，不进行周�
 
 action 菜单保持不变：音量＋切换，音量－确认，30 秒无操作退出；可启动代理、停止代理、附加、解除。
 
+模块卡片（KSU 管理器读取的 `module.prop` description）由 `rdoc.sh card` 刷新，固定两行：
+
+```text
+status: ✅ success running · ⚪ Not attached
+target: com.Sunborn.SnqxExilium
+```
+
+`rdoc.sh health` 输出同一套自检结果：agent 运行、API/版本、层可用、active_target 已安装。详细状态和限制见 [CLI.md](CLI.md) 的「模块健康」。
+
 底层保留“登记列表＋当前目标”以访问历史 RDC；App 控制页仅显示当前应用，通过“选择目标”切换。默认附加、启动、截帧与界面删除针对当前目标。解除默认清理全部配置目标。附加期间禁止更换列表 / 当前目标 / 层文件。旧配置缺少 active_target 时选第一项，读取时不重写原配置。
 
 | 配置 | 默认 | 含义 |
