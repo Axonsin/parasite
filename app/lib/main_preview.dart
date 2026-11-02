@@ -359,7 +359,7 @@ class _PreviewBackend {
           'module_details': {
             'name': 'Parasite',
             'version_code': '5',
-            'author': 'dushuangfei',
+            'author': 'Axon',
             'config_dir': '/data/adb/parasite',
           },
           'environment': {
