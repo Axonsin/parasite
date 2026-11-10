@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,8 +23,7 @@ const collectedFixture = CaptureFile(
   mtime: 1792165920,
   package: 'com.example.game',
   origin: 'media',
-  path:
-      '/storage/emulated/0/Android/media/com.rdcparasite.console/files/RenderDoc/com.example.game_2026.10.04_01.07_frame100.rdc',
+  path: '/storage/emulated/0/Android/media/com.rdcparasite.console/files/RenderDoc/com.example.game_2026.10.04_01.07_frame100.rdc',
 );
 
 void main() {
@@ -62,9 +62,7 @@ void main() {
             case 'notificationState':
               return {'enabled': true, 'exportChannelEnabled': true};
             case 'deleteExport':
-              jobs.removeWhere(
-                (j) => j['id'] == (call.arguments as Map)['id'],
-              );
+              jobs.removeWhere((j) => j['id'] == (call.arguments as Map)['id']);
               return null;
             case 'startExport':
               return {'id': 'new-job'};
@@ -78,7 +76,9 @@ void main() {
 
   Future<void> pumpTile(WidgetTester tester) => tester.pumpWidget(
     const MaterialApp(
-      home: Scaffold(body: SizedBox(width: 400, child: CaptureTile(capture: fixture))),
+      home: Scaffold(
+        body: SizedBox(width: 400, child: CaptureTile(capture: fixture)),
+      ),
     ),
   );
 
@@ -89,15 +89,28 @@ void main() {
   }) async {
     appState.state = ParasiteState.fromJson({
       'api': 4,
-      'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
+      'config': {
+        'targets': 'com.example.game',
+        'active_target': 'com.example.game',
+      },
       'captures': [
         {
-          'capture_id': '1111', 'name': 'alpha_frame1.rdc', 'package': 'com.alpha.game',
-          'origin': 'media', 'size': 10, 'mtime': 200, 'path': '/x/alpha_frame1.rdc',
+          'capture_id': '1111',
+          'name': 'alpha_frame1.rdc',
+          'package': 'com.alpha.game',
+          'origin': 'media',
+          'size': 10,
+          'mtime': 200,
+          'path': '/x/alpha_frame1.rdc',
         },
         {
-          'capture_id': '2222', 'name': 'beta_frame2.rdc', 'package': 'com.beta.game',
-          'origin': 'media', 'size': 20, 'mtime': 100, 'path': '/x/beta_frame2.rdc',
+          'capture_id': '2222',
+          'name': 'beta_frame2.rdc',
+          'package': 'com.beta.game',
+          'origin': 'media',
+          'size': 20,
+          'mtime': 100,
+          'path': '/x/beta_frame2.rdc',
         },
       ],
     });
@@ -105,7 +118,9 @@ void main() {
     jobs = [];
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: CapturesPage(onSelectionChanged: onSelectionChanged)),
+        home: Scaffold(
+          body: CapturesPage(onSelectionChanged: onSelectionChanged),
+        ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 50));
@@ -123,11 +138,15 @@ void main() {
   /// find.byType(PopScope) misses the instantiated generic type; match by
   /// predicate instead. Offstage counts too: switching tabs keeps the captures
   /// page mounted inside the IndexedStack.
-  PopScope popScope(WidgetTester tester) => tester.widgetList<PopScope>(
-    find.byWidgetPredicate((w) => w is PopScope, skipOffstage: false),
-  ).single;
+  PopScope popScope(WidgetTester tester) => tester
+      .widgetList<PopScope>(
+        find.byWidgetPredicate((w) => w is PopScope, skipOffstage: false),
+      )
+      .single;
 
-  testWidgets('tile offers a more icon instead of an export button', (tester) async {
+  testWidgets('tile offers a more icon instead of an export button', (
+    tester,
+  ) async {
     await pumpTile(tester);
     expect(find.byKey(const ValueKey('capture-more')), findsOneWidget);
     expect(find.text('导出到 Download'), findsNothing);
@@ -136,11 +155,15 @@ void main() {
     expect(find.text(fixture.sizeText), findsOneWidget);
   });
 
-  testWidgets('capture timestamp remains readable against a dark card', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData.dark(useMaterial3: true),
-      home: const Scaffold(body: CaptureTile(capture: fixture)),
-    ));
+  testWidgets('capture timestamp remains readable against a dark card', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(useMaterial3: true),
+        home: const Scaffold(body: CaptureTile(capture: fixture)),
+      ),
+    );
     final stamp = tester.widget<Text>(find.text(fixture.stampText));
     final theme = Theme.of(tester.element(find.text(fixture.stampText)));
     final foreground = stamp.style!.color!.computeLuminance();
@@ -172,10 +195,16 @@ void main() {
     );
   });
 
-  testWidgets('collected capture shares straight from the parasite folder', (tester) async {    await tester.pumpWidget(
+  testWidgets('collected capture shares straight from the parasite folder', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: SizedBox(width: 400, child: CaptureTile(capture: collectedFixture)),
+          body: SizedBox(
+            width: 400,
+            child: CaptureTile(capture: collectedFixture),
+          ),
         ),
       ),
     );
@@ -190,7 +219,9 @@ void main() {
     );
   });
 
-  testWidgets('tile delete asks for confirmation before deleting', (tester) async {
+  testWidgets('tile delete asks for confirmation before deleting', (
+    tester,
+  ) async {
     await pumpTile(tester);
     await tester.tap(find.byTooltip('删除 ${fixture.name}'));
     await tester.pumpAndSettle();
@@ -213,77 +244,97 @@ void main() {
     ]);
   });
 
-  testWidgets('long-press enters multi-select; taps toggle and the callback tracks it', (tester) async {
+  testWidgets(
+    'long-press enters multi-select; taps toggle and the callback tracks it',
+    (tester) async {
+      final records = <(bool, int)>[];
+      await pumpPageWithCaptures(
+        tester,
+        onSelectionChanged: (s, n) => records.add((s, n)),
+      );
+
+      await tester.longPress(find.text('alpha_frame1.rdc'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(records.last, (true, 1));
+      expect(tileSelected(tester, 'alpha_frame1.rdc'), isTrue);
+      expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
+
+      // tap toggles in selection mode
+      await tester.tap(find.text('beta_frame2.rdc'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(records.last, (true, 2));
+      expect(tileSelected(tester, 'beta_frame2.rdc'), isTrue);
+      await tester.tap(find.text('beta_frame2.rdc'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(records.last, (true, 1));
+      expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
+
+      // leaving selection clears the outline
+      tester
+          .state<CapturesPageState>(find.byType(CapturesPage))
+          .exitSelection();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(records.last, (false, 0));
+      expect(tileSelected(tester, 'alpha_frame1.rdc'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'selection batch actions: select all, export, delete with confirm',
+    (tester) async {
+      await pumpPageWithCaptures(tester);
+      final pageState = tester.state<CapturesPageState>(
+        find.byType(CapturesPage),
+      );
+
+      pageState.toggleSelectAllVisible();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tileSelected(tester, 'alpha_frame1.rdc'), isTrue);
+      expect(tileSelected(tester, 'beta_frame2.rdc'), isTrue);
+
+      // batch export queues one job per capture, without a refresh per item
+      final before = calls.where((c) => c['method'] == 'exec').length;
+      await pageState.exportSelected();
+      await tester.pump(const Duration(milliseconds: 50));
+      final exports = calls
+          .where((c) => c['method'] == 'startExport')
+          .map((c) => (c['args'] as Map)['name'])
+          .toSet();
+      expect(exports, {'alpha_frame1.rdc', 'beta_frame2.rdc'});
+      expect(calls.where((c) => c['method'] == 'exec').length, before);
+
+      // batch delete confirms once, then deletes every selected capture
+      // (export exits the selection when it queues, so select again first)
+      pageState.toggleSelectAllVisible();
+      await tester.pump(const Duration(milliseconds: 50));
+      final deleting = pageState.deleteSelected();
+      await tester.pumpAndSettle();
+      expect(find.text('删除 2 项产物？'), findsOneWidget);
+      await tester.tap(find.text('删除'));
+      await deleting;
+      await tester.pumpAndSettle();
+      final deleted = calls
+          .where((c) => c['method'] == 'exec')
+          .map((c) => (c['args'] as Map)['args'])
+          .where((args) => (args as List).take(2).join(' ') == 'capture delete')
+          .toSet();
+      expect(deleted.length, 2);
+      expect(tileSelected(tester, 'alpha_frame1.rdc'), isFalse);
+      expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
+    },
+  );
+
+  testWidgets('select-all is a toggle and only covers the visible matches', (
+    tester,
+  ) async {
     final records = <(bool, int)>[];
-    await pumpPageWithCaptures(tester, onSelectionChanged: (s, n) => records.add((s, n)));
-
-    await tester.longPress(find.text('alpha_frame1.rdc'));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(records.last, (true, 1));
-    expect(tileSelected(tester, 'alpha_frame1.rdc'), isTrue);
-    expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
-
-    // tap toggles in selection mode
-    await tester.tap(find.text('beta_frame2.rdc'));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(records.last, (true, 2));
-    expect(tileSelected(tester, 'beta_frame2.rdc'), isTrue);
-    await tester.tap(find.text('beta_frame2.rdc'));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(records.last, (true, 1));
-    expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
-
-    // leaving selection clears the outline
-    tester.state<CapturesPageState>(find.byType(CapturesPage)).exitSelection();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(records.last, (false, 0));
-    expect(tileSelected(tester, 'alpha_frame1.rdc'), isFalse);
-  });
-
-  testWidgets('selection batch actions: select all, export, delete with confirm', (tester) async {
-    await pumpPageWithCaptures(tester);
-    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
-
-    pageState.toggleSelectAllVisible();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(tileSelected(tester, 'alpha_frame1.rdc'), isTrue);
-    expect(tileSelected(tester, 'beta_frame2.rdc'), isTrue);
-
-    // batch export queues one job per capture, without a refresh per item
-    final before = calls.where((c) => c['method'] == 'exec').length;
-    await pageState.exportSelected();
-    await tester.pump(const Duration(milliseconds: 50));
-    final exports = calls
-        .where((c) => c['method'] == 'startExport')
-        .map((c) => (c['args'] as Map)['name'])
-        .toSet();
-    expect(exports, {'alpha_frame1.rdc', 'beta_frame2.rdc'});
-    expect(calls.where((c) => c['method'] == 'exec').length, before);
-
-    // batch delete confirms once, then deletes every selected capture
-    // (export exits the selection when it queues, so select again first)
-    pageState.toggleSelectAllVisible();
-    await tester.pump(const Duration(milliseconds: 50));
-    final deleting = pageState.deleteSelected();
-    await tester.pumpAndSettle();
-    expect(find.text('删除 2 项产物？'), findsOneWidget);
-    await tester.tap(find.text('删除'));
-    await deleting;
-    await tester.pumpAndSettle();
-    final deleted = calls
-        .where((c) => c['method'] == 'exec')
-        .map((c) => (c['args'] as Map)['args'])
-        .where((args) => (args as List).take(2).join(' ') == 'capture delete')
-        .toSet();
-    expect(deleted.length, 2);
-    expect(tileSelected(tester, 'alpha_frame1.rdc'), isFalse);
-    expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
-  });
-
-  testWidgets('select-all is a toggle and only covers the visible matches', (tester) async {
-    final records = <(bool, int)>[];
-    await pumpPageWithCaptures(tester, onSelectionChanged: (s, n) => records.add((s, n)));
-    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    await pumpPageWithCaptures(
+      tester,
+      onSelectionChanged: (s, n) => records.add((s, n)),
+    );
+    final pageState = tester.state<CapturesPageState>(
+      find.byType(CapturesPage),
+    );
 
     pageState.toggleSelectAllVisible();
     await tester.pump(const Duration(milliseconds: 50));
@@ -298,7 +349,10 @@ void main() {
     expect(records.last, (false, 0));
 
     // with a filter active, select-all only claims the visible matches
-    await tester.enterText(find.byKey(const ValueKey('capture-search')), 'alpha');
+    await tester.enterText(
+      find.byKey(const ValueKey('capture-search')),
+      'alpha',
+    );
     await tester.pump(const Duration(milliseconds: 50));
     pageState.toggleSelectAllVisible();
     await tester.pump(const Duration(milliseconds: 50));
@@ -310,8 +364,11 @@ void main() {
     expect(tileSelected(tester, 'beta_frame2.rdc'), isFalse);
   });
 
-  testWidgets('batch export keeps unsubmitted captures selected on failure', (tester) async {
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  testWidgets('batch export keeps unsubmitted captures selected on failure', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add({'method': call.method, 'args': call.arguments});
       switch (call.method) {
@@ -321,7 +378,8 @@ void main() {
           return {'enabled': true, 'exportChannelEnabled': true};
         case 'startExport':
           final name = (call.arguments as Map)['name'];
-          if (name == 'beta_frame2.rdc') throw PlatformException(code: 'ENOSPC');
+          if (name == 'beta_frame2.rdc')
+            throw PlatformException(code: 'ENOSPC');
           return {'id': 'job-$name'};
         case 'exec':
           return {'code': 0, 'stdout': 'ok', 'stderr': ''};
@@ -331,7 +389,9 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await pumpPageWithCaptures(tester);
-    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    final pageState = tester.state<CapturesPageState>(
+      find.byType(CapturesPage),
+    );
 
     pageState.toggleSelectAllVisible();
     await tester.pump(const Duration(milliseconds: 50));
@@ -343,16 +403,15 @@ void main() {
     expect(tileSelected(tester, 'beta_frame2.rdc'), isTrue);
   });
 
-  testWidgets('a marquee-triggering app label keeps the timeline layout sane', (tester) async {
+  testWidgets('a marquee-triggering app label keeps the timeline layout sane', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1200, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     appState.apps = const [
-      AppEntry(
-        package: 'com.alpha.game',
-        label: '一个特别特别特别特别特别特别特别特别长的游戏名字',
-      ),
+      AppEntry(package: 'com.alpha.game', label: '一个特别特别特别特别特别特别特别特别长的游戏名字'),
     ];
     addTearDown(() => appState.apps = const []);
     await pumpPageWithCaptures(tester);
@@ -362,14 +421,18 @@ void main() {
     await tester.pumpWidget(const SizedBox()); // dispose cancels the hold timer
   });
 
-  testWidgets('entering multi-select never changes the tile widths', (tester) async {
+  testWidgets('entering multi-select never changes the tile widths', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await pumpPageWithCaptures(tester);
     double width(String name) => tester
-        .getSize(find.ancestor(of: find.text(name), matching: find.byType(Card)))
+        .getSize(
+          find.ancestor(of: find.text(name), matching: find.byType(Card)),
+        )
         .width;
     final beforeAlpha = width('alpha_frame1.rdc');
     final beforeBeta = width('beta_frame2.rdc');
@@ -380,31 +443,38 @@ void main() {
     expect(width('alpha_frame1.rdc'), beforeAlpha);
     expect(width('beta_frame2.rdc'), beforeBeta);
     // and the row actions stay in place — hiding them would reflow the row
-    expect(
-      find.byKey(const ValueKey('capture-more')),
-      findsNWidgets(2),
-    );
+    expect(find.byKey(const ValueKey('capture-more')), findsNWidgets(2));
   });
 
-  testWidgets('compact layout moves the search to its own row but keeps it usable', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await pumpPageWithCaptures(tester);
-    final field = find.byKey(const ValueKey('capture-search'));
-    expect(field, findsOneWidget);
-    // the editable region stays wide enough to be worth typing into
-    expect(tester.getSize(field).width, greaterThan(200));
-    await tester.enterText(field, 'alpha');
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('beta_frame2.rdc'), findsNothing);
-  });
+  testWidgets(
+    'compact layout moves the search to its own row but keeps it usable',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await pumpPageWithCaptures(tester);
+      final field = find.byKey(const ValueKey('capture-search'));
+      expect(field, findsOneWidget);
+      // the editable region stays wide enough to be worth typing into
+      expect(tester.getSize(field).width, greaterThan(200));
+      await tester.enterText(field, 'alpha');
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('beta_frame2.rdc'), findsNothing);
+    },
+  );
 
-  testWidgets('busy state keeps the selection and skips the batch actions', (tester) async {
+  testWidgets('busy state keeps the selection and skips the batch actions', (
+    tester,
+  ) async {
     final records = <(bool, int)>[];
-    await pumpPageWithCaptures(tester, onSelectionChanged: (s, n) => records.add((s, n)));
-    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    await pumpPageWithCaptures(
+      tester,
+      onSelectionChanged: (s, n) => records.add((s, n)),
+    );
+    final pageState = tester.state<CapturesPageState>(
+      find.byType(CapturesPage),
+    );
     pageState.toggleSelectAllVisible();
     await tester.pump(const Duration(milliseconds: 50));
     expect(records.last, (true, 2));
@@ -424,8 +494,13 @@ void main() {
 
   testWidgets('selection prunes captures that no longer exist', (tester) async {
     final records = <(bool, int)>[];
-    await pumpPageWithCaptures(tester, onSelectionChanged: (s, n) => records.add((s, n)));
-    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    await pumpPageWithCaptures(
+      tester,
+      onSelectionChanged: (s, n) => records.add((s, n)),
+    );
+    final pageState = tester.state<CapturesPageState>(
+      find.byType(CapturesPage),
+    );
     pageState.toggleSelectAllVisible();
     await tester.pump(const Duration(milliseconds: 50));
     expect(records.last, (true, 2));
@@ -439,8 +514,13 @@ void main() {
         'config': {'targets': 'p', 'active_target': 'p'},
         'captures': [
           {
-            'capture_id': '1111', 'name': 'alpha_frame1.rdc', 'package': 'com.alpha.game',
-            'origin': 'media', 'size': 10, 'mtime': 200, 'path': '/x/alpha_frame1.rdc',
+            'capture_id': '1111',
+            'name': 'alpha_frame1.rdc',
+            'package': 'com.alpha.game',
+            'origin': 'media',
+            'size': 10,
+            'mtime': 200,
+            'path': '/x/alpha_frame1.rdc',
           },
         ],
       })
@@ -450,9 +530,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: CapturesPage(
-            onSelectionChanged: (s, n) => records.add((s, n)),
-          ),
+          body: CapturesPage(onSelectionChanged: (s, n) => records.add((s, n))),
         ),
       ),
     );
@@ -461,8 +539,11 @@ void main() {
     expect(records.last, (true, 1));
   });
 
-  testWidgets('multi-select swaps the app bar; close and back both exit', (tester) async {
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  testWidgets('multi-select swaps the app bar; close and back both exit', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const eventChannels = [
       'com.rdcparasite.console/control_results',
       'com.rdcparasite.console/capture_notifications',
@@ -470,20 +551,25 @@ void main() {
       'com.rdcparasite.console/overlay',
     ];
     for (final name in eventChannels) {
-      messenger.setMockMethodCallHandler(MethodChannel(name), (_) async => null);
+      messenger.setMockMethodCallHandler(
+        MethodChannel(name),
+        (_) async => null,
+      );
     }
     addTearDown(() {
       for (final name in eventChannels) {
         messenger.setMockMethodCallHandler(MethodChannel(name), null);
       }
     });
-    await pumpPageWithCaptures(tester); // primes appState before HomePage reads it
+    await pumpPageWithCaptures(
+      tester,
+    ); // primes appState before HomePage reads it
     await tester.pumpWidget(MaterialApp(home: HomePage()));
     await tester.pump(const Duration(milliseconds: 100));
-    // IndexedStack keeps other tabs offstage; the artifacts tab has to come up
-    // before its tiles are visible to finders.
+    // PageView builds the destination as the transition approaches it; wait
+    // for the neighbor to be laid out before interacting with a capture.
     await tester.tap(find.text('产物'));
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
     expect(find.text('Parasite'), findsOneWidget);
 
     await tester.longPress(find.text('alpha_frame1.rdc'));
@@ -496,7 +582,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(popScope(tester).canPop, isTrue);
     await tester.tap(find.text('产物'));
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
     expect(popScope(tester).canPop, isFalse);
 
     await tester.tap(find.byTooltip('退出多选'));
@@ -516,7 +602,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('sheet export reuses the export channel arguments', (tester) async {
+  testWidgets('sheet export reuses the export channel arguments', (
+    tester,
+  ) async {
     await pumpTile(tester);
     await tester.tap(find.byKey(const ValueKey('capture-more')));
     await tester.pumpAndSettle();
@@ -566,119 +654,176 @@ void main() {
     ]);
   });
 
-  testWidgets('notice cards align full width and terminal jobs can be deleted', (
+  testWidgets(
+    'notice cards align full width and terminal jobs can be deleted',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      appState.state = ParasiteState.fromJson({
+        'api': 4,
+        'config': {
+          'targets': 'com.example.game',
+          'active_target': 'com.example.game',
+        },
+        'captures': [],
+      });
+      addTearDown(() => appState.state = null);
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: CapturesPage())),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        find.byKey(const ValueKey('export-record/job-done')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('export-record/job-error')),
+        findsOneWidget,
+      );
+      final cards = tester.widgetList<Card>(find.byType(Card)).toList();
+      // stats card + two export records
+      expect(cards.length, 3);
+      // stretch: every card spans the body width, not its own text width
+      final widths = cards.map((c) => tester.getSize(find.byWidget(c)).width);
+      expect(widths.every((w) => (w - widths.first).abs() < 0.5), isTrue);
+      expect(widths.first, greaterThan(340));
+      // each notice card carries a bottom-left record stamp
+      expect(find.text(formatStamp(1791045120)), findsOneWidget);
+      expect(find.text(formatStamp(1791045300)), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('delete-export/job-done')));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        calls.where((c) => c['method'] == 'deleteExport').single['args']['id'],
+        'job-done',
+      );
+    },
+  );
+  testWidgets(
+    'hidden and background captures do not poll, and only one poll can run',
+    (tester) async {
+      final response = Completer<List<Map<String, dynamic>>>();
+      var polls = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'exportState') {
+              polls++;
+              return response.future;
+            }
+            if (call.method == 'notificationState') return <String, dynamic>{};
+            return null;
+          });
+      Future<void> page(bool active) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: CapturesPage(active: active)),
+        ),
+      );
+      await page(false);
+      await tester.pump(const Duration(seconds: 3));
+      expect(polls, 0);
+      await page(true);
+      await tester.pump(const Duration(seconds: 4));
+      expect(polls, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      response.complete([]);
+      await tester.pump(const Duration(seconds: 3));
+      expect(polls, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(polls, 2);
+      await page(false);
+      await tester.pump(const Duration(seconds: 3));
+      expect(polls, 2);
+    },
+  );
+
+  testWidgets(
+    'search filters tiles by name or package and keeps global totals',
+    (tester) async {
+      appState.state = ParasiteState.fromJson({
+        'api': 4,
+        'config': {
+          'targets': 'com.example.game',
+          'active_target': 'com.example.game',
+        },
+        'captures': [
+          {
+            'capture_id': '1111',
+            'name': 'alpha_frame1.rdc',
+            'package': 'com.alpha.game',
+            'origin': 'media',
+            'size': 10,
+            'mtime': 200,
+            'path': '/x/alpha_frame1.rdc',
+          },
+          {
+            'capture_id': '2222',
+            'name': 'beta_frame2.rdc',
+            'package': 'com.beta.game',
+            'origin': 'media',
+            'size': 20,
+            'mtime': 100,
+            'path': '/x/beta_frame2.rdc',
+          },
+        ],
+      });
+      addTearDown(() => appState.state = null);
+      jobs = [];
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: CapturesPage())),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byKey(const ValueKey('capture-search')), findsOneWidget);
+      expect(find.text('alpha_frame1.rdc'), findsOneWidget);
+      expect(find.text('beta_frame2.rdc'), findsOneWidget);
+      // the summary card counts the storage, not the current view
+      expect(find.text('2'), findsOneWidget);
+
+      // case-insensitive: the query matches by name
+      await tester.enterText(
+        find.byKey(const ValueKey('capture-search')),
+        'ALPHA',
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('alpha_frame1.rdc'), findsOneWidget);
+      expect(find.text('beta_frame2.rdc'), findsNothing);
+      expect(find.text('2'), findsOneWidget);
+
+      // the same query also matches by package
+      await tester.enterText(
+        find.byKey(const ValueKey('capture-search')),
+        'com.beta',
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('alpha_frame1.rdc'), findsNothing);
+      expect(find.text('beta_frame2.rdc'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('capture-search')),
+        'zzz',
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('没有匹配「zzz」的产物'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('alpha_frame1.rdc'), findsOneWidget);
+      expect(find.text('beta_frame2.rdc'), findsOneWidget);
+      expect(find.text('没有匹配「zzz」的产物'), findsNothing);
+    },
+  );
+
+  testWidgets('the search field is hidden when there is nothing to search', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
     appState.state = ParasiteState.fromJson({
       'api': 4,
-      'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
-      'captures': [],
-    });
-    addTearDown(() => appState.state = null);
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CapturesPage())),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byKey(const ValueKey('export-record/job-done')), findsOneWidget);
-    expect(find.byKey(const ValueKey('export-record/job-error')), findsOneWidget);
-    final cards = tester.widgetList<Card>(find.byType(Card)).toList();
-    // stats card + two export records
-    expect(cards.length, 3);
-    // stretch: every card spans the body width, not its own text width
-    final widths = cards.map((c) => tester.getSize(find.byWidget(c)).width);
-    expect(widths.every((w) => (w - widths.first).abs() < 0.5), isTrue);
-    expect(widths.first, greaterThan(340));
-    // each notice card carries a bottom-left record stamp
-    expect(find.text(formatStamp(1791045120)), findsOneWidget);
-    expect(find.text(formatStamp(1791045300)), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('delete-export/job-done')));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(
-      calls.where((c) => c['method'] == 'deleteExport').single['args']['id'],
-      'job-done',
-    );
-  });
-  testWidgets('hidden and background captures do not poll, and only one poll can run', (tester) async {
-    final response = Completer<List<Map<String, dynamic>>>();
-    var polls = 0;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'exportState') { polls++; return response.future; }
-      if (call.method == 'notificationState') return <String,dynamic>{};
-      return null;
-    });
-    Future<void> page(bool active) => tester.pumpWidget(MaterialApp(home: Scaffold(body: CapturesPage(active: active))));
-    await page(false); await tester.pump(const Duration(seconds: 3));
-    expect(polls, 0);
-    await page(true); await tester.pump(const Duration(seconds: 4));
-    expect(polls, 1);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    response.complete([]); await tester.pump(const Duration(seconds: 3));
-    expect(polls, 1);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(); expect(polls, 2);
-    await page(false); await tester.pump(const Duration(seconds: 3)); expect(polls, 2);
-  });
-
-  testWidgets('search filters tiles by name or package and keeps global totals', (tester) async {
-    appState.state = ParasiteState.fromJson({
-      'api': 4,
-      'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
-      'captures': [
-        {
-          'capture_id': '1111', 'name': 'alpha_frame1.rdc', 'package': 'com.alpha.game',
-          'origin': 'media', 'size': 10, 'mtime': 200, 'path': '/x/alpha_frame1.rdc',
-        },
-        {
-          'capture_id': '2222', 'name': 'beta_frame2.rdc', 'package': 'com.beta.game',
-          'origin': 'media', 'size': 20, 'mtime': 100, 'path': '/x/beta_frame2.rdc',
-        },
-      ],
-    });
-    addTearDown(() => appState.state = null);
-    jobs = [];
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CapturesPage())),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byKey(const ValueKey('capture-search')), findsOneWidget);
-    expect(find.text('alpha_frame1.rdc'), findsOneWidget);
-    expect(find.text('beta_frame2.rdc'), findsOneWidget);
-    // the summary card counts the storage, not the current view
-    expect(find.text('2'), findsOneWidget);
-
-    // case-insensitive: the query matches by name
-    await tester.enterText(find.byKey(const ValueKey('capture-search')), 'ALPHA');
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('alpha_frame1.rdc'), findsOneWidget);
-    expect(find.text('beta_frame2.rdc'), findsNothing);
-    expect(find.text('2'), findsOneWidget);
-
-    // the same query also matches by package
-    await tester.enterText(find.byKey(const ValueKey('capture-search')), 'com.beta');
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('alpha_frame1.rdc'), findsNothing);
-    expect(find.text('beta_frame2.rdc'), findsOneWidget);
-
-    await tester.enterText(find.byKey(const ValueKey('capture-search')), 'zzz');
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('没有匹配「zzz」的产物'), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.close));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('alpha_frame1.rdc'), findsOneWidget);
-    expect(find.text('beta_frame2.rdc'), findsOneWidget);
-    expect(find.text('没有匹配「zzz」的产物'), findsNothing);
-  });
-
-  testWidgets('the search field is hidden when there is nothing to search', (tester) async {
-    appState.state = ParasiteState.fromJson({
-      'api': 4,
-      'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
+      'config': {
+        'targets': 'com.example.game',
+        'active_target': 'com.example.game',
+      },
       'captures': [],
     });
     addTearDown(() => appState.state = null);
@@ -691,18 +836,33 @@ void main() {
     expect(find.text('还没有截帧产物'), findsOneWidget);
   });
 
-  testWidgets('reveal clears a filter that hides the notified capture', (tester) async {
+  testWidgets('reveal clears a filter that hides the notified capture', (
+    tester,
+  ) async {
     appState.state = ParasiteState.fromJson({
       'api': 4,
-      'config': {'targets': 'com.example.game', 'active_target': 'com.example.game'},
+      'config': {
+        'targets': 'com.example.game',
+        'active_target': 'com.example.game',
+      },
       'captures': [
         {
-          'capture_id': '1111', 'name': 'alpha_frame1.rdc', 'package': 'com.alpha.game',
-          'origin': 'media', 'size': 10, 'mtime': 200, 'path': '/x/alpha_frame1.rdc',
+          'capture_id': '1111',
+          'name': 'alpha_frame1.rdc',
+          'package': 'com.alpha.game',
+          'origin': 'media',
+          'size': 10,
+          'mtime': 200,
+          'path': '/x/alpha_frame1.rdc',
         },
         {
-          'capture_id': '2222', 'name': 'beta_frame2.rdc', 'package': 'com.beta.game',
-          'origin': 'media', 'size': 20, 'mtime': 100, 'path': '/x/beta_frame2.rdc',
+          'capture_id': '2222',
+          'name': 'beta_frame2.rdc',
+          'package': 'com.beta.game',
+          'origin': 'media',
+          'size': 20,
+          'mtime': 100,
+          'path': '/x/beta_frame2.rdc',
         },
       ],
     });
@@ -712,11 +872,16 @@ void main() {
       const MaterialApp(home: Scaffold(body: CapturesPage())),
     );
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.enterText(find.byKey(const ValueKey('capture-search')), 'alpha');
+    await tester.enterText(
+      find.byKey(const ValueKey('capture-search')),
+      'alpha',
+    );
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('beta_frame2.rdc'), findsNothing);
 
-    final pageState = tester.state<CapturesPageState>(find.byType(CapturesPage));
+    final pageState = tester.state<CapturesPageState>(
+      find.byType(CapturesPage),
+    );
     final done = pageState.reveal('2222');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -735,13 +900,18 @@ void main() {
     addTearDown(() => appState.apps = const []);
     appState.state = ParasiteState.fromJson({
       'api': 4,
-      'config': {'targets': 'com.miHoYo.hkrpg', 'active_target': 'com.miHoYo.hkrpg'},
+      'config': {
+        'targets': 'com.miHoYo.hkrpg',
+        'active_target': 'com.miHoYo.hkrpg',
+      },
       'captures': [
         {
           'capture_id': '3333',
           'name': 'com.miHoYo.hkrpg_2026.10.15_frame1.rdc',
           'package': 'com.miHoYo.hkrpg',
-          'origin': 'media', 'size': 10, 'mtime': 300,
+          'origin': 'media',
+          'size': 10,
+          'mtime': 300,
           'path': '/x/com.miHoYo.hkrpg_2026.10.15_frame1.rdc',
         },
       ],
@@ -759,5 +929,4 @@ void main() {
     expect(find.text('com.miHoYo.hkrpg_2026.10.15_frame1.rdc'), findsOneWidget);
     expect(find.text('没有匹配「崩坏」的产物'), findsNothing);
   });
-
 }

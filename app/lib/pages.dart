@@ -68,9 +68,11 @@ class CapturesPageState extends State<CapturesPage>
   }
 
   void toggleSelection(CaptureFile c) {
-    setState(() => _selected.contains(c.identity)
-        ? _selected.remove(c.identity)
-        : _selected.add(c.identity));
+    setState(
+      () => _selected.contains(c.identity)
+          ? _selected.remove(c.identity)
+          : _selected.add(c.identity),
+    );
     _notifySelection();
   }
 
@@ -111,7 +113,10 @@ class CapturesPageState extends State<CapturesPage>
   /// capture hidden by the active filter must still work.
   List<CaptureFile> _selectedCaptures() {
     final caps = appState.state?.captures ?? const <CaptureFile>[];
-    return [for (final c in caps) if (_selected.contains(c.identity)) c];
+    return [
+      for (final c in caps)
+        if (_selected.contains(c.identity)) c,
+    ];
   }
 
   Future<void> exportSelected() async {
@@ -144,10 +149,7 @@ class CapturesPageState extends State<CapturesPage>
         setState(() => _selected.removeAll(doneIds));
         _notifySelection();
       }
-      final summary = [
-        if (queued > 0) '已排队 $queued 个导出任务',
-        ...problems,
-      ];
+      final summary = [if (queued > 0) '已排队 $queued 个导出任务', ...problems];
       return ExecResult(
         code: problems.isEmpty ? 0 : 1,
         stdout: summary.isEmpty ? '没有提交任何导出任务' : summary.join('；'),
@@ -241,16 +243,28 @@ class CapturesPageState extends State<CapturesPage>
       await WidgetsBinding.instance.endOfFrame;
       final target = _captureKeys[identity]?.currentContext;
       if (target != null && target.mounted) {
-        await Scrollable.ensureVisible(target, alignment: 0.2, duration: const Duration(milliseconds: 200));
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0.2,
+          duration: const Duration(milliseconds: 200),
+        );
         break;
       }
-      if (!_scroll.hasClients || _scroll.position.pixels >= _scroll.position.maxScrollExtent) break;
-      _scroll.jumpTo((_scroll.position.pixels + _scroll.position.viewportDimension * 0.8).clamp(0, _scroll.position.maxScrollExtent));
+      if (!_scroll.hasClients ||
+          _scroll.position.pixels >= _scroll.position.maxScrollExtent)
+        break;
+      _scroll.jumpTo(
+        (_scroll.position.pixels + _scroll.position.viewportDimension * 0.8)
+            .clamp(0, _scroll.position.maxScrollExtent),
+      );
     }
     if (mounted && revision == _revealRevision) {
-      _highlightTimer = Timer(const Duration(seconds: 3), () { if (mounted) setState(() => _highlighted = null); });
+      _highlightTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _highlighted = null);
+      });
     }
   }
+
   Future<void>? _syncTask;
   String? _syncSummary;
   String? _syncRequestId;
@@ -403,7 +417,9 @@ class CapturesPageState extends State<CapturesPage>
     final visibleCaps = _visibleCaps();
     final visibleJobs = query.isEmpty
         ? _jobs
-        : _jobs.where((j) => '${j['name']}'.toLowerCase().contains(query)).toList();
+        : _jobs
+              .where((j) => '${j['name']}'.toLowerCase().contains(query))
+              .toList();
 
     final tiles = buildCaptureTimeline(
       visibleCaps,
@@ -437,70 +453,68 @@ class CapturesPageState extends State<CapturesPage>
         if (!didPop && widget.active) exitSelection();
       },
       child: RefreshIndicator(
-      onRefresh: () async {
-        await appState.refresh();
-        _syncTask ??= _startSync()
-            .catchError((Object error) {
-              _showSync('暂时读不到同步结果，已保留产物列表，可刷新查询');
-              appState.setOutput('后台同步失败：$error');
-            })
-            .whenComplete(() {
-              _syncTask = null;
-            });
-      },
-      child: ResponsiveColumns(
-        pageKey: const PageStorageKey<String>('captures'),
-        controller: _scroll,
-        // One timeline: tiles and export records are interleaved by timestamp,
-        // and reveal() scrolls this page's controller to a tile's GlobalKey.
-        // Only the tiles themselves pack two-across when there is room.
-        left: [
-          _SummaryCard(
-            caps: caps,
-            total: total,
-            search: _search,
-            onQueryChanged: () => setState(() {}),
-          ),
-          if (_syncSummary != null) _SyncNotice(text: _syncSummary!),
-          if (caps.isEmpty && _jobs.isEmpty) const _EmptyCaptures(),
-          if (query.isNotEmpty && visibleCaps.isEmpty && visibleJobs.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: Space.xxl),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.search_off,
-                    size: 36,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .withValues(alpha: 0.7),
-                  ),
-                  const SizedBox(height: Space.md),
-                  Text(
-                    '没有匹配「${_search.text.trim()}」的产物',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-              ),
+        onRefresh: () async {
+          await appState.refresh();
+          _syncTask ??= _startSync()
+              .catchError((Object error) {
+                _showSync('暂时读不到同步结果，已保留产物列表，可刷新查询');
+                appState.setOutput('后台同步失败：$error');
+              })
+              .whenComplete(() {
+                _syncTask = null;
+              });
+        },
+        child: ResponsiveColumns(
+          pageKey: const PageStorageKey<String>('captures'),
+          controller: _scroll,
+          // One timeline: tiles and export records are interleaved by timestamp,
+          // and reveal() scrolls this page's controller to a tile's GlobalKey.
+          // Only the tiles themselves pack two-across when there is room.
+          left: [
+            _SummaryCard(
+              caps: caps,
+              total: total,
+              search: _search,
+              onQueryChanged: () => setState(() {}),
             ),
-          if (_notifications.isNotEmpty &&
-              (_notifications['enabled'] != true ||
-                  _notifications['exportChannelEnabled'] != true))
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: TextButton.icon(
-                onPressed: Bridge.notificationSettings,
-                icon: const Icon(Icons.notifications_off_outlined, size: 18),
-                label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+            if (_syncSummary != null) _SyncNotice(text: _syncSummary!),
+            if (caps.isEmpty && _jobs.isEmpty) const _EmptyCaptures(),
+            if (query.isNotEmpty && visibleCaps.isEmpty && visibleJobs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.xxl),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.search_off,
+                      size: 36,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(height: Space.md),
+                    Text(
+                      '没有匹配「${_search.text.trim()}」的产物',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          // Packed rows rather than a lazy grid on purpose: reveal() scrolls to
-          // a tile through its GlobalKey, and the timeline's order is asserted
-          // by the tests, so every tile has to stay built and in source order.
-          ...packIntoRows(tiles, columns: wide ? 2 : 1),
-        ],
-      ),
+            if (_notifications.isNotEmpty &&
+                (_notifications['enabled'] != true ||
+                    _notifications['exportChannelEnabled'] != true))
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.sm),
+                child: TextButton.icon(
+                  onPressed: Bridge.notificationSettings,
+                  icon: const Icon(Icons.notifications_off_outlined, size: 18),
+                  label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+                ),
+              ),
+            // Packed rows rather than a lazy grid on purpose: reveal() scrolls to
+            // a tile through its GlobalKey, and the timeline's order is asserted
+            // by the tests, so every tile has to stay built and in source order.
+            ...packIntoRows(tiles, columns: wide ? 2 : 1),
+          ],
+        ),
       ),
     );
   }
@@ -617,11 +631,7 @@ class _SummaryCard extends StatelessWidget {
                   ],
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      stats,
-                      const Spacer(),
-                      deleteAll,
-                    ],
+                    children: [stats, const Spacer(), deleteAll],
                   ),
                 ],
               );
@@ -843,96 +853,96 @@ class _CaptureTileState extends State<CaptureTile> {
         child: Padding(
           padding: const EdgeInsets.all(Space.sm),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _Thumbnail(
-                        future: _thumbnail,
-                        name: c.name,
-                        identity: c.identity,
-                        onTap: widget.selecting ? widget.onToggle : null,
-                      ),
-                      const SizedBox(width: Space.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              c.name,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(c.sizeText, style: theme.textTheme.bodySmall),
-                            if (c.package.isEmpty)
-                              Text('来源未知', style: theme.textTheme.bodySmall),
-                          ],
-                        ),
-                      ),
-                    ],
+                  _Thumbnail(
+                    future: _thumbnail,
+                    name: c.name,
+                    identity: c.identity,
+                    onTap: widget.selecting ? widget.onToggle : null,
                   ),
-                  const SizedBox(height: Space.sm),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: label == null ? 1 : 3,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: Space.xs),
-                          child: Text(
-                            c.stampText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            // Explicit color, not the ambient style: this stamp sits
-                            // on the card and has to stay readable there.
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: scheme.onSurfaceVariant,
-                            ),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          c.name,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      if (label != null)
-                        Expanded(
-                          flex: 2,
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: Space.xs),
-                            child: MarqueeText(
-                              label,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                      IconButton(
-                        key: const ValueKey('capture-more'),
-                        tooltip: '更多操作 ${c.name}',
-                        visualDensity: VisualDensity.compact,
-                        iconSize: 20,
-                        icon: const Icon(Icons.more_vert),
-                        onPressed: appState.busy ? null : _showActions,
-                      ),
-                      IconButton(
-                        tooltip: '删除 ${c.name}',
-                        visualDensity: VisualDensity.compact,
-                        iconSize: 20,
-                        color: scheme.error,
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: appState.busy ? null : _confirmDeleteOne,
-                      ),
-                    ],
+                        const SizedBox(height: 3),
+                        Text(c.sizeText, style: theme.textTheme.bodySmall),
+                        if (c.package.isEmpty)
+                          Text('来源未知', style: theme.textTheme.bodySmall),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: Space.sm),
+              Row(
+                children: [
+                  Expanded(
+                    flex: label == null ? 1 : 3,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: Space.xs),
+                      child: Text(
+                        c.stampText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        // Explicit color, not the ambient style: this stamp sits
+                        // on the card and has to stay readable there.
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (label != null)
+                    Expanded(
+                      flex: 2,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: Space.xs),
+                        child: MarqueeText(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  IconButton(
+                    key: const ValueKey('capture-more'),
+                    tooltip: '更多操作 ${c.name}',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    icon: const Icon(Icons.more_vert),
+                    onPressed: appState.busy ? null : _showActions,
+                  ),
+                  IconButton(
+                    tooltip: '删除 ${c.name}',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    color: scheme.error,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: appState.busy ? null : _confirmDeleteOne,
+                  ),
+                ],
+              ),
+            ],
           ),
-      );
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmDeleteOne() async {
@@ -1087,12 +1097,14 @@ class _Thumbnail extends StatelessWidget {
             label: '放大预览 $name',
             child: InkWell(
               borderRadius: Radii.thumbBorder,
-              onTap: onTap ?? () => showCapturePreview(
-                context,
-                path: snapshot.data!,
-                tag: 'capture-preview/$identity',
-                name: name,
-              ),
+              onTap:
+                  onTap ??
+                  () => showCapturePreview(
+                    context,
+                    path: snapshot.data!,
+                    tag: 'capture-preview/$identity',
+                    name: name,
+                  ),
               child: CapturePreviewImage(
                 path: snapshot.data!,
                 tag: 'capture-preview/$identity',
@@ -1236,17 +1248,14 @@ class _ExportJobCard extends StatelessWidget {
                     icon: const Icon(Icons.delete_outline),
                     onPressed: appState.busy
                         ? null
-                        : () => appState.run(
-                            '删除导出记录 ${j['name']}',
-                            () async {
-                              await Bridge.deleteExport(j['id'] as String);
-                              return const ExecResult(
-                                code: 0,
-                                stdout: '已删除记录（导出文件保留）',
-                                stderr: '',
-                              );
-                            },
-                          ),
+                        : () => appState.run('删除导出记录 ${j['name']}', () async {
+                            await Bridge.deleteExport(j['id'] as String);
+                            return const ExecResult(
+                              code: 0,
+                              stdout: '已删除记录（导出文件保留）',
+                              stderr: '',
+                            );
+                          }),
                   ),
                 ],
               ],
@@ -1468,10 +1477,7 @@ class _LogPageState extends State<LogPage> {
             runSpacing: Space.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                '层日志',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              Text('层日志', style: Theme.of(context).textTheme.titleSmall),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 36),
@@ -1570,7 +1576,9 @@ class SettingsPage extends StatelessWidget {
 
   Widget _captureNotificationRow() => SettingsRow(
     title: '截帧完成通知',
-    subtitle: appState.notifications['enabled'] == false || appState.notifications['captureChannelEnabled'] == false
+    subtitle:
+        appState.notifications['enabled'] == false ||
+            appState.notifications['captureChannelEnabled'] == false
         ? '未开启 · 点击前往系统通知设置'
         : '每个 RDC 一条通知，包含文件名与缩略图',
     onTap: Bridge.notificationSettings,
@@ -1590,20 +1598,16 @@ class SettingsPage extends StatelessWidget {
               SettingsChoice(
                 label: '主题模式',
                 value: themeController.mode.name,
-                options: const {
-                  'light': '浅色',
-                  'dark': '深色',
-                  'system': '跟随系统',
-                },
+                options: const {'light': '浅色', 'dark': '深色', 'system': '跟随系统'},
                 enabled: !themeController.saving,
                 onChanged: (value) async {
                   final saved = await themeController.select(
                     ThemeMode.values.firstWhere((mode) => mode.name == value),
                   );
                   if (!saved && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('主题保存失败，请重试')),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('主题保存失败，请重试')));
                   }
                 },
               ),
@@ -1612,7 +1616,10 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         if (s == null)
-          SettingsSection(title: '后台与通知', children: [_captureNotificationRow()]),
+          SettingsSection(
+            title: '后台与通知',
+            children: [_captureNotificationRow()],
+          ),
         if (s == null)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -1624,7 +1631,7 @@ class SettingsPage extends StatelessWidget {
             children: [
               SettingsRow(
                 title: '连续捕获帧数',
-                subtitle: '发起截帧请求后，连续截帧的帧数。默认 1 帧',
+                subtitle: '发起截帧请求后连续截帧的帧数，默认 1 帧',
                 enabled: !appState.busy,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -1690,7 +1697,6 @@ class SettingsPage extends StatelessWidget {
                 value: '${s.layerLogKeep}',
                 enabled: !appState.busy,
                 suffix: '天',
-                saveLabel: '保存保留天数',
                 onSubmitted: (v) => appState.run(
                   'layer_log_keep = $v',
                   () => Parasite.setKey('layer_log_keep', v),
@@ -1698,8 +1704,7 @@ class SettingsPage extends StatelessWidget {
               ),
               SettingsRow(
                 title: '层日志清理',
-                subtitle:
-                    '超过保留天数的层会话日志在解除附加与开机时清理；0 = 不清理，每个游戏目录始终保留最新一份',
+                subtitle: '超过保留天数的层会话日志在解除附加与开机时清理；0 = 不清理，每个游戏目录始终保留最新一份',
               ),
               SettingsChoice(
                 label: '层内文字显示',
@@ -1929,9 +1934,8 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
               padding: const EdgeInsets.symmetric(vertical: Space.xs),
               child: Text(
                 _error,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
               ),
             ),
           for (final item in _found)

@@ -222,9 +222,7 @@ class SettingsChoice extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: enabled
-                    ? Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest
+                    ? Theme.of(context).colorScheme.surfaceContainerHighest
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(Radii.pill),
               ),
@@ -284,7 +282,6 @@ class SettingsNumber extends StatefulWidget {
   final bool enabled;
   final Future<void> Function(String) onSubmitted;
   final String suffix;
-  final String saveLabel;
 
   const SettingsNumber({
     super.key,
@@ -293,7 +290,6 @@ class SettingsNumber extends StatefulWidget {
     required this.enabled,
     required this.onSubmitted,
     this.suffix = '秒',
-    this.saveLabel = '保存等待时间',
   });
 
   @override
@@ -351,60 +347,42 @@ class _SettingsNumberState extends State<SettingsNumber>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SettingsRow(title: widget.label),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _controller,
-                  enabled: widget.enabled,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) {
+      child: SettingsRow(
+        title: widget.label,
+        subtitle: _dirty ? '尚未保存' : null,
+        enabled: widget.enabled,
+        compactTrailing: true,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 104,
+              child: TextField(
+                controller: _controller,
+                enabled: widget.enabled,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                textAlign: TextAlign.center,
+                onChanged: (_) {
+                  setState(() {
                     _dirty = true;
                     _submitted = null;
-                  },
-                  onSubmitted: (_) => _save(),
-                  decoration: InputDecoration(suffixText: widget.suffix),
-                ),
+                  });
+                },
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(suffixText: widget.suffix),
               ),
-              const SizedBox(width: Space.sm),
-              // Sits next to the field it saves, instead of drifting to the far
-              // right edge of the card on a wide window. The label stays the
-              // full action name: it is what the widget tests tap.
-              FilledButton.tonalIcon(
-                onPressed: widget.enabled ? _save : null,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 46),
-                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
-                  textStyle: theme.textTheme.labelMedium,
-                ),
-                icon: const Icon(Icons.check, size: 16),
-                label: Text(widget.saveLabel),
-              ),
-            ],
-          ),
-          const SizedBox(height: Space.xs),
-          AnimatedSwitcher(
-            duration: Motion.resolve(context, Motion.fast),
-            child: _dirty
-                ? Text(
-                    '尚未保存',
-                    key: const ValueKey('dirty'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
-                  )
-                : const SizedBox.shrink(key: ValueKey('clean')),
-          ),
-        ],
+            ),
+            const SizedBox(width: Space.xs),
+            IconButton.filledTonal(
+              tooltip: '确定${widget.label}',
+              onPressed: widget.enabled ? _save : null,
+              icon: const Icon(Icons.check, size: 18),
+            ),
+          ],
+        ),
       ),
     );
   }

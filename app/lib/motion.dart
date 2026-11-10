@@ -407,6 +407,77 @@ class AnimatedProgressBar extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------- tabs
+
+/// Keeps every top-level tab mounted while sliding between pages.
+///
+/// PageView retains scroll offsets, drafts, logs and the captures GlobalKey
+/// without mounting a second copy during a transition. Horizontal drags are
+/// disabled so a vertical pull-to-refresh never changes tabs accidentally.
+class AnimatedTabStack extends StatefulWidget {
+  const AnimatedTabStack({
+    super.key,
+    required this.index,
+    required this.children,
+    this.duration = Motion.base,
+  });
+
+  final int index;
+  final List<Widget> children;
+  final Duration duration;
+
+  @override
+  State<AnimatedTabStack> createState() => AnimatedTabStackState();
+}
+
+class AnimatedTabStackState extends State<AnimatedTabStack> {
+  late final PageController _pageController = PageController(
+    initialPage: widget.index,
+  );
+  late int _index = widget.index;
+
+  @override
+  void didUpdateWidget(AnimatedTabStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index == widget.index) return;
+    _index = widget.index;
+    if (!_controllerIsReady) return;
+    if (Motion.resolve(context, widget.duration) == Duration.zero) {
+      _pageController.jumpToPage(_index);
+    } else {
+      unawaited(
+        _pageController.animateToPage(
+          _index,
+          duration: widget.duration,
+          curve: Motion.emphasized,
+        ),
+      );
+    }
+  }
+
+  bool get _controllerIsReady =>
+      _pageController.hasClients && _pageController.position.haveDimensions;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (Motion.resolve(context, widget.duration) == Duration.zero) {
+      if (_controllerIsReady) _pageController.jumpToPage(_index);
+      return IndexedStack(index: _index, children: widget.children);
+    }
+    return PageView(
+      controller: _pageController,
+      physics: const NeverScrollableScrollPhysics(),
+      children: widget.children,
+    );
+  }
+}
+
 // ---------------------------------------------------------------- route
 
 /// Shared-axis style page transition: the incoming page slides a little and
@@ -465,8 +536,10 @@ class _MarqueeTextState extends State<MarqueeText>
     with SingleTickerProviderStateMixin {
   static const _hold = Duration(seconds: 2);
 
-  late final AnimationController _travel =
-      AnimationController(vsync: this, duration: Motion.slow);
+  late final AnimationController _travel = AnimationController(
+    vsync: this,
+    duration: Motion.slow,
+  );
   Timer? _timer;
   bool _running = false;
 
@@ -487,8 +560,9 @@ class _MarqueeTextState extends State<MarqueeText>
 
   void _toEnd() {
     if (!mounted) return;
-    _travel.duration =
-        Duration(milliseconds: (_overflow * 18).clamp(300, 1200).toInt());
+    _travel.duration = Duration(
+      milliseconds: (_overflow * 18).clamp(300, 1200).toInt(),
+    );
     _travel.forward().whenComplete(() {
       if (!mounted) return;
       _timer = Timer(_hold, _toHome);
@@ -519,8 +593,12 @@ class _MarqueeTextState extends State<MarqueeText>
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) {
-      return Text(widget.text, style: widget.style, maxLines: 1,
-          overflow: TextOverflow.ellipsis);
+      return Text(
+        widget.text,
+        style: widget.style,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -539,8 +617,12 @@ class _MarqueeTextState extends State<MarqueeText>
         painter.dispose();
         if (fits) {
           if (_running) _stopSoon();
-          return Text(widget.text, style: widget.style, maxLines: 1,
-              overflow: TextOverflow.ellipsis);
+          return Text(
+            widget.text,
+            style: widget.style,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
         }
         _overflow = natural - constraints.maxWidth;
         if (!_running) _startCycle();

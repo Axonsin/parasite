@@ -15,10 +15,7 @@ final sha = 'a' * 64;
 Map<String, dynamic> statusFixture({String? hash}) => {
   'api': 4,
   'module': {'version': 'v0.5.0', 'dir': '/data/adb/modules/parasite'},
-  'config': {
-    'targets': 'com.example.a',
-    'active_target': 'com.example.a',
-  },
+  'config': {'targets': 'com.example.a', 'active_target': 'com.example.a'},
   'layer': {
     'sha256': hash ?? sha,
     'path': '/module/tools/renamed.so',
@@ -323,8 +320,6 @@ void main() {
       await tester.tap(find.text('复制诊断摘要'));
       await tester.pumpAndSettle();
       expect(clipboard, controller.snapshot.summary);
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('导出诊断包'));
       await tester.pumpAndSettle();
       expect(find.textContaining('rdoc_diag_test.txt'), findsOneWidget);
@@ -348,7 +343,7 @@ void main() {
       controller.dispose();
     },
   );
-  testWidgets('environment sections expand and reopen with selectable data', (
+  testWidgets('information is consolidated into cards and stays expandable', (
     tester,
   ) async {
     final controller = AboutController();
@@ -359,6 +354,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(Card), findsNWidgets(2));
+    expect(find.byIcon(Icons.folder_open_outlined), findsNothing);
+    expect(find.text('应用与模块'), findsOneWidget);
+    expect(find.text('版本 9.8.7 · 构建 123'), findsOneWidget);
+    expect(find.text('RDC Parasite'), findsNothing);
+
     for (final title in ['手机环境', '图形与运行状态']) {
       final tile = find.widgetWithText(ExpansionTile, title);
       for (var repeat = 0; repeat < 2; repeat++) {
@@ -406,7 +407,8 @@ void main() {
       expect(find.byType(NavigationBar), findsNothing);
       expect(find.widgetWithText(AppBar, '关于'), findsOneWidget);
       expect(find.byType(BackButton), findsOneWidget);
-      expect(find.text('RDC Parasite'), findsOneWidget);
+      expect(find.text('版本 9.8.7 · 构建 123'), findsOneWidget);
+      expect(find.text('RDC Parasite'), findsNothing);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       final scrollable = find
@@ -440,7 +442,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.textContaining('读不到模块状态'),
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(find.textContaining('读不到模块状态'), findsOneWidget);
     await openAbout(tester);

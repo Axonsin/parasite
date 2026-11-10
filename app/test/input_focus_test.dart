@@ -38,9 +38,7 @@ void main() {
           if (args != null) commands.add(args);
           return {
             'code': 0,
-            'stdout': args?.first == 'status'
-                ? jsonEncode(snapshot)
-                : 'ok',
+            'stdout': args?.first == 'status' ? jsonEncode(snapshot) : 'ok',
             'stderr': '',
           };
         });
@@ -156,7 +154,7 @@ void main() {
   ) async {
     await show(tester, const SettingsPage());
     await edit(tester);
-    await tester.tap(find.text('保存等待时间'));
+    await tester.tap(find.byTooltip('确定写入等待时间上限'));
     await tester.pumpAndSettle();
     expectEnded(tester);
   });

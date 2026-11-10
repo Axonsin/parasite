@@ -79,8 +79,10 @@ class AppState extends ChangeNotifier {
   /// mirrors it for the progress UI. The app process is killed by the framework restart in the
   /// spoof phase, so [checkRepairJob] re-attaches to the running job after a relaunch.
   RepairJobState? repairJob;
-  bool repairNeeded = false; // arm failed with install_incremental; offer the fix banner
-  bool _repairPolling = false; // a poll loop is attached; independent of the job's state
+  bool repairNeeded =
+      false; // arm failed with install_incremental; offer the fix banner
+  bool _repairPolling =
+      false; // a poll loop is attached; independent of the job's state
 
   /// Detects an install repair that is still running module-side (app relaunch, resume).
   Future<void> checkRepairJob() async {
@@ -123,7 +125,8 @@ class AppState extends ChangeNotifier {
         total: plan.total,
         spoof: plan.spoof,
       );
-      output = '安装修复已启动：${plan.apks} 个安装包，共 '
+      output =
+          '安装修复已启动：${plan.apks} 个安装包，共 '
           '${(plan.total / 1048576).toStringAsFixed(0)} MB'
           '${plan.spoof ? '；重装后如安装来源被改写将自动恢复，期间系统界面会黑屏约半分钟' : ''}';
       await _pollRepair();
@@ -145,9 +148,11 @@ class AppState extends ChangeNotifier {
       var job = repairJob;
       final startedAt = DateTime.now();
       var failures = 0;
-      var detached = false; // process being torn down; the final refresh would fail too
+      var detached =
+          false; // process being torn down; the final refresh would fail too
       while (job != null && job.active) {
-        if (DateTime.now().difference(startedAt) > const Duration(minutes: 30)) {
+        if (DateTime.now().difference(startedAt) >
+            const Duration(minutes: 30)) {
           // a healthy job finishes in minutes; anything longer means the worker is stuck
           output = '安装修复超时未完成：请检查设备状态后重试，或通过 CLI 查看 repair status';
           break;
@@ -167,7 +172,8 @@ class AppState extends ChangeNotifier {
           if (failures >= 3) {
             failures = 0;
             await _refreshAfterMutation();
-            if (repairJob?.job != job.job) break; // superseded by another poller
+            if (repairJob?.job != job.job)
+              break; // superseded by another poller
           }
           continue;
         }
@@ -177,7 +183,8 @@ class AppState extends ChangeNotifier {
         final percent = s.total > 0 && s.state == 'extracting'
             ? '${(s.bytes * 100 ~/ s.total)}%'
             : '';
-        output = '安装修复：${s.phaseText}$percent'
+        output =
+            '安装修复：${s.phaseText}$percent'
             '${s.error.isEmpty ? '' : '（${s.error}）'}';
         notifyListeners();
       }
@@ -229,7 +236,8 @@ class AppState extends ChangeNotifier {
     final label = operation == 'arm' ? '附加' : '解除';
     final stdout = event['stdout'] as String? ?? '';
     final stderr = event['stderr'] as String? ?? '';
-    output = '$label\n${[stdout, stderr].where((s) => s.isNotEmpty).join('\n')}';
+    output =
+        '$label\n${[stdout, stderr].where((s) => s.isNotEmpty).join('\n')}';
     try {
       final response = (jsonDecode(stdout) as Map).cast<String, dynamic>();
       output = '$label\n${response['output'] ?? stdout}';
@@ -252,6 +260,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await refresh(fresh: true);
   }
+
   Future<void> _refreshOnce({bool fresh = false}) async {
     final revision = _statusRevision;
     await refreshOverlayState();
@@ -268,8 +277,11 @@ class AppState extends ChangeNotifier {
       agentReady = s != null;
       if (s != null) {
         state = s;
-        final generatedAt = (s.snapshot['snapshot_updated_at'] as num?)?.toInt();
-        statusUpdatedAt = generatedAt == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(generatedAt * 1000);
+        final generatedAt = (s.snapshot['snapshot_updated_at'] as num?)
+            ?.toInt();
+        statusUpdatedAt = generatedAt == null
+            ? DateTime.now()
+            : DateTime.fromMillisecondsSinceEpoch(generatedAt * 1000);
       }
       statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
@@ -354,7 +366,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setArmed(bool desired) async {
-    if (busy) { setOutput('正在执行上一操作，完成后请重新操作'); return; }
+    if (busy) {
+      setOutput('正在执行上一操作，完成后请重新操作');
+      return;
+    }
     final operationState = state;
     final edited = Set<String>.of(_compatEdited);
     _statusRevision++;
@@ -384,7 +399,10 @@ class AppState extends ChangeNotifier {
         applied = r.ok && state?.armed == desired;
       }
       if (desired && applied) {
-        final deployed = state!.targetList.where((t) => t.deployed).map((t) => t.package).toSet();
+        final deployed = state!.targetList
+            .where((t) => t.deployed)
+            .map((t) => t.package)
+            .toSet();
         _compatEdited.removeAll(edited.intersection(deployed));
       }
       // the proactive precheck runs before arm; this covers an install that turned incremental
@@ -417,7 +435,10 @@ class AppState extends ChangeNotifier {
     Future<ExecResult> Function() action, {
     bool refreshAfter = true,
   }) async {
-    if (busy) { setOutput('正在执行上一操作，完成后请重新操作'); return; }
+    if (busy) {
+      setOutput('正在执行上一操作，完成后请重新操作');
+      return;
+    }
     _statusRevision++;
     busy = true;
     output = '$label …';
@@ -490,19 +511,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (notice != null) {
           if (!mounted) return;
           Navigator.of(context).popUntil((route) => route.isFirst);
-          setState(() => _tab = 1);
+          _selectTab(1);
+          await _afterTabTransition();
+          if (!mounted) return;
           await appState.refresh();
           if (!mounted) return;
-          final file = findNotifiedCapture(notice, appState.state?.captures ?? const []);
+          final file = findNotifiedCapture(
+            notice,
+            appState.state?.captures ?? const [],
+          );
           if (file == null) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('该截帧文件已删除或暂时无法读取')));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('该截帧文件已删除或暂时无法读取')));
           } else {
             await WidgetsBinding.instance.endOfFrame;
             if (mounted) await _capturesKey.currentState?.reveal(file.identity);
           }
         }
       } while (_captureSignal && mounted);
-    } finally { _consumingCapture = false; }
+    } finally {
+      _consumingCapture = false;
+    }
+  }
+
+  /// All tab changes go through this hook so notification jumps animate exactly
+  /// like a destination tap.
+  void _selectTab(int tab) {
+    if (tab == _tab) return;
+    setState(() => _tab = tab);
+  }
+
+  /// Waits out the active page transition before code scrolls to content on the
+  /// target tab; notification reveals otherwise race the PageView's neighbor
+  /// layout and can aim at a card that is not laid out yet.
+  Future<void> _afterTabTransition() {
+    if (Motion.resolve(context, Motion.base) == Duration.zero) {
+      return WidgetsBinding.instance.endOfFrame;
+    }
+    return Future<void>.delayed(Motion.base * 2);
   }
 
   @override
@@ -513,10 +559,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       (event) => unawaited(appState.handleOverlayControl(event)),
       onError: (Object _) {},
     );
-    _captureSubscription = Bridge.captureNotifications.listen((_) => unawaited(_consumeCapture()), onError: (Object _) {});
-    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) unawaited(_consumeCapture()); });
+    _captureSubscription = Bridge.captureNotifications.listen(
+      (_) => unawaited(_consumeCapture()),
+      onError: (Object _) {},
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_consumeCapture());
+    });
     _progressSubscription = Bridge.operationProgress.listen((event) {
-      if (appState.busy || (event['message']?.toString().startsWith('结果已确认') ?? false)) appState.setOutput('${event['message']}（${event['request_id']}）');
+      if (appState.busy ||
+          (event['message']?.toString().startsWith('结果已确认') ?? false))
+        appState.setOutput('${event['message']}（${event['request_id']}）');
     }, onError: (Object _) {});
     _overlaySubscription = Bridge.overlayStates.listen(
       appState.updateOverlayRunning,
@@ -526,9 +579,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     // refresh() dedupes concurrent calls; when it settles, re-attach to a repair job that
     // survived a framework restart module-side
-    unawaited(
-      appState.refresh().whenComplete(() => appState.checkRepairJob()),
-    );
+    unawaited(appState.refresh().whenComplete(() => appState.checkRepairJob()));
   }
 
   @override
@@ -537,7 +588,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Permission results must not reuse a full status request begun before opening Settings.
       appState.refreshOverlayState();
       unawaited(
-        appState.refresh(fresh: true).whenComplete(() => appState.checkRepairJob()),
+        appState
+            .refresh(fresh: true)
+            .whenComplete(() => appState.checkRepairJob()),
       );
     }
   }
@@ -561,7 +614,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
         final pages = <Widget>[
           ControlPage(),
-          CapturesPage(key: _capturesKey, active: _tab == 1, onSelectionChanged: _onCaptureSelection),
+          CapturesPage(
+            key: _capturesKey,
+            active: _tab == 1,
+            onSelectionChanged: _onCaptureSelection,
+          ),
           SettingsPage(),
         ];
         // Multi-select owns the app bar only while the artifacts tab is up;
@@ -576,15 +633,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     onPressed: () => _capturesKey.currentState?.exitSelection(),
                   )
                 : null,
-            title: Text(selectingCaptures ? '已选 $_captureSelectedCount 项' : 'Parasite'),
+            title: Text(
+              selectingCaptures ? '已选 $_captureSelectedCount 项' : 'Parasite',
+            ),
             actions: selectingCaptures
                 ? [
                     IconButton(
                       tooltip: '全选 / 取消全选',
                       onPressed: appState.busy
                           ? null
-                          : () =>
-                                _capturesKey.currentState?.toggleSelectAllVisible(),
+                          : () => _capturesKey.currentState
+                                ?.toggleSelectAllVisible(),
                       icon: const Icon(Icons.select_all),
                     ),
                     IconButton(
@@ -618,17 +677,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                   ],
           ),
-          body: IndexedStack(index: _tab, children: pages),
+          body: AnimatedTabStack(index: _tab, children: pages),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
+            onDestinationSelected: _selectTab,
             destinations: const [
-              NavigationDestination(icon: Icon(Icons.tune), label: '控制'),
               NavigationDestination(
-                icon: Icon(Icons.photo_library),
+                icon: Icon(Icons.tune_outlined),
+                selectedIcon: Icon(Icons.tune),
+                label: '控制',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.photo_library_outlined),
+                selectedIcon: Icon(Icons.photo_library),
                 label: '产物',
               ),
-              NavigationDestination(icon: Icon(Icons.settings), label: '设置'),
+              NavigationDestination(
+                icon: Icon(Icons.settings_outlined),
+                selectedIcon: Icon(Icons.settings),
+                label: '设置',
+              ),
             ],
           ),
         );
@@ -653,7 +721,10 @@ class ControlPage extends StatelessWidget {
         maxWidth: 820,
         children: [
           if (appState.statusError.isNotEmpty)
-            WarningCard(text: '${appState.statusError}${appState.statusUpdatedAt == null ? '' : '\n最近有效状态：${appState.statusUpdatedAt!.toLocal()}'}'),
+            WarningCard(
+              text:
+                  '${appState.statusError}${appState.statusUpdatedAt == null ? '' : '\n最近有效状态：${appState.statusUpdatedAt!.toLocal()}'}',
+            ),
           if (s != null && !s.layerPropTrigger)
             const WarningCard(
               text:
@@ -793,10 +864,7 @@ class _StatusHeader extends StatelessWidget {
               ],
             ),
             const SizedBox(height: Space.xs),
-            Text(
-              targetState,
-              style: theme.textTheme.bodySmall,
-            ),
+            Text(targetState, style: theme.textTheme.bodySmall),
             if (chips.isNotEmpty) ...[
               const SizedBox(height: Space.md),
               Wrap(
@@ -864,7 +932,7 @@ Future<bool> showRepairConfirmDialog(
         '修复方式：把当前已安装的 APK 完整重装一遍——保留应用数据，无需重新下载，'
         '但需要约 2 倍安装包大小的临时空间。'
         '${spoofNeeded ? '\n\n${pairipUnknown ? '该应用的 PairIP 状态未知' : '该应用带 PairIP 启动校验'}：重装可能改写安装来源，届时需要恢复，'
-            '期间系统界面会黑屏约 30–60 秒，本应用会被系统关闭，完成后重新打开即可。' : ''}'
+                  '期间系统界面会黑屏约 30–60 秒，本应用会被系统关闭，完成后重新打开即可。' : ''}'
         '\n\n开始后请保持设备通电，流程结束前不要强行重启。',
       ),
       actions: [
@@ -969,7 +1037,8 @@ class _RepairBanner extends StatelessWidget {
                 if (!context.mounted) return;
                 final current = appState.state!;
                 final probe = current.activeInstall;
-                final install = probe ?? const InstallState(fs: 'incremental-fs');
+                final install =
+                    probe ?? const InstallState(fs: 'incremental-fs');
                 final proceed = await showRepairConfirmDialog(
                   context,
                   install,
@@ -1035,7 +1104,9 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
   Future<void> _onArmPressed(BuildContext context, bool desired) async {
     if (desired) {
       final install = appState.state?.activeInstall;
-      if (install != null && install.incremental && appState.state?.first != null) {
+      if (install != null &&
+          install.incremental &&
+          appState.state?.first != null) {
         if (!context.mounted) return;
         final proceed = await showRepairConfirmDialog(
           context,
@@ -1449,14 +1520,8 @@ class _DetailCard extends StatelessWidget {
       ['target control 端口', '${state.port}'],
       ['目标 lib 目录', state.first?.libdir ?? '-'],
       if (state.first?.install case final InstallState install?) ...[
-        [
-          '安装来源',
-          install.installer == 'none' ? '-' : install.installer,
-        ],
-        [
-          '安装文件系统',
-          install.fs == 'none' ? '-' : install.fs,
-        ],
+        ['安装来源', install.installer == 'none' ? '-' : install.installer],
+        ['安装文件系统', install.fs == 'none' ? '-' : install.fs],
         [
           'PairIP 校验',
           install.pairip ? '是' : (install.pairipUnknown ? '未知' : '否'),
@@ -1562,10 +1627,7 @@ class _TargetPickerState extends State<TargetPicker> {
           Expanded(
             child: list.isEmpty
                 ? Center(
-                    child: Text(
-                      '没有匹配的应用',
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    child: Text('没有匹配的应用', style: theme.textTheme.bodySmall),
                   )
                 : columns == 1
                 ? ListView.builder(
@@ -1579,10 +1641,7 @@ class _TargetPickerState extends State<TargetPicker> {
                         title: Text(a.label),
                         subtitle: Text(a.package),
                         trailing: a.package == widget.current
-                            ? Icon(
-                                Icons.check_circle,
-                                color: scheme.primary,
-                              )
+                            ? Icon(Icons.check_circle, color: scheme.primary)
                             : null,
                         onTap: () => Navigator.of(context).pop(a),
                       );

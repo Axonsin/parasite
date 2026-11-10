@@ -159,7 +159,6 @@ class _AboutPageState extends State<AboutPage> {
     builder: (context, _) {
       final controller = widget.controller;
       final snapshot = controller.snapshot;
-      final groups = snapshot.groups;
       final canExport =
           !controller.loading && !appState.busy && snapshot.status != null;
       final theme = Theme.of(context);
@@ -182,15 +181,11 @@ class _AboutPageState extends State<AboutPage> {
           ),
         );
       }
-      // Cards enter in sequence. StaggeredEntrance latches on first
-      // didChangeDependencies, so the controller's refresh rebuilds below this
-      // point do not replay the entrance.
+      // Only the four top-level cards enter in sequence. Refreshing the
+      // controller does not replay the latched entrance animations.
       var entrance = 0;
-      Widget entering(Key? key, Widget child) => StaggeredEntrance(
-        key: key,
-        index: entrance++,
-        child: child,
-      );
+      Widget entering(Key key, Widget child) =>
+          StaggeredEntrance(key: key, index: entrance++, child: child);
 
       return RefreshIndicator(
         onRefresh: controller.refresh,
@@ -201,21 +196,21 @@ class _AboutPageState extends State<AboutPage> {
             entering(
               const ValueKey('about/identity'),
               Card(
+                margin: const EdgeInsets.only(bottom: Space.md),
                 child: Padding(
-                  padding: const EdgeInsets.all(Space.lg),
+                  padding: const EdgeInsets.all(Space.xl),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Container(
-                            width: 56,
-                            height: 56,
+                            width: 64,
+                            height: 64,
                             clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: scheme.surfaceContainerHighest,
-                              borderRadius: Radii.thumbBorder,
+                              borderRadius: Radii.cardBorder,
                               border: hairline(context),
                             ),
                             child: Center(child: icon),
@@ -229,9 +224,10 @@ class _AboutPageState extends State<AboutPage> {
                                   'Parasite',
                                   style: theme.textTheme.headlineSmall,
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: Space.xs),
                                 Text(
-                                  'RDC Parasite',
+                                  '版本 ${infoText(snapshot.app['version'])}'
+                                  ' · 构建 ${infoText(snapshot.app['build_number'])}',
                                   style: theme.textTheme.bodySmall,
                                 ),
                               ],
@@ -240,12 +236,12 @@ class _AboutPageState extends State<AboutPage> {
                         ],
                       ),
                       const SizedBox(height: Space.lg),
-                      const Text('通过 Android 模块部署 RenderDoc 捕获层，完成截帧、预览和 RDC 导出。'),
-                      const SizedBox(height: Space.sm),
+                      const Text('在 Android 上捕获、预览并导出 RenderDoc 帧。'),
+                      const SizedBox(height: Space.md),
                       Text(
                         snapshot.collectedAt == null
-                            ? '尚未采集'
-                            : '采集时间：${snapshot.collectedAt!.toLocal().toString().split('.').first}',
+                            ? '设备信息尚未更新'
+                            : '信息更新于 ${snapshot.collectedAt!.toLocal().toString().split('.').first}',
                         style: theme.textTheme.bodySmall,
                       ),
                       if (controller.loading) ...[
@@ -254,7 +250,7 @@ class _AboutPageState extends State<AboutPage> {
                         const SizedBox(height: Space.sm),
                         Text(
                           controller.loaded
-                              ? '正在采集；下方保留上次快照，完成后更新。'
+                              ? '正在更新，当前内容仍可查看。'
                               : '正在采集模块信息；基本信息已可查看。',
                           style: theme.textTheme.bodySmall,
                         ),
@@ -274,50 +270,59 @@ class _AboutPageState extends State<AboutPage> {
                 ),
               ),
             ),
-            for (final group in groups.entries) ...[
-              entering(
-                ValueKey('about/card/${group.key}'),
-                _InfoCard(title: group.key, rows: group.value),
-              ),
-              if (group.key == 'SO 构建环境')
-                entering(
-                  const ValueKey('about/build-details'),
-                  Card(
-                    child: ExpansionTile(
-                      title: const Text('详细构建参数'),
-                      childrenPadding: const EdgeInsets.fromLTRB(
-                        Space.lg,
-                        0,
-                        Space.lg,
-                        Space.md,
-                      ),
-                      children: [_InfoRows(rows: snapshot.buildDetails)],
-                    ),
-                  ),
-                ),
-            ],
             entering(
-              const ValueKey('about/diagnostics'),
+              const ValueKey('about/application'),
+              _InfoSection(
+                title: '应用与模块',
+                description: '版本、构建与捕获层信息',
+                groups: {
+                  for (final title in [
+                    '应用信息',
+                    '模块信息',
+                    'RenderDic / SO',
+                    'SO 构建环境',
+                  ])
+                    title: snapshot.groups[title] ?? const {},
+                  '详细构建参数': snapshot.buildDetails,
+                },
+              ),
+            ),
+            entering(
+              const ValueKey('about/device'),
+              _InfoSection(
+                title: '设备与运行环境',
+                description: '硬件、图形驱动与权限状态',
+                groups: {
+                  for (final title in ['手机环境', '图形与运行状态'])
+                    title: snapshot.groups[title] ?? const {},
+                },
+              ),
+            ),
+            entering(
+              const ValueKey('about/support'),
               Card(
+                margin: const EdgeInsets.only(bottom: Space.md),
                 child: Padding(
                   padding: const EdgeInsets.all(Space.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('诊断', style: theme.textTheme.titleMedium),
+                      Text('支持与开源', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: Space.xs),
+                      Text('问题排查、项目源码与许可信息', style: theme.textTheme.bodySmall),
+                      const SizedBox(height: Space.xl),
+                      Text('诊断', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: Space.xs),
+                      Text(
+                        '复制当前信息快照，或导出包含配置与日志的完整诊断包。',
+                        style: theme.textTheme.bodySmall,
+                      ),
                       const SizedBox(height: Space.md),
                       Wrap(
                         spacing: Space.sm,
                         runSpacing: Space.sm,
                         children: [
-                          OutlinedButton.icon(
-                            onPressed: controller.loading
-                                ? null
-                                : controller.refresh,
-                            icon: const Icon(Icons.refresh, size: 18),
-                            label: const Text('刷新信息'),
-                          ),
-                          OutlinedButton.icon(
+                          OutlinedButton(
                             onPressed: !controller.loaded || controller.loading
                                 ? null
                                 : () async {
@@ -325,57 +330,49 @@ class _AboutPageState extends State<AboutPage> {
                                       ClipboardData(text: snapshot.summary),
                                     );
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(content: Text('已复制诊断摘要')),
-                                      );
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            const SnackBar(
+                                              content: Text('已复制诊断摘要'),
+                                            ),
+                                          );
                                     }
                                   },
-                            icon: const Icon(Icons.copy, size: 18),
-                            label: const Text('复制诊断摘要'),
+                            child: const Text('复制诊断摘要'),
                           ),
-                          OutlinedButton.icon(
-                            onPressed: canExport && !_exporting ? _export : null,
-                            icon: const Icon(
-                              Icons.description_outlined,
-                              size: 18,
-                            ),
-                            label: Text(_exporting ? '正在导出…' : '导出诊断包'),
+                          OutlinedButton(
+                            onPressed: canExport && !_exporting
+                                ? _export
+                                : null,
+                            child: Text(_exporting ? '正在导出…' : '导出诊断包'),
                           ),
                         ],
                       ),
-                      const SizedBox(height: Space.md),
-                      Text(
-                        '摘要包含当前信息快照。完整诊断包另含配置与日志，写入 Download/rdoc_diag_*.txt。',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      if (!canExport && !controller.loading)
+                      if (!canExport && !controller.loading) ...[
+                        const SizedBox(height: Space.sm),
                         Text(
                           '完整诊断导出需要可连接的 API 3 模块。',
                           style: theme.textTheme.bodySmall,
                         ),
+                      ] else ...[
+                        const SizedBox(height: Space.sm),
+                        Text(
+                          '诊断包将保存至 Download/rdoc_diag_*.txt。',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                       if (_diagnosticResult.isNotEmpty) ...[
                         const SizedBox(height: Space.sm),
                         SelectableText(_diagnosticResult),
                       ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            entering(
-              const ValueKey('about/licenses'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('项目与开源许可', style: theme.textTheme.titleMedium),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: Space.lg),
+                        child: Divider(height: 1),
+                      ),
+                      Text('项目与许可', style: theme.textTheme.titleSmall),
                       const SizedBox(height: Space.xs),
                       Text(
-                        'RenderDic 基于 RenderDoc；RenderDoc 由 Baldur Karlsson 等贡献者开发，采用 MIT 许可。',
+                        'RenderDic 基于 RenderDoc（MIT 许可），感谢 Baldur Karlsson 及各位贡献者。',
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: Space.sm),
@@ -390,15 +387,13 @@ class _AboutPageState extends State<AboutPage> {
                                 'https://github.com/Axonsin/renderdic',
                             'RenderDoc 官网': 'https://renderdoc.org',
                           }.entries)
-                            TextButton.icon(
+                            TextButton(
                               onPressed: () => _open(project.value),
-                              icon: const Icon(Icons.open_in_new, size: 16),
-                              label: Text(project.key),
+                              child: Text(project.key),
                             ),
-                          TextButton.icon(
+                          TextButton(
                             onPressed: _showLicenses,
-                            icon: const Icon(Icons.article_outlined, size: 16),
-                            label: const Text('开源许可（离线）'),
+                            child: const Text('开源许可（离线）'),
                           ),
                         ],
                       ),
@@ -414,27 +409,67 @@ class _AboutPageState extends State<AboutPage> {
   );
 }
 
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({required this.title, required this.rows});
+/// One card containing related disclosures, rather than a card per data group.
+class _InfoSection extends StatelessWidget {
+  const _InfoSection({
+    required this.title,
+    required this.description,
+    required this.groups,
+  });
+
   final String title;
-  final Map<String, String> rows;
+  final String description;
+  final Map<String, Map<String, String>> groups;
+
   @override
-  Widget build(BuildContext context) => Card(
-    child: ExpansionTile(
-      // SelectableText owns a scrollable: an ancestor PageStorageKey would
-      // make it read the tile's saved bool as a scroll offset (double).
-      key: ValueKey<String>('about/$title'),
-      leading: const Icon(Icons.folder_open_outlined, size: 20),
-      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      childrenPadding: const EdgeInsets.fromLTRB(
-        Space.lg,
-        0,
-        Space.lg,
-        Space.md,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              Space.lg,
+              Space.lg,
+              Space.lg,
+              Space.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleMedium),
+                const SizedBox(height: Space.xs),
+                Text(description, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          for (final group in groups.entries) ...[
+            const Divider(indent: Space.lg, endIndent: Space.lg),
+            ExpansionTile(
+              // SelectableText owns a scrollable: an ancestor PageStorageKey
+              // would make it read the tile's saved bool as a scroll offset.
+              key: ValueKey<String>('about/${group.key}'),
+              title: Text(
+                group.key,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.lg,
+              ),
+              children: [_InfoRows(rows: group.value)],
+            ),
+          ],
+        ],
       ),
-      children: [_InfoRows(rows: rows)],
-    ),
-  );
+    );
+  }
 }
 
 /// Label/value rows. Stacks on a phone; on a wider card the labels move into a
