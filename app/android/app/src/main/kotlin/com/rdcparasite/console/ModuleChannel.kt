@@ -60,10 +60,10 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         override fun success(value: Any?) = finish { raw.success(value) }
         override fun error(code: String, message: String?, details: Any?) = finish { raw.error(code, message, details) }
         override fun notImplemented() = finish { raw.notImplemented() }
-        fun abort() { if (complete.compareAndSet(false, true)) raw.error("CLOSED", "Activity 已清理，请重试", null) }
+        fun abort() { if (complete.compareAndSet(false, true)) raw.error("CLOSED", NativeStrings.t(owner.activity, Msg.moduleActivityClosedRetry), null) }
     }
     private fun submit(result: MethodChannel.Result, action: () -> Unit) {
-        if (disposed) { result.error("CLOSED", "Activity 已清理", null); return }
+        if (disposed) { result.error("CLOSED", NativeStrings.t(activity, Msg.commonActivityClosed), null); return }
         try { pool.execute { try { if (!disposed) action() } catch (e: Exception) { result.error("IO", e.message, null) } } }
         catch (e: java.util.concurrent.RejectedExecutionException) { result.error("CLOSED", e.message, null) }
     }
@@ -129,7 +129,12 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
                 progressListener?.let { RealtimeClient.progressListeners.remove(it) }
                 progressListener = { id: String, message: String -> activity.runOnUiThread {
-                    if (!disposed) sink.success(mapOf("request_id" to id, "message" to message))
+                    if (!disposed) sink.success(mapOf(
+                        "request_id" to id,
+                        "message" to message,
+                        // Locale-independent form of the old "结果已确认" prefix test: the message
+                        // text is now localized, so consumers must not match on it.
+                        "confirmed" to message.startsWith(NativeStrings.t(activity, Msg.realtimeResultConfirmedPrefix))))
                 } }.also { RealtimeClient.progressListeners.add(it) }
             }
             override fun onCancel(arguments: Any?) {
@@ -140,8 +145,14 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             val requestStarted = android.os.SystemClock.elapsedRealtime()
             val result = OnceResult(this, rawResult)
             pending.add(result)
-            if (disposed) { result.error("CLOSED", "Activity 已清理", null); return@setMethodCallHandler }
+            if (disposed) { result.error("CLOSED", NativeStrings.t(activity, Msg.commonActivityClosed), null); return@setMethodCallHandler }
             when (call.method) {
+                "getLanguage" -> result.success(AppLocale.choice(activity))
+                "setLanguage" -> submit(result) {
+                    val language = call.argument<String>("language")
+                    if (AppLocale.save(activity, language)) result.success(null)
+                    else result.error("LANGUAGE_WRITE", NativeStrings.t(activity, Msg.moduleLanguageSaveFailed), null)
+                }
                 "consumeCaptureNotification" -> result.success(CaptureNotificationTap.consume())
                 "getWallpaperSettings" -> submit(result) { result.success(wallpapers.get()) }
                 "setWallpaperSettings" -> submit(result) {
@@ -160,7 +171,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                             .setType("image/*")
                             .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp")), 7303)
                     }
-                    if (!launched) result.error("BUSY", "图片选择器已打开", null)
+                    if (!launched) result.error("BUSY", NativeStrings.t(activity, Msg.modulePickerBusy), null)
                 } catch (e: Exception) { result.error("WALLPAPER_PICK", e.message, null) }
                 "getThemeMode" -> result.success(activity.getSharedPreferences("appearance", 0).getString("themeMode", "system"))
                 "setThemeMode" -> submit(result) {
@@ -171,7 +182,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                             .edit().putString("themeMode", mode).commit()
                         activity.runOnUiThread {
                             if (saved) result.success(null)
-                            else result.error("THEME_WRITE", "主题保存失败", null)
+                            else result.error("THEME_WRITE", NativeStrings.t(activity, Msg.moduleThemeSaveFailed), null)
                         }
                     } catch (e: Exception) {
                         activity.runOnUiThread { result.error("THEME_WRITE", e.message, null) }
@@ -265,7 +276,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                                     .putExtra(Intent.EXTRA_TITLE, args["name"] as? String), 7302)
                             }
-                            if (!started) result.error("BUSY", "保存对话框已打开", null)
+                            if (!started) result.error("BUSY", NativeStrings.t(activity, Msg.moduleSaveDialogBusy), null)
                         } catch (e: Exception) { result.error("SAVE", e.message, null) }
                     } else submit(result) { startExport(args, null, result) }
                 }
@@ -287,7 +298,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                     val intent = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
                         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     intent.clipData = android.content.ClipData.newRawUri("RDC", uri)
-                    activity.startActivity(Intent.createChooser(intent, "分享 RDC")); result.success(null)
+                    activity.startActivity(Intent.createChooser(intent, NativeStrings.t(activity, Msg.moduleShareChooserTitle))); result.success(null)
                 }
                 // startActivity must run on the platform thread; unlike the agent-backed calls
                 // these do no blocking work, so no pool hop (shareCapture has the same shape)
@@ -377,11 +388,11 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
      *  into (Android/media/com.rdcparasite.console/files/RenderDoc), which matches as-is. */
     private fun captureFile(path: String, requireReadable: Boolean = true): File {
         val f = File(path)
-        require(!requireReadable || f.isFile) { "产物不存在、已移动或文件访问受系统限制，可复制目录路径后打开" }
+        require(!requireReadable || f.isFile) { NativeStrings.t(activity, Msg.moduleCaptureMissing) }
         val real = f.canonicalFile
         require(real.absolutePath.matches(
             Regex("/storage/emulated/\\d+/Android/(media|data)/[A-Za-z0-9_.]+/files/RenderDoc/[^/]+"))) {
-            "路径不在产物目录内"
+            NativeStrings.t(activity, Msg.modulePathOutsideCapture)
         }
         return real
     }
@@ -395,7 +406,7 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
         val intent = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = android.content.ClipData.newRawUri("RDC", uri)
-        activity.startActivity(Intent.createChooser(intent, "分享 RDC"))
+        activity.startActivity(Intent.createChooser(intent, NativeStrings.t(activity, Msg.moduleShareChooserTitle)))
     }
 
     /** Multi-file variant: one system chooser over ACTION_SEND_MULTIPLE. ClipData carries
@@ -413,13 +424,13 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = clip
-        activity.startActivity(Intent.createChooser(intent, "分享 RDC"))
+        activity.startActivity(Intent.createChooser(intent, NativeStrings.t(activity, Msg.moduleShareChooserTitle)))
     }
 
     /** Reveals a directory: DocumentsUI honours a directory document URI on
      *  modern Android; ROMs without that fall back to the tree picker seeded at the folder. */
     private fun openCaptureFolder(path: String) {
-        browseDirectory(captureFile(path).parentFile ?: throw IllegalStateException("无上级目录"))
+        browseDirectory(captureFile(path).parentFile ?: throw IllegalStateException(NativeStrings.t(activity, Msg.moduleNoParentFolder)))
     }
 
     /** The module's daily logs land in this app's media tree (LOG_DIR in the module's
@@ -439,14 +450,14 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
 
     private fun openLogFolder() {
         val dir = logsFolder()
-        if (!dir.isDirectory) throw IllegalStateException("日志目录尚未生成，请先打开一次层日志")
+        if (!dir.isDirectory) throw IllegalStateException(NativeStrings.t(activity, Msg.moduleLogFolderMissing))
         browseDirectory(dir)
     }
 
     private fun browseDirectory(dir: File) {
         val storage = dir.absolutePath.removePrefix("/storage/emulated/")
         val document = storage.substringAfter('/', "")
-        require(document.isNotEmpty()) { "无法定位目录" }
+        require(document.isNotEmpty()) { NativeStrings.t(activity, Msg.moduleFolderUnresolved) }
         val uri = android.provider.DocumentsContract.buildDocumentUri(
             "com.android.externalstorage.documents", "primary:$document")
         val browse = Intent(Intent.ACTION_VIEW).setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
@@ -462,7 +473,9 @@ class ModuleChannel(private val engine: FlutterEngine, private val activity: Act
                 return
             } catch (e: Exception) { errors.add(e.javaClass.simpleName) }
         }
-        throw IllegalStateException("无法浏览该目录，可复制路径后在文件管理器中打开${if (errors.isEmpty()) "" else "：${errors.joinToString()}"}")
+        throw IllegalStateException(
+            if (errors.isEmpty()) NativeStrings.t(activity, Msg.moduleBrowseFailed)
+            else NativeStrings.t(activity, Msg.moduleBrowseFailedDetail, errors.joinToString()))
     }
 
     fun saveResult(code: Int, data: Intent?): Boolean {

@@ -1,4 +1,10 @@
-"""Real overlay process chooser, takeover, independent lease and selected-target capture."""
+"""Real overlay process chooser, takeover, independent lease and selected-target capture.
+
+UI selectors below are the app's default English strings (App language = English): Dart labels
+come from app/lib/l10n/app_en.arb, native overlay button/dialog labels from NativeStrings.kt.
+If the device or the in-app language was switched to Chinese/Japanese, set
+Settings -> Language -> English again before running this script.
+"""
 import json,re,time,xml.etree.ElementTree as ET,socket,struct,subprocess
 from validate_release import Device,APP,snapshot,restore,make_check,make_wait,make_publish
 from release_spec import ROOT
@@ -51,7 +57,7 @@ class UI:
   for _ in range(20):
    if any('API 4' in n.get('content-desc','') for n in self.nodes()):break
    time.sleep(.5)
-  self.tap('悬浮窗')
+  self.tap('Overlay')
 def main():
  d=Device();ui=UI(d);before=snapshot(d);report={'checks':[],'complete':False,'before':before};owned=set();fixture=False;desktop=None;forward=None
  log_file=(WORK/'overlay-logcat.txt').open('w',encoding='utf8')
@@ -64,7 +70,7 @@ def main():
  def capture(label):
   old={c['capture_id'] for c in d.status()['captures']}
   log_before=ui.logs()
-  ui.native('截帧',requireEnabled=True)
+  ui.native('Capture',requireEnabled=True)
   end=time.monotonic()+65;new=[]
   while time.monotonic()<end:
    now=d.status();new=[c for c in now['captures'] if c['capture_id'] not in old]
@@ -87,35 +93,35 @@ def main():
   ui.start();d.adb('shell','am','start','-n',PKG+'/.MainActivity')
   wait(lambda:state()['state']=='busy');ui.panel();d.screenshot(WORK/'overlay-busy.png')
   check('automatic unique connect never takes over occupied desktop',state()['state']=='busy' and state()['client']=='Overlay Acceptance Desktop',state())
-  ui.native('连接/进程');time.sleep(.5)
-  if not any('接管连接'==n.get('text') for n in ui.nodes()):
-   wait(lambda:state()['state']=='busy');ui.native('连接/进程');time.sleep(.5)
-  check('native explicit takeover confirmation is visible',any('接管连接'==n.get('text') for n in ui.nodes()))
-  d.screenshot(WORK/'overlay-takeover.png');ui.tap('接管')
+  ui.native('Connect');time.sleep(.5)
+  if not any('Take over the connection'==n.get('text') for n in ui.nodes()):
+   wait(lambda:state()['state']=='busy');ui.native('Connect');time.sleep(.5)
+  check('native explicit takeover confirmation is visible',any('Take over the connection'==n.get('text') for n in ui.nodes()))
+  d.screenshot(WORK/'overlay-takeover.png');ui.tap('Take over')
   connected=wait(lambda:state() if state()['state']=='connected' else None)
   check('overlay takeover holds verified PID and lease',connected['pid']==candidate['pid'] and connected['owner']=='overlay',connected)
   wait(lambda:any(a['presenting'] and a['supported'] for a in state()['apis']) and state()['windows']==2)
   time.sleep(3);d.screenshot(WORK/'overlay-connected-gles.png')
-  capture('two-window GLES');ui.native('下一个窗口');time.sleep(.5)
-  check('overlay cycle reports send result', wait(lambda:state().get('message')=='切换命令已发送'))
-  session=state()['session'];ui.native('收起');time.sleep(16)
+  capture('two-window GLES');ui.native('Next window');time.sleep(.5)
+  check('overlay cycle reports send result', wait(lambda:state().get('message')=='切换命令已发送'))  # module-side text (rdoc_control.c), not localized
+  session=state()['session'];ui.native('Collapse');time.sleep(16)
   check('collapsed bubble renews connection past lease timeout',state()['state']=='connected' and state()['session']==session,state())
-  ui.panel();ui.native('断开');wait(lambda:state()['state']=='disconnected');time.sleep(3)
-  beforelog=ui.logs();ui.native('截帧');time.sleep(1)
+  ui.panel();ui.native('Disconnect');wait(lambda:state()['state']=='disconnected');time.sleep(3)
+  beforelog=ui.logs();ui.native('Capture');time.sleep(1)
   check('capture button disabled without a live session','execute=target trigger' not in ui.logs()[len(beforelog):])
   d.adb('shell','am','start','-n',PKG+'/.RemoteActivity')
   wait(lambda:len(json.loads(d.run('target','list').stdout)['candidates'])==2)
-  ui.native('连接/进程');time.sleep(.5)
+  ui.native('Connect');time.sleep(.5)
   check('native process chooser displays both instances',wait(lambda:any(':secondary' in n.get('text','') for n in ui.nodes()),20))
   d.screenshot(WORK/'overlay-process-chooser.png');ui.tap(':secondary',True)
   selected=wait(lambda:state() if state()['state']=='connected' else None)
   child=next(c for c in json.loads(d.run('target','list').stdout)['candidates'] if c['process'].endswith(':secondary'))
   check('overlay selects requested child PID',selected['pid']==child['pid'],selected)
-  time.sleep(3);capture('selected child');ui.native('隐藏');wait(lambda:state()['state']=='disconnected',20)
+  time.sleep(3);capture('selected child');ui.native('Hide');wait(lambda:state()['state']=='disconnected',20)
   check('closing overlay releases its own idle lease',state()['state']=='disconnected')
   # Manual owners are independent of overlay lifetime.
   d.run('target','connect',str(child['pid']),child['start_time'],str(child['port']))
-  manual=state()['session'];ui.start();d.adb('shell','am','start','-n',PKG+'/.RemoteActivity');ui.panel();ui.native('隐藏');time.sleep(2)
+  manual=state()['session'];ui.start();d.adb('shell','am','start','-n',PKG+'/.RemoteActivity');ui.panel();ui.native('Hide');time.sleep(2)
   check('closing overlay preserves manually owned connection',state()['state']=='connected' and state()['session']==manual and state()['owner']=='manual',state())
   d.run('target','release',manual)
   d.run('disarm',PKG);d.run('select-target',before['status']['config']['active_target'])
@@ -126,7 +132,7 @@ def main():
   report['real_game']=live;publish();ui.panel();time.sleep(3);d.screenshot(WORK/'overlay-connected-game.png')
   new=capture('current game')
   check('actual game capture uses selected session without property fallback',state()['session']==live['session'] and d.root('getprop debug.rdoc.capturenow').stdout.strip()==before['props']['debug.rdoc.capturenow'])
-  ui.native('隐藏');wait(lambda:state()['state']=='disconnected',20)
+  ui.native('Hide');wait(lambda:state()['state']=='disconnected',20)
   check('overlay lifecycle leaves no fatal callback errors','FATAL EXCEPTION' not in ui.logs() and 'RejectedExecutionException' not in ui.logs(),ui.logs()[-2000:])
   report['complete']=True;publish()
  except Exception:

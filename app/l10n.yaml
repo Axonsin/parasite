@@ -1,0 +1,10 @@
+# Localization source for the console app: English is the template (default UI language),
+# Chinese and Japanese are the other supported languages.
+#
+# The generated Dart files are committed so `flutter test` works without a codegen step.
+# Regenerate with `flutter gen-l10n` (or any `flutter pub get` / `flutter build`).
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false

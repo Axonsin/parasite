@@ -3,14 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/layout.dart';
 import 'package:parasite_console/motion.dart';
 import 'package:parasite_console/theme.dart';
+import 'support/l10n_harness.dart';
 
 /// Guards the two rules every primitive in motion.dart has to keep:
 /// entrance fires once, and reduce-motion collapses every duration to zero.
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   const reduce = MediaQueryData(disableAnimations: true);
 
-  Widget host(Widget child, {bool disabled = false}) => MaterialApp(
-    home: disabled
+  Widget host(Widget child, {bool disabled = false}) => localizedApp(
+    disabled
         ? MediaQuery(data: reduce, child: Scaffold(body: child))
         : Scaffold(body: child),
   );
@@ -181,15 +184,15 @@ void main() {
   });
 
   group('ResponsiveColumns', () {
-    Widget page({List<Widget>? right, List<Widget>? leading}) => MaterialApp(
-      theme: buildTheme(Brightness.light),
-      home: Scaffold(
+    Widget page({List<Widget>? right, List<Widget>? leading}) => localizedApp(
+      Scaffold(
         body: ResponsiveColumns(
           left: const [Text('left')],
           right: right,
           leading: leading,
         ),
       ),
+      theme: buildTheme(Brightness.light),
     );
 
     testWidgets('stays one column on a wide window', (tester) async {
@@ -316,8 +319,8 @@ void main() {
       final controller = ScrollController();
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
+        localizedApp(
+          Scaffold(
             body: SingleChildScrollView(
               controller: controller,
               child: Column(
@@ -343,8 +346,8 @@ void main() {
       // only a scaler-aware measurement may enter the scrolling branch.
       const scaled = '崩坏星穹铁道';
       await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
+        localizedApp(
+          MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
             child: Scaffold(
               body: SizedBox(width: 80, child: MarqueeText(scaled, style: style)),

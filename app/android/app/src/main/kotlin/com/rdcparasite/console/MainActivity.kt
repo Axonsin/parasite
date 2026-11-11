@@ -7,6 +7,9 @@ import android.content.Intent
 class MainActivity : FlutterActivity() {
     private var module: ModuleChannel? = null
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        // Before super.onCreate: FlutterActivity starts the engine (and configureFlutterEngine)
+        // inside it, so the language mirror must already hold the stored preference.
+        AppLocale.load(this)
         super.onCreate(savedInstanceState)
         CaptureNotificationTap.accept(intent)
     }

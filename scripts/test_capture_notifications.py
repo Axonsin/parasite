@@ -4,7 +4,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from test_android_lifecycle import AndroidLifecycleTests, ROOT
-from test_agent_client import CONTEXT
+from test_agent_client import APP_LOCALE, CONTEXT, NATIVE_STRINGS
 
 AGENT = r'''package com.rdcparasite.console
 import android.content.Context
@@ -72,10 +72,10 @@ class CaptureNotificationTests(AndroidLifecycleTests):
     def setUpClass(cls):
         super().setUpClass()
         folder=Path(cls.temp.name);extra=[]
-        for name,source in [('NoticeContext.kt',CONTEXT),('NoticeAgent.kt',AGENT),('NoticeHarness.kt',HARNESS)]:
+        for name,source in [('NoticeContext.kt',CONTEXT),('NoticeAppLocale.kt',APP_LOCALE),('NoticeAgent.kt',AGENT),('NoticeHarness.kt',HARNESS)]:
             path=folder/name;path.write_text(source,encoding='utf8');extra.append(str(path))
         native=ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console'
-        result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(native/'CaptureNoticePolicy.kt'),str(native/'ThumbnailCache.kt'),str(native/'RequestLifecycle.kt')]+extra,capture_output=True,text=True,timeout=60)
+        result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(native/'CaptureNoticePolicy.kt'),str(native/'ThumbnailCache.kt'),str(native/'RequestLifecycle.kt'),str(NATIVE_STRINGS)]+extra,capture_output=True,text=True,timeout=60)
         if result.returncode: raise RuntimeError(result.stdout+result.stderr)
     def case(self,name):
         result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'NoticeHarnessKt',name],capture_output=True,text=True,timeout=15)

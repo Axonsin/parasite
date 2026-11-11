@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 Map<String, dynamic> snapshot({bool armed = false}) => {
   'api': 4,
@@ -41,6 +42,8 @@ Map<String, dynamic> control(bool armed) => {
 };
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   final execs = <Map>[];
@@ -51,6 +54,8 @@ void main() {
     command = (_) async => reply(snapshot());
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           if (call.method == 'notificationState') return <String, dynamic>{};
           if (call.method == 'hasOverlayPermission' ||
               call.method == 'overlayRunning') {

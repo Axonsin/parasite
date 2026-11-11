@@ -2,10 +2,12 @@
 import os,subprocess,unittest
 from pathlib import Path
 from test_android_lifecycle import AndroidLifecycleTests,ROOT
-from test_agent_client import CONTEXT,CLOCK,JSON,LOG
+from test_agent_client import APP_LOCALE,CLOCK,CONTEXT,JSON,LOG,NATIVE_STRINGS
 
 HARNESS=r'''import android.content.Context
 import android.os.SystemClock
+import com.rdcparasite.console.Msg
+import com.rdcparasite.console.NativeStrings
 import com.rdcparasite.console.RealtimeClient
 import java.io.File
 import java.nio.file.Files
@@ -50,11 +52,13 @@ fun main(args: Array<String>) {
    val field=RealtimeClient::class.java.getDeclaredField("unconfirmed");field.isAccessible=true
    check((field.get(RealtimeClient) as Map<*,*>).isEmpty());check(channel.listFiles()!!.isEmpty())
   }
-  if(mode=="progress") {check(result.ok);check(events.toList()==listOf("正在提交","请求已受理","命令已发送"));check(captures==1)}
+  if(mode=="progress") {check(result.ok);check(events.toList()==listOf(
+     NativeStrings.t(ctx,Msg.realtimeSubmitting),NativeStrings.t(ctx,Msg.realtimeAccepted),NativeStrings.t(ctx,Msg.realtimeSent)));check(captures==1)}
   if(mode=="unknown") {
    check(result.code == -2);val end=SystemClock.elapsedRealtime()+4000
-   while(events.none { it.startsWith("结果已确认") } && SystemClock.elapsedRealtime()<end)Thread.sleep(10)
-   check(events.any { it.startsWith("结果已确认") });check(captures==1);check(queries>=1)
+   val confirmedPrefix=NativeStrings.t(ctx,Msg.realtimeResultConfirmedPrefix)
+   while(events.none { it.startsWith(confirmedPrefix) } && SystemClock.elapsedRealtime()<end)Thread.sleep(10)
+   check(events.any { it.startsWith(confirmedPrefix) });check(captures==1);check(queries>=1)
    check(confirmedCaptures.toList()==listOf(0)) { "Late capture completion must retain its original command and publish once" }
   }
   if(mode=="token") {
@@ -92,9 +96,9 @@ class RealtimeClientTests(AndroidLifecycleTests):
     @classmethod
     def setUpClass(cls):
         super().setUpClass();folder=Path(cls.temp.name);extra=[]
-        for name,source in [('Context.kt',CONTEXT),('Log.kt',LOG),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('RealtimeHarness.kt',HARNESS)]:
+        for name,source in [('Context.kt',CONTEXT),('Log.kt',LOG),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AppLocale.kt',APP_LOCALE),('RealtimeHarness.kt',HARNESS)]:
             path=folder/name;path.write_text(source,encoding='utf8');extra.append(str(path))
-        result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Json.kt')]+extra,capture_output=True,text=True,timeout=60)
+        result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Json.kt'),str(NATIVE_STRINGS)]+extra,capture_output=True,text=True,timeout=60)
         if result.returncode:raise RuntimeError(result.stdout+result.stderr)
     def case(self,name):
         result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'RealtimeHarnessKt',name],capture_output=True,text=True,timeout=10)
@@ -107,3 +111,6 @@ class RealtimeClientTests(AndroidLifecycleTests):
 
 def load_tests(loader,tests,pattern):
     return unittest.TestSuite(RealtimeClientTests(name) for name in RealtimeClientTests.__dict__ if name.startswith('test_'))
+
+if __name__=='__main__':unittest.main()
+

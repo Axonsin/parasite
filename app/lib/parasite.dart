@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'locale_controller.dart';
+
 /// Everything privileged is executed by the module's root-side agent; the module's rdoc.sh is the
 /// single implementation of "what does arming mean", so this app asks it rather than reimplementing
 /// it. The app itself holds no root and needs no permission for this - see AgentClient.kt.
@@ -406,7 +408,7 @@ class ParasiteState {
   /// Keep capture metadata and settings while replacing authoritative live control fields.
   ParasiteState withControl(Map<String, dynamic> control) {
     if (control['armed'] is! bool || control['targets'] is! List) {
-      throw const FormatException('控制状态缺少 armed / targets');
+      throw FormatException(localeController.l10n.moduleControlStateMissing);
     }
     return ParasiteState.fromJson({
       ...snapshot,
@@ -517,7 +519,10 @@ class Parasite {
   static Future<ParasiteState?> status({bool fresh = false}) async {
     final r = await Bridge.module('status', timeoutMs: 25000, fresh: fresh);
     if (r.stdout.trim().isEmpty) {
-      statusError = '读不到模块状态：${r.text.isEmpty ? '无输出' : r.text}';
+      final l10n = localeController.l10n;
+      statusError = l10n.moduleStatusUnreadable(
+        r.text.isEmpty ? l10n.moduleNoOutput : r.text,
+      );
       return null;
     }
     try {
@@ -525,7 +530,7 @@ class Parasite {
         (jsonDecode(r.stdout) as Map).cast<String, dynamic>(),
       );
       if (!r.ok || state.api != supportedApi) {
-        statusError = '需要同步升级 App 和模块至 API 4（当前 API ${state.api}）';
+        statusError = localeController.l10n.moduleApiMismatch('${state.api}');
         return null;
       }
       final connection = state.snapshot['target_control'] as Map?;
@@ -536,7 +541,7 @@ class Parasite {
       statusError = '';
       return state;
     } catch (e) {
-      statusError = '状态解析失败：$e';
+      statusError = localeController.l10n.moduleParseFailed('$e');
       return null;
     }
   }
@@ -562,7 +567,11 @@ class Parasite {
     if (extraArguments != null &&
         (extraArguments.contains('\n') || extraArguments.contains('\r'))) {
       return Future.value(
-        const ExecResult(code: 1, stdout: '', stderr: '额外启动参数请写在同一行'),
+        ExecResult(
+          code: 1,
+          stdout: '',
+          stderr: localeController.l10n.moduleExtraArgsSingleLine,
+        ),
       );
     }
     return Bridge.moduleArgs([
@@ -738,17 +747,18 @@ class RepairJobState {
       state != 'cancelled';
 
   String get phaseText {
-    const names = {
-      'preparing': '预检中',
-      'stopping': '停止目标应用',
-      'extracting': '提取安装包',
-      'installing': '重新安装',
-      'verifying': '校验安装目录',
-      'spoofing': '恢复安装来源',
-      'booting': '等待系统重启完成',
-      'done': '修复完成',
-      'error': '修复失败',
-      'cancelled': '已取消',
+    final l10n = localeController.l10n;
+    final names = {
+      'preparing': l10n.modulePhasePreparing,
+      'stopping': l10n.modulePhaseStopping,
+      'extracting': l10n.modulePhaseExtracting,
+      'installing': l10n.modulePhaseInstalling,
+      'verifying': l10n.modulePhaseVerifying,
+      'spoofing': l10n.modulePhaseSpoofing,
+      'booting': l10n.modulePhaseBooting,
+      'done': l10n.modulePhaseDone,
+      'error': l10n.modulePhaseError,
+      'cancelled': l10n.modulePhaseCancelled,
     };
     return names[state] ?? state;
   }

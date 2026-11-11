@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/compatibility_settings.dart';
 import 'package:parasite_console/settings_widgets.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   testWidgets('always-visible settings fit a narrow screen with large text', (
     tester,
   ) async {
@@ -12,8 +15,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
+      localizedApp(
+        MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
           child: Scaffold(
             body: SingleChildScrollView(
@@ -40,8 +43,8 @@ void main() {
     final changes = <String>[];
     Future<void> show(bool armed) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
+        localizedApp(
+          Scaffold(
             body: SingleChildScrollView(
               child: CompatibilitySettings(
                 state: const {
@@ -83,8 +86,8 @@ void main() {
   testWidgets('deployment alias options emit their values', (tester) async {
     final changes = <String>[];
     Future<void> show() => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: SingleChildScrollView(
             child: CompatibilitySettings(
               state: const {
@@ -127,8 +130,8 @@ void main() {
     tester,
   ) async {
     Future<void> pump(bool pending) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: SingleChildScrollView(
             child: CompatibilitySettings(
               state: const {
@@ -156,8 +159,8 @@ void main() {
     tester,
   ) async {
     Future<void> pump(Map<String, dynamic> extra) => tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: SingleChildScrollView(
             child: CompatibilitySettings(
               state: Map<String, dynamic>.from({

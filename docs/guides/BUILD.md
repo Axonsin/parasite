@@ -142,6 +142,19 @@ APK 是 fat APK，包含 `arm64-v8a`、`armeabi-v7a`、`x86_64` 三套 Flutter �
 - **代理**：Gradle 的 `nonProxyHosts` 只包含 `localhost|127.0.0.1`；访问 pub.dev / Maven 需要系统代理。
 - **内存**：`app/android/gradle.properties` 使用 `-Xmx8G -XX:MaxMetaspaceSize=4G`，低内存机器需要下调。
 
+### 4.6 多语言（ARB）构建
+
+App 文案在 `app/lib/l10n/`：模板 `app_en.arb`（默认英文），另有 `app_zh.arb`、`app_ja.arb`；生成的 `app_localizations*.dart` 随本次改造一并入库，因此 `flutter test` 不依赖额外的 codegen 步骤。
+
+`flutter pub get`、`flutter build` 和 `flutter run` 都会自动执行 `gen-l10n`，正常构建无需手工生成。只改文案时，同时更新三份 ARB（key 与占位符必须一一对应），然后在 `app/` 下执行：
+
+```sh
+flutter gen-l10n
+flutter test
+```
+
+`flutter test` 本身不会重新生成代码：改了 ARB 却忘记 `gen-l10n` 时，测试仍使用旧的生成文件。
+
 ## 5. 打包模块 ZIP
 
 ### 5.1 命令

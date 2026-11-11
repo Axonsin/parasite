@@ -7,8 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/launch_activity.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   const a = 'com.example.a';
@@ -56,6 +59,8 @@ void main() {
     appState.apps = const [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           if (call.method == 'listActivities') {
             final package = (call.arguments as Map)['package'] as String;
             return [
@@ -121,8 +126,8 @@ void main() {
     GlobalKey<LaunchActivityEditorState>? editorKey,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: LaunchActivityEditor(
             key: editorKey,
             package: package,
@@ -316,8 +321,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       appState.state = ParasiteState.fromJson(snapshot());
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
+        localizedApp(
+          Scaffold(
             body: AnimatedBuilder(
               animation: appState,
               builder: (_, _) => ControlPage(),
@@ -364,8 +369,8 @@ void main() {
           '$package/com.engine.very.long.package.name.DefaultLauncherActivity',
     };
     await tester.pumpWidget(
-      MaterialApp(
-        home: MediaQuery(
+      localizedApp(
+        MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
           child: Scaffold(
             body: SingleChildScrollView(

@@ -40,7 +40,7 @@ object AgentClient {
         return result
     }
     private fun execute(ctx: Context, args: List<String>, timeoutMs: Long, startedAt: Long, onSent: (() -> Unit)?): Result {
-        if (args.isEmpty() || args.any { '\n' in it || '\r' in it }) return Result(-1,"","请求参数不能含换行")
+        if (args.isEmpty() || args.any { '\n' in it || '\r' in it }) return Result(-1,"",NativeStrings.t(ctx, Msg.agentArgsNewline))
         val budget = if (args.take(2) == listOf("target", "trigger")) maxOf(timeoutMs, captureTimeout("socket")) else if (args.first() == "trigger") maxOf(timeoutMs, captureTimeout(args.getOrNull(2))) else timeoutMs
         val started = startedAt
         var deadline = started + budget.coerceAtLeast(1000)
@@ -66,17 +66,17 @@ object AgentClient {
                 if (args.take(2) == listOf("target", "status") && fast.ok)
                     liveSession = runCatching { JSONObject(fast.stdout).optString("state", "") == "connected" }.getOrDefault(false)
                 if (args != listOf("status") || fast.code != 3) return fast
-            } else if (realtimeControl) return Result(-7,"","实时控制服务暂未就绪；未提交操作，请刷新或稍后重试")
+            } else if (realtimeControl) return Result(-7,"",NativeStrings.t(ctx, Msg.agentRealtimeNotReady))
         }
         try {
             val remaining = deadline - SystemClock.elapsedRealtime()
-            if (remaining <= 0 || !queue.tryLock(remaining, TimeUnit.MILLISECONDS)) return Result(-2,"","等待请求队列超时，尚未提交操作")
+            if (remaining <= 0 || !queue.tryLock(remaining, TimeUnit.MILLISECONDS)) return Result(-2,"",NativeStrings.t(ctx, Msg.agentQueueTimeout))
         } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt(); return Result(-4,"","等待已中断，尚未提交操作")
+            Thread.currentThread().interrupt(); return Result(-4,"",NativeStrings.t(ctx, Msg.agentInterrupted))
         }
         try {
             val readOnly = args.first() in listOf("status", "log", "about", "overview") || args.take(2) in listOf(listOf("target", "status"), listOf("target", "list"), listOf("repair", "status"))
-            if (needsStatus && !readOnly) return Result(-6,"","上次操作未确认，请先刷新状态；不会重发操作")
+            if (needsStatus && !readOnly) return Result(-6,"",NativeStrings.t(ctx, Msg.agentNeedsStatus))
             if (!protocolReady) {
                 val probe = request(ctx, listOf("status"), deadline)
                 if (!probe.ok) return probe
@@ -86,7 +86,7 @@ object AgentClient {
                 if (args.first() == "trigger") deadline = started + maxOf(timeoutMs, captureTimeout(args.getOrNull(2)))
                 if (args.first() == "status") { needsStatus = false; return probe }
             }
-            if (args.first() == "target" && !liveTargetControl) return Result(-5, "", "实时控制服务未运行，请刷新状态或重启设备后再试")
+            if (args.first() == "target" && !liveTargetControl) return Result(-5, "", NativeStrings.t(ctx, Msg.agentRealtimeDown))
             val response = request(ctx,args,deadline)
             if (response.ok && args.first() == "status") updateConfig(response.stdout)
             if (args.take(2) == listOf("target", "status") && response.ok) liveSession = runCatching { JSONObject(response.stdout).optString("state", "") == "connected" }.getOrDefault(false)
@@ -105,7 +105,7 @@ object AgentClient {
         }
     }
     private fun request(ctx: Context, args: List<String>, deadline: Long): Result {
-        if (SystemClock.elapsedRealtime() >= deadline) return Result(-2,"","请求截止时间已到，尚未提交操作")
+        if (SystemClock.elapsedRealtime() >= deadline) return Result(-2,"",NativeStrings.t(ctx, Msg.agentDeadline))
         val dir=ctx.filesDir
         val req=File(dir,"parasite_req"); val res=File(dir,"parasite_res")
         val tokenFile=File(dir,"parasite_token"); val id=UUID.randomUUID().toString()
@@ -117,20 +117,20 @@ object AgentClient {
             val headers = listOf("@protocol=4","@request=$id")
             val pending=File(dir,"parasite_req.tmp")
             pending.writeText((listOf(token)+headers+args).joinToString("\n")+"\n")
-            res.delete(); check(pending.renameTo(req)) { "无法提交代理请求" }
+            res.delete(); check(pending.renameTo(req)) { NativeStrings.t(ctx, Msg.agentSubmitFailed) }
             while (SystemClock.elapsedRealtime()<deadline) {
                 Thread.sleep(minOf(100L, (deadline-SystemClock.elapsedRealtime()).coerceAtLeast(1)))
                 if (!res.exists() || res.length()==0L) continue
                 val reply=res.readText().split('\n')
                 if (reply.firstOrNull()!=token) continue
                 if (reply.getOrNull(1)!="@protocol=4" || reply.getOrNull(2)!="@request=$id") continue
-                val code=reply.getOrNull(3)?.trim()?.toIntOrNull() ?: return Result(-3,"","代理响应格式错误")
+                val code=reply.getOrNull(3)?.trim()?.toIntOrNull() ?: return Result(-3,"",NativeStrings.t(ctx, Msg.agentBadResponse))
                 val body=reply.drop(4).joinToString("\n").trim()
                 res.delete(); return Result(code,body,"")
             }
-            return Result(-2,"","代理请求超时；已提交操作可能仍在执行，未自动重试，请刷新状态确认")
+            return Result(-2,"",NativeStrings.t(ctx, Msg.agentTimeout))
         } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt(); return Result(-4,"","等待已中断；已提交操作未自动重试")
+            Thread.currentThread().interrupt(); return Result(-4,"",NativeStrings.t(ctx, Msg.agentInterruptedAfterSubmit))
         } catch (e: Exception) { return Result(-1,"",e.message ?: e.toString()) }
         finally {
             runCatching {

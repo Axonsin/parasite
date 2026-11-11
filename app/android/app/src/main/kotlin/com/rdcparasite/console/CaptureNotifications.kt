@@ -21,16 +21,13 @@ import java.util.concurrent.TimeUnit
 object CaptureNotifications {
     const val CHANNEL = "capture_completed"
     private const val ID = 4100
+    private const val EXPORT_CHANNEL = "exports"
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "parasite-capture-notices").apply { isDaemon = true } }
     private val submitted = CaptureNoticeLedger()
     private var initialized = false
     @Synchronized fun initialize(context: Context) {
         val ctx = context.applicationContext
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "截帧完成", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "截帧完成后的文件名和缩略图"
-                enableVibration(true)
-            })
+        refreshChannels(ctx)
         if (initialized) return
         initialized = true
         AgentClient.resultListeners.add { _, args, result ->
@@ -58,6 +55,32 @@ object CaptureNotifications {
             }
         }
     }
+    /**
+     * Creates (and renames) the native notification channels in the language [AppLocale] resolves.
+     * Called on start and after every successful language change, so the channel list in system
+     * settings follows the app language.
+     */
+    @Synchronized fun refreshChannels(context: Context) {
+        val ctx = context.applicationContext
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, NativeStrings.t(ctx, Msg.captureChannelName), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = NativeStrings.t(ctx, Msg.captureChannelDescription)
+                enableVibration(true)
+            })
+        // The overlay and export channels belong to their services; rename them only when they
+        // already exist so this does not announce channels the user never saw.
+        refreshExistingChannel(ctx, manager, OverlayService.CHANNEL_ID, Msg.overlayChannelName, Msg.overlayChannelDescription)
+        refreshExistingChannel(ctx, manager, EXPORT_CHANNEL, Msg.exportChannelName, null)
+    }
+
+    private fun refreshExistingChannel(ctx: Context, manager: NotificationManager, id: String, name: Msg, descriptionKey: Msg?) {
+        val existing = manager.getNotificationChannel(id) ?: return
+        manager.createNotificationChannel(NotificationChannel(id, NativeStrings.t(ctx, name), existing.importance).apply {
+            descriptionKey?.let { description = NativeStrings.t(ctx, it) }
+        })
+    }
+
     private fun enabled(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -114,7 +137,7 @@ object CaptureNotifications {
         if (!enabled(ctx)) return false
         val pkg = file.getString("package")
         val label = runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-        val title = "截帧 $label 已完成"
+        val title = NativeStrings.t(ctx, Msg.captureNotificationTitle, label)
         val name = file.getString("name")
         val intent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

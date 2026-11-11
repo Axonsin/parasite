@@ -2,6 +2,9 @@ import 'compatibility_settings.dart';
 import 'settings_widgets.dart';
 import 'capture_preview.dart';
 
+import 'l10n/app_localizations.dart';
+import 'locale_controller.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -22,13 +25,14 @@ import 'wallpaper_scaffold.dart';
 
 /// A failed folder open offers the directory path for copy instead of a dead end.
 void showDirectoryError(BuildContext context, PlatformException e) {
+  final l10n = AppLocalizations.of(context);
   final path = (e.details as Map?)?['directory'] as String?;
   if (path != null) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(e.message ?? '无法打开目录'),
+        content: Text(e.message ?? l10n.capturesOpenDirectoryFailed),
         action: SnackBarAction(
-          label: '复制目录路径',
+          label: l10n.capturesCopyDirectoryPath,
           onPressed: () => Clipboard.setData(ClipboardData(text: path)),
         ),
       ),
@@ -120,96 +124,114 @@ class CapturesPageState extends State<CapturesPage>
   }
 
   Future<void> exportSelected() async {
+    final l10n = AppLocalizations.of(context);
     final targets = _selectedCaptures();
     if (targets.isEmpty || appState.busy) return;
-    await appState.run('导出 ${targets.length} 项产物', () async {
-      final doneIds = <String>{};
-      final problems = <String>[];
-      var queued = 0;
-      for (final c in targets) {
-        try {
-          final id = await Bridge.startExport(c);
-          if (id == null) {
-            // The save dialog was cancelled on this one: not queued, and it
-            // stays selected so the choice is visible and retryable.
-            problems.add('${c.name}（已取消保存）');
-            continue;
+    await appState.run(
+      l10n.capturesOpExportItems('${targets.length}'),
+      () async {
+        final doneIds = <String>{};
+        final problems = <String>[];
+        var queued = 0;
+        for (final c in targets) {
+          try {
+            final id = await Bridge.startExport(c);
+            if (id == null) {
+              // The save dialog was cancelled on this one: not queued, and it
+              // stays selected so the choice is visible and retryable.
+              problems.add(l10n.capturesExportCancelledForName(c.name));
+              continue;
+            }
+            doneIds.add(c.identity);
+            queued++;
+          } catch (e) {
+            problems.add('${c.name}：$e');
+            // A hard failure (e.g. storage full) would repeat for the rest of
+            // the batch; stop and leave the unsubmitted captures selected.
+            break;
           }
-          doneIds.add(c.identity);
-          queued++;
-        } catch (e) {
-          problems.add('${c.name}：$e');
-          // A hard failure (e.g. storage full) would repeat for the rest of
-          // the batch; stop and leave the unsubmitted captures selected.
-          break;
         }
-      }
-      // Only successes leave the selection; retries never duplicate queued jobs.
-      if (mounted && doneIds.isNotEmpty) {
-        setState(() => _selected.removeAll(doneIds));
-        _notifySelection();
-      }
-      final summary = [if (queued > 0) '已排队 $queued 个导出任务', ...problems];
-      return ExecResult(
-        code: problems.isEmpty ? 0 : 1,
-        stdout: summary.isEmpty ? '没有提交任何导出任务' : summary.join('；'),
-        stderr: '',
-      );
-    }, refreshAfter: false);
+        // Only successes leave the selection; retries never duplicate queued jobs.
+        if (mounted && doneIds.isNotEmpty) {
+          setState(() => _selected.removeAll(doneIds));
+          _notifySelection();
+        }
+        final summary = [
+          if (queued > 0) l10n.capturesExportQueued('$queued'),
+          ...problems,
+        ];
+        return ExecResult(
+          code: problems.isEmpty ? 0 : 1,
+          stdout: summary.isEmpty
+              ? l10n.capturesExportNoneSubmitted
+              : summary.join(l10n.capturesExportListSeparator),
+          stderr: '',
+        );
+      },
+      refreshAfter: false,
+    );
   }
 
   Future<void> shareSelected() async {
+    final l10n = AppLocalizations.of(context);
     final targets = _selectedCaptures();
     if (targets.isEmpty || appState.busy) return;
-    await appState.run('分享 ${targets.length} 项产物', () async {
+    await appState.run(l10n.capturesOpShareItems('${targets.length}'), () async {
       // Clear at action start, before any await: a selection made while the
       // chooser is up belongs to the user's next intent and must survive.
       exitSelection();
       await Bridge.sharePaths([for (final c in targets) c.path]);
-      return const ExecResult(code: 0, stdout: '已调起系统分享', stderr: '');
+      return ExecResult(code: 0, stdout: l10n.capturesShareStarted, stderr: '');
     }, refreshAfter: false);
   }
 
   Future<void> deleteSelected() async {
+    final l10n = AppLocalizations.of(context);
     final targets = _selectedCaptures();
     if (targets.isEmpty || appState.busy) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text('删除 ${targets.length} 项产物？'),
-        content: const Text('选中的 .rdc 文件会被删除，不可恢复。'),
+        title: Text(l10n.capturesDeleteSelectedTitle('${targets.length}')),
+        content: Text(l10n.capturesDeleteSelectedBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('取消'),
+            child: Text(l10n.capturesCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('删除'),
+            child: Text(l10n.capturesDelete),
           ),
         ],
       ),
     );
     if (ok != true) return;
-    await appState.run('删除 ${targets.length} 项产物', () async {
-      // Clear at action start, before any await: a selection made while the
-      // deletes run belongs to the user's next intent and must survive. The
-      // action only starts when the run is accepted, so a busy rejection
-      // leaves the selection untouched for a retry.
-      exitSelection();
-      final failed = <String>[];
-      for (final c in targets) {
-        final r = await Parasite.deleteFile(c);
-        if (!r.ok) failed.add(c.name);
-      }
-      return ExecResult(
-        code: failed.isEmpty ? 0 : 1,
-        stdout: failed.isEmpty
-            ? '已删除 ${targets.length} 项'
-            : '已删除 ${targets.length - failed.length} 项，失败：${failed.join('、')}',
-        stderr: '',
-      );
-    });
+    await appState.run(
+      l10n.capturesOpDeleteItems('${targets.length}'),
+      () async {
+        // Clear at action start, before any await: a selection made while the
+        // deletes run belongs to the user's next intent and must survive. The
+        // action only starts when the run is accepted, so a busy rejection
+        // leaves the selection untouched for a retry.
+        exitSelection();
+        final failed = <String>[];
+        for (final c in targets) {
+          final r = await Parasite.deleteFile(c);
+          if (!r.ok) failed.add(c.name);
+        }
+        return ExecResult(
+          code: failed.isEmpty ? 0 : 1,
+          stdout: failed.isEmpty
+              ? l10n.capturesDeletedCount('${targets.length}')
+              : l10n.capturesDeletedWithFailures(
+                  '${targets.length - failed.length}',
+                  failed.join(l10n.capturesNameListSeparator),
+                ),
+          stderr: '',
+        );
+      },
+    );
   }
 
   // ------------------------------------------------------------ reveal/sync
@@ -251,8 +273,9 @@ class CapturesPageState extends State<CapturesPage>
         break;
       }
       if (!_scroll.hasClients ||
-          _scroll.position.pixels >= _scroll.position.maxScrollExtent)
+          _scroll.position.pixels >= _scroll.position.maxScrollExtent) {
         break;
+      }
       _scroll.jumpTo(
         (_scroll.position.pixels + _scroll.position.viewportDimension * 0.8)
             .clamp(0, _scroll.position.maxScrollExtent),
@@ -278,17 +301,18 @@ class CapturesPageState extends State<CapturesPage>
   }
 
   Future<void> _startSync() async {
-    _showSync('正在准备后台同步…');
+    final l10n = AppLocalizations.of(context);
+    _showSync(l10n.capturesSyncPreparing);
     final result = await Parasite.syncCaptures();
     if (!result.ok) {
-      _showSync('后台同步未提交，已保留产物列表');
+      _showSync(l10n.capturesSyncNotSubmitted);
       appState.setOutput(result.text);
       return;
     }
     final accepted = jsonDecode(result.stdout) as Map;
     _syncRequestId = '${accepted['request_id']}';
     _syncTicks = 0;
-    _showSync('后台同步已排队，产物列表仍可使用');
+    _showSync(l10n.capturesSyncQueued);
     await _pollSync();
   }
 
@@ -297,16 +321,17 @@ class CapturesPageState extends State<CapturesPage>
   Future<void> _pollSync() async {
     final id = _syncRequestId;
     if (id == null || !mounted || !_foreground || !widget.active) return;
+    final l10n = AppLocalizations.of(context);
     if (++_syncTicks >= 600) {
       _syncRequestId = null;
-      _showSync('后台同步仍在进行，可刷新查询，已保留产物列表');
-      appState.setOutput('后台同步仍在进行，已保留产物列表');
+      _showSync(l10n.capturesSyncStillRunning);
+      appState.setOutput(l10n.capturesSyncStillRunningShort);
       return;
     }
     final status = await Parasite.syncStatus(id);
     if (_syncRequestId != id || !mounted) return;
     if (!status.ok) {
-      _showSync('暂时读不到同步进度，已保留产物列表');
+      _showSync(l10n.capturesSyncProgressUnavailable);
       return;
     }
     final value = jsonDecode(status.stdout) as Map;
@@ -314,13 +339,15 @@ class CapturesPageState extends State<CapturesPage>
     final processed = (value['progress'] as Map?)?['processed'];
     _showSync(
       value['state'] == 'queued'
-          ? '后台同步已排队，产物列表仍可使用'
-          : '正在后台同步${processed is num ? ' · 已处理 $processed 项' : ''}',
+          ? l10n.capturesSyncQueued
+          : processed is num
+          ? l10n.capturesSyncRunningProgress('$processed')
+          : l10n.capturesSyncRunning,
     );
     if (value['state'] == 'done' || value['state'] == 'error') {
       final failed = value['state'] == 'error';
-      _showSync(failed ? '后台同步失败，已保留产物列表，可重新刷新' : '后台同步完成');
-      if (failed) appState.setOutput('后台同步失败，可重新刷新');
+      _showSync(failed ? l10n.capturesSyncFailed : l10n.capturesSyncDone);
+      if (failed) appState.setOutput(l10n.capturesSyncFailedShort);
       _syncRequestId = null;
       await appState.refresh();
     }
@@ -392,6 +419,7 @@ class CapturesPageState extends State<CapturesPage>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final state = appState.state;
     final caps = state?.captures ?? const <CaptureFile>[];
     final total = caps.fold<int>(0, (a, b) => a + b.size);
@@ -457,8 +485,8 @@ class CapturesPageState extends State<CapturesPage>
           await appState.refresh();
           _syncTask ??= _startSync()
               .catchError((Object error) {
-                _showSync('暂时读不到同步结果，已保留产物列表，可刷新查询');
-                appState.setOutput('后台同步失败：$error');
+                _showSync(l10n.capturesSyncResultUnavailable);
+                appState.setOutput(l10n.capturesSyncFailedWithError('$error'));
               })
               .whenComplete(() {
                 _syncTask = null;
@@ -492,7 +520,7 @@ class CapturesPageState extends State<CapturesPage>
                     ),
                     const SizedBox(height: Space.md),
                     Text(
-                      '没有匹配「${_search.text.trim()}」的产物',
+                      l10n.capturesNoSearchResults(_search.text.trim()),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
@@ -506,7 +534,7 @@ class CapturesPageState extends State<CapturesPage>
                 child: TextButton.icon(
                   onPressed: Bridge.notificationSettings,
                   icon: const Icon(Icons.notifications_off_outlined, size: 18),
-                  label: const Text('导出通知未开启 · 去设置（任务仍可运行）'),
+                  label: Text(l10n.capturesNotificationsOffBanner),
                 ),
               ),
             // Packed rows rather than a lazy grid on purpose: reveal() scrolls to
@@ -538,6 +566,7 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final gb = total / (1024 * 1024 * 1024);
@@ -552,7 +581,7 @@ class _SummaryCard extends StatelessWidget {
       // and hint styling.
       decoration: InputDecoration(
         prefixIcon: const Icon(Icons.search),
-        hintText: '搜索名称、应用或包名',
+        hintText: l10n.capturesSearchHint,
         suffixIcon: search.text.isEmpty
             ? null
             : IconButton(
@@ -583,7 +612,7 @@ class _SummaryCard extends StatelessWidget {
         const SizedBox(width: 6),
         Padding(
           padding: const EdgeInsets.only(bottom: 1),
-          child: Text('个产物', style: theme.textTheme.bodySmall),
+          child: Text(l10n.capturesCountUnit, style: theme.textTheme.bodySmall),
         ),
         const SizedBox(width: Space.md),
         Flexible(
@@ -609,7 +638,7 @@ class _SummaryCard extends StatelessWidget {
           ? null
           : () => _confirmDeleteAll(context),
       icon: const Icon(Icons.delete_sweep, size: 18),
-      label: const Text('全部删除'),
+      label: Text(l10n.capturesDeleteAll),
     );
     return Card(
       margin: const EdgeInsets.only(bottom: Space.md),
@@ -656,25 +685,26 @@ class _SummaryCard extends StatelessWidget {
   }
 
   Future<void> _confirmDeleteAll(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('删除全部产物？'),
-        content: const Text('目标应用目录与归集目录下的所有 .rdc 会被删除，不可恢复。'),
+        title: Text(l10n.capturesDeleteAllTitle),
+        content: Text(l10n.capturesDeleteAllBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
+            child: Text(l10n.capturesCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('删除'),
+            child: Text(l10n.capturesDelete),
           ),
         ],
       ),
     );
     if (ok == true) {
-      await appState.run('删除全部产物', Parasite.deleteAll);
+      await appState.run(l10n.capturesOpDeleteAll, Parasite.deleteAll);
     }
   }
 }
@@ -709,6 +739,7 @@ class _EmptyCaptures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.only(bottom: Space.md),
@@ -722,7 +753,7 @@ class _EmptyCaptures extends StatelessWidget {
               color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
             ),
             const SizedBox(height: Space.md),
-            Text('还没有截帧产物', style: Theme.of(context).textTheme.bodyMedium),
+            Text(l10n.capturesEmpty, style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
       ),
@@ -821,6 +852,7 @@ class _CaptureTileState extends State<CaptureTile> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final c = widget.capture;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -880,7 +912,10 @@ class _CaptureTileState extends State<CaptureTile> {
                         const SizedBox(height: 3),
                         Text(c.sizeText, style: theme.textTheme.bodySmall),
                         if (c.package.isEmpty)
-                          Text('来源未知', style: theme.textTheme.bodySmall),
+                          Text(
+                            l10n.capturesUnknownSource,
+                            style: theme.textTheme.bodySmall,
+                          ),
                       ],
                     ),
                   ),
@@ -922,14 +957,14 @@ class _CaptureTileState extends State<CaptureTile> {
                     ),
                   IconButton(
                     key: const ValueKey('capture-more'),
-                    tooltip: '更多操作 ${c.name}',
+                    tooltip: l10n.capturesMoreActionsTooltip(c.name),
                     visualDensity: VisualDensity.compact,
                     iconSize: 20,
                     icon: const Icon(Icons.more_vert),
                     onPressed: appState.busy ? null : _showActions,
                   ),
                   IconButton(
-                    tooltip: '删除 ${c.name}',
+                    tooltip: l10n.capturesDeleteTooltip(c.name),
                     visualDensity: VisualDensity.compact,
                     iconSize: 20,
                     color: scheme.error,
@@ -946,55 +981,78 @@ class _CaptureTileState extends State<CaptureTile> {
   }
 
   Future<void> _confirmDeleteOne() async {
+    final l10n = AppLocalizations.of(context);
     final c = widget.capture;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('删除该截帧？'),
-        content: Text('「${c.name}」会被删除，不可恢复。'),
+        title: Text(l10n.capturesDeleteOneTitle),
+        content: Text(l10n.capturesDeleteOneBody(c.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('取消'),
+            child: Text(l10n.capturesCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('删除'),
+            child: Text(l10n.capturesDelete),
           ),
         ],
       ),
     );
     if (ok == true) {
-      await appState.run('删除 ${c.name}', () => Parasite.deleteFile(c));
+      await appState.run(
+        l10n.capturesDeleteTooltip(c.name),
+        () => Parasite.deleteFile(c),
+      );
     }
   }
 
-  Future<void> _export() => appState.run('导出 ${widget.capture.name}', () async {
-    final id = await Bridge.startExport(widget.capture);
-    return ExecResult(
-      code: 0,
-      stdout: id == null ? '已取消保存' : '导出任务已启动',
-      stderr: '',
-    );
-  }, refreshAfter: false);
+  Future<void> _export() {
+    final l10n = AppLocalizations.of(context);
+    return appState.run(l10n.capturesOpExportFile(widget.capture.name), () async {
+      final id = await Bridge.startExport(widget.capture);
+      return ExecResult(
+        code: 0,
+        stdout: id == null
+            ? l10n.capturesSaveCancelled
+            : l10n.capturesExportStarted,
+        stderr: '',
+      );
+    }, refreshAfter: false);
+  }
 
-  Future<void> _share() => appState.run('分享 ${widget.capture.name}', () async {
-    await Bridge.sharePath(widget.capture.path);
-    return const ExecResult(code: 0, stdout: '已调起系统分享', stderr: '');
-  }, refreshAfter: false);
+  Future<void> _share() {
+    final l10n = AppLocalizations.of(context);
+    return appState.run(l10n.capturesOpShareFile(widget.capture.name), () async {
+      await Bridge.sharePath(widget.capture.path);
+      return ExecResult(code: 0, stdout: l10n.capturesShareStarted, stderr: '');
+    }, refreshAfter: false);
+  }
 
-  Future<void> _openFolder() =>
-      appState.run('打开 ${widget.capture.name} 所在文件夹', () async {
+  Future<void> _openFolder() {
+    final l10n = AppLocalizations.of(context);
+    return appState.run(
+      l10n.capturesOpOpenFolder(widget.capture.name),
+      () async {
         try {
           await Bridge.openFolder(widget.capture.path);
         } on PlatformException catch (e) {
           if (mounted) showDirectoryError(context, e);
           rethrow;
         }
-        return const ExecResult(code: 0, stdout: '已打开文件管理器', stderr: '');
-      }, refreshAfter: false);
+        return ExecResult(
+          code: 0,
+          stdout: l10n.capturesFileManagerOpened,
+          stderr: '',
+        );
+      },
+      refreshAfter: false,
+    );
+  }
 
   Future<void> _showActions() {
+    final l10n = AppLocalizations.of(context);
     final c = widget.capture;
     return showModalBottomSheet<void>(
       context: context,
@@ -1015,13 +1073,17 @@ class _CaptureTileState extends State<CaptureTile> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Text(
-                '来源：${c.package.isEmpty ? '来源未知' : c.package} · ${c.origin}\n${c.storageName.isEmpty ? c.name : c.storageName}',
+                l10n.capturesSourceLine(
+                  c.storageName.isEmpty ? c.name : c.storageName,
+                  c.origin,
+                  c.package.isEmpty ? l10n.capturesUnknownSource : c.package,
+                ),
               ),
             ),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
               leading: const Icon(Icons.download),
-              title: const Text('导出到 Download'),
+              title: Text(l10n.capturesExportToDownload),
               onTap: () {
                 Navigator.pop(sheet);
                 _export();
@@ -1030,7 +1092,7 @@ class _CaptureTileState extends State<CaptureTile> {
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
               leading: const Icon(Icons.folder_open),
-              title: const Text('打开所在文件夹'),
+              title: Text(l10n.capturesOpenFolder),
               onTap: () {
                 Navigator.pop(sheet);
                 _openFolder();
@@ -1039,7 +1101,7 @@ class _CaptureTileState extends State<CaptureTile> {
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
               leading: const Icon(Icons.share),
-              title: const Text('分享'),
+              title: Text(l10n.capturesShare),
               onTap: () {
                 Navigator.pop(sheet);
                 _share();
@@ -1072,6 +1134,7 @@ class _Thumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       width: 96,
@@ -1094,7 +1157,7 @@ class _Thumbnail extends StatelessWidget {
           }
           return Semantics(
             button: true,
-            label: '放大预览 $name',
+            label: l10n.capturesEnlargePreview(name),
             child: InkWell(
               borderRadius: Radii.thumbBorder,
               onTap:
@@ -1123,13 +1186,13 @@ class _ExportJobCard extends StatelessWidget {
 
   final Map<String, dynamic> job;
 
-  static const _stateLabels = {
-    'queued': '准备导出',
-    'copying': '读取产物',
-    'publishing': '写入 Download',
-    'done': '已完成',
-    'cancelled': '已取消',
-    'error': '失败',
+  static Map<String, String> _stateLabels(AppLocalizations l10n) => {
+    'queued': l10n.capturesJobStateQueued,
+    'copying': l10n.capturesJobStateCopying,
+    'publishing': l10n.capturesJobStatePublishing,
+    'done': l10n.capturesJobStateDone,
+    'cancelled': l10n.capturesJobStateCancelled,
+    'error': l10n.capturesJobStateError,
   };
 
   /// Terminal states show a result action instead of a cancel button.
@@ -1145,6 +1208,8 @@ class _ExportJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final stateLabels = _stateLabels(l10n);
     final j = job;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1184,7 +1249,7 @@ class _ExportJobCard extends StatelessWidget {
             ),
             const SizedBox(height: Space.xs),
             Text(
-              '${_stateLabels[j['state']] ?? j['state']}'
+              '${stateLabels[j['state']] ?? j['state']}'
               '${(j['path'] ?? j['error'] ?? '').toString().isEmpty ? '' : ' · ${j['path'] ?? j['error']}'}',
               style: theme.textTheme.bodySmall,
               maxLines: 2,
@@ -1207,55 +1272,59 @@ class _ExportJobCard extends StatelessWidget {
                 if (!_terminal)
                   TextButton(
                     onPressed: () => Bridge.cancelExport(j['id'] as String),
-                    child: const Text('取消导出'),
+                    child: Text(l10n.capturesCancelExport),
                   )
                 else ...[
                   if (j['state'] == 'done')
                     TextButton.icon(
                       onPressed: () => Bridge.shareCapture(j['uri'] as String),
                       icon: const Icon(Icons.share, size: 17),
-                      label: const Text('分享 RDC'),
+                      label: Text(l10n.capturesShareRdc),
                     )
                   else
                     TextButton.icon(
-                      onPressed: () => appState.run('重试导出', () async {
-                        final id = j['capture_id'] as String? ?? '';
-                        if (id.isEmpty) {
-                          throw StateError('历史记录无法唯一匹配，请在产物列表重新选择文件');
-                        }
-                        final file = appState.state?.captures
-                            .where((c) => c.captureId == id)
-                            .firstOrNull;
-                        if (file == null) {
-                          throw StateError('原文件已替换或删除，请重新选择文件');
-                        }
-                        await Bridge.startExport(file);
-                        return const ExecResult(
-                          code: 0,
-                          stdout: '导出任务已启动',
-                          stderr: '',
-                        );
-                      }, refreshAfter: false),
+                      onPressed: () =>
+                          appState.run(l10n.capturesRetryExport, () async {
+                            final id = j['capture_id'] as String? ?? '';
+                            if (id.isEmpty) {
+                              throw StateError(l10n.capturesRetryNoMatch);
+                            }
+                            final file = appState.state?.captures
+                                .where((c) => c.captureId == id)
+                                .firstOrNull;
+                            if (file == null) {
+                              throw StateError(l10n.capturesRetryFileMissing);
+                            }
+                            await Bridge.startExport(file);
+                            return ExecResult(
+                              code: 0,
+                              stdout: l10n.capturesExportStarted,
+                              stderr: '',
+                            );
+                          }, refreshAfter: false),
                       icon: const Icon(Icons.refresh, size: 17),
-                      label: const Text('重试导出'),
+                      label: Text(l10n.capturesRetryExport),
                     ),
                   // clears the record only - the exported file stays in Download
                   IconButton(
                     key: ValueKey('delete-export/${j['id']}'),
-                    tooltip: '删除记录 ${j['name']}',
+                    tooltip: l10n.capturesDeleteRecordTooltip('${j['name']}'),
                     visualDensity: VisualDensity.compact,
                     iconSize: 20,
                     icon: const Icon(Icons.delete_outline),
                     onPressed: appState.busy
                         ? null
-                        : () => appState.run('删除导出记录 ${j['name']}', () async {
-                            await Bridge.deleteExport(j['id'] as String);
-                            return const ExecResult(
-                              code: 0,
-                              stdout: '已删除记录（导出文件保留）',
-                              stderr: '',
-                            );
-                          }),
+                        : () => appState.run(
+                            l10n.capturesOpDeleteRecord('${j['name']}'),
+                            () async {
+                              await Bridge.deleteExport(j['id'] as String);
+                              return ExecResult(
+                                code: 0,
+                                stdout: l10n.capturesExportRecordDeleted,
+                                stderr: '',
+                              );
+                            },
+                          ),
                   ),
                 ],
               ],
@@ -1306,10 +1375,11 @@ class _LogPanelState extends State<LogPanel>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     return SectionAccordion(
-      title: '日志与输出',
-      subtitle: _opened ? null : '操作结果与层日志',
+      title: l10n.logSectionTitle,
+      subtitle: _opened ? null : l10n.logSectionSubtitle,
       icon: Icons.terminal,
       children: [
         if (_opened) ...[
@@ -1336,32 +1406,38 @@ class _CommandOutput extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: appState,
-    builder: (context, _) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('最近操作结果', style: Theme.of(context).textTheme.titleSmall),
-              TextButton(
-                onPressed: appState.output.isEmpty
-                    ? null
-                    : () => appState.setOutput(''),
-                child: const Text('清空输出'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            appState.output.isEmpty ? '暂无操作结果' : appState.output,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ],
-      ),
-    ),
+    builder: (context, _) {
+      final l10n = AppLocalizations.of(context);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.logLastResultTitle,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                TextButton(
+                  onPressed: appState.output.isEmpty
+                      ? null
+                      : () => appState.setOutput(''),
+                  child: Text(l10n.logClearOutput),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              appState.output.isEmpty ? l10n.logNoResult : appState.output,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 
@@ -1462,6 +1538,7 @@ class _LogPageState extends State<LogPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1477,7 +1554,10 @@ class _LogPageState extends State<LogPage> {
             runSpacing: Space.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('层日志', style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                l10n.logLayerLogTitle,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 36),
@@ -1485,21 +1565,21 @@ class _LogPageState extends State<LogPage> {
                 ),
                 onPressed: _running ? _stop : _start,
                 icon: Icon(_running ? Icons.stop : Icons.play_arrow, size: 17),
-                label: Text(_running ? '停止' : '开始'),
+                label: Text(_running ? l10n.logStop : l10n.logStart),
               ),
               TextButton(
                 style: TextButton.styleFrom(minimumSize: const Size(0, 36)),
                 onPressed: () => setState(_lines.clear),
-                child: const Text('清空日志'),
+                child: Text(l10n.logClearLog),
               ),
               TextButton.icon(
                 style: TextButton.styleFrom(minimumSize: const Size(0, 36)),
                 onPressed: _openLogFolder,
                 icon: const Icon(Icons.folder_open, size: 17),
-                label: const Text('日志文件夹'),
+                label: Text(l10n.logOpenFolder),
               ),
               CountSwapText(
-                '${_lines.length} 行',
+                l10n.logLineCount('${_lines.length}'),
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -1515,7 +1595,7 @@ class _LogPageState extends State<LogPage> {
             setState(() => _autoscroll = v);
             if (v) _scrollToEnd();
           },
-          title: const Text('自动滚动到末尾'),
+          title: Text(l10n.logAutoScroll),
         ),
         Expanded(
           child: Container(
@@ -1539,9 +1619,7 @@ class _LogPageState extends State<LogPage> {
                     child: Padding(
                       padding: const EdgeInsets.all(Space.lg),
                       child: Text(
-                        _running
-                            ? '正在读取层日志（logcat 的 renderdoc 标签，需要 root）…'
-                            : '点「开始」读取层日志（logcat 的 renderdoc 标签，需要 root）',
+                        _running ? l10n.logReadingHint : l10n.logStartHint,
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
@@ -1574,70 +1652,119 @@ class _LogPageState extends State<LogPage> {
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
-  Widget _captureNotificationRow() => SettingsRow(
-    title: '截帧完成通知',
+  Widget _captureNotificationRow(AppLocalizations l10n) => SettingsRow(
+    title: l10n.settingsCaptureNotification,
     subtitle:
         appState.notifications['enabled'] == false ||
             appState.notifications['captureChannelEnabled'] == false
-        ? '未开启 · 点击前往系统通知设置'
-        : '每个 RDC 一条通知，包含文件名与缩略图',
+        ? l10n.settingsCaptureNotificationOff
+        : l10n.settingsCaptureNotificationOn,
     onTap: Bridge.notificationSettings,
   );
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final s = appState.state;
     return SingleColumnPage(
       pageKey: const PageStorageKey<String>('settings'),
       children: [
+        // Language is the first section: it changes the copy of every row below it.
+        AnimatedBuilder(
+          animation: localeController,
+          builder: (context, _) {
+            final localeL10n = AppLocalizations.of(context);
+            return SettingsSection(
+              title: localeL10n.settingsLanguageTitle,
+              children: [
+                SettingsChoice(
+                  label: localeL10n.settingsLanguageTitle,
+                  value: localeController.choice,
+                  options: {
+                    for (final option in localeController.optionLabels())
+                      option.value: option.label,
+                  },
+                  enabled: !localeController.saving,
+                  onChanged: (value) async {
+                    final saved = await localeController.select(value);
+                    if (!saved && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            AppLocalizations.of(
+                              context,
+                            ).settingsLanguageSaveFailed,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ],
+            );
+          },
+        ),
         AnimatedBuilder(
           animation: themeController,
-          builder: (context, _) => SettingsSection(
-            title: '外观',
-            children: [
-              SettingsChoice(
-                label: '主题模式',
-                value: themeController.mode.name,
-                options: const {'light': '浅色', 'dark': '深色', 'system': '跟随系统'},
-                enabled: !themeController.saving,
-                onChanged: (value) async {
-                  final saved = await themeController.select(
-                    ThemeMode.values.firstWhere((mode) => mode.name == value),
-                  );
-                  if (!saved && context.mounted) {
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(const SnackBar(content: Text('主题保存失败，请重试')));
-                  }
-                },
-              ),
-              const WallpaperSettingsControls(),
-            ],
-          ),
+          builder: (context, _) {
+            final themeL10n = AppLocalizations.of(context);
+            return SettingsSection(
+              title: themeL10n.settingsAppearance,
+              children: [
+                SettingsChoice(
+                  label: themeL10n.settingsThemeMode,
+                  value: themeController.mode.name,
+                  options: {
+                    'light': themeL10n.settingsThemeLight,
+                    'dark': themeL10n.settingsThemeDark,
+                    'system': themeL10n.settingsThemeSystem,
+                  },
+                  enabled: !themeController.saving,
+                  onChanged: (value) async {
+                    final saved = await themeController.select(
+                      ThemeMode.values.firstWhere((mode) => mode.name == value),
+                    );
+                    if (!saved && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            AppLocalizations.of(
+                              context,
+                            ).settingsThemeSaveFailed,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                const WallpaperSettingsControls(),
+              ],
+            );
+          },
         ),
         if (s == null)
           SettingsSection(
-            title: '后台与通知',
-            children: [_captureNotificationRow()],
+            title: l10n.settingsBackgroundNotifications,
+            children: [_captureNotificationRow(l10n)],
           ),
         if (s == null)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('读不到模块状态：先在「控制」页确认 root 与模块是否正常')),
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(child: Text(l10n.settingsModuleStateUnavailable)),
           ),
         if (s != null) ...[
           SettingsSection(
-            title: '截帧捕获',
+            title: l10n.settingsCaptureSection,
             children: [
               SettingsRow(
-                title: '连续捕获帧数',
-                subtitle: '发起截帧请求后连续截帧的帧数，默认 1 帧',
+                title: l10n.settingsCaptureFrames,
+                subtitle: l10n.settingsCaptureFramesDescription,
                 enabled: !appState.busy,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: '减少连续捕获帧数',
+                      tooltip: l10n.settingsDecreaseCaptureFrames,
                       onPressed: appState.busy || appState.captureFrames <= 1
                           ? null
                           : () => appState.setCaptureFrames(
@@ -1645,9 +1772,13 @@ class SettingsPage extends StatelessWidget {
                             ),
                       icon: const Icon(Icons.remove_circle_outline),
                     ),
-                    Text('${appState.captureFrames} 帧'),
+                    Text(
+                      l10n.settingsCaptureFramesValue(
+                        '${appState.captureFrames}',
+                      ),
+                    ),
                     IconButton(
-                      tooltip: '增加连续捕获帧数',
+                      tooltip: l10n.settingsIncreaseCaptureFrames,
                       onPressed: appState.busy || appState.captureFrames >= 10
                           ? null
                           : () => appState.setCaptureFrames(
@@ -1659,31 +1790,34 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               SettingsChoice(
-                label: '触发方式',
+                label: l10n.settingsTriggerMode,
                 disabledValues: s.layerFeature('prop_trigger')
                     ? const {}
                     : const {'prop'},
                 value: s.triggerMode,
                 enabled: !appState.busy,
-                options: const {
-                  'auto': '自动（优先 socket，失败时回退属性）',
-                  'prop': '属性（debug.rdoc.capturenow）',
-                  'socket': 'socket（模块里的 rdoc-trigger）',
+                options: {
+                  'auto': l10n.settingsTriggerAuto,
+                  'prop': l10n.settingsTriggerProp,
+                  'socket': l10n.settingsTriggerSocket,
                 },
                 onChanged: (v) => appState.run(
-                  '触发方式 = $v',
+                  l10n.settingsOpTriggerMode(v),
                   () => Parasite.setKey('trigger_mode', v),
                 ),
               ),
               SettingsRow(
-                title: '实际触发方式',
-                subtitle:
-                    '${s.effectiveTriggerMode}${s.layerFeature('prop_trigger') ? '' : ' · 属性截帧不可用，需要 bundled 扩展'}',
+                title: l10n.settingsEffectiveTriggerMode,
+                subtitle: s.layerFeature('prop_trigger')
+                    ? s.effectiveTriggerMode
+                    : l10n.settingsEffectiveTriggerUnavailable(
+                        s.effectiveTriggerMode,
+                      ),
                 enabled: s.layerFeature('prop_trigger'),
               ),
               SettingsNumber(
                 key: const ValueKey('trigger_wait'),
-                label: '写入等待时间上限',
+                label: l10n.settingsTriggerWait,
                 value: '${s.triggerWait}',
                 enabled: !appState.busy,
                 onSubmitted: (v) => appState.run(
@@ -1693,33 +1827,37 @@ class SettingsPage extends StatelessWidget {
               ),
               SettingsNumber(
                 key: const ValueKey('layer_log_keep'),
-                label: '层日志保留天数',
+                label: l10n.settingsLayerLogKeep,
                 value: '${s.layerLogKeep}',
                 enabled: !appState.busy,
-                suffix: '天',
+                suffix: l10n.settingsDayUnit,
                 onSubmitted: (v) => appState.run(
                   'layer_log_keep = $v',
                   () => Parasite.setKey('layer_log_keep', v),
                 ),
               ),
               SettingsRow(
-                title: '层日志清理',
-                subtitle: '超过保留天数的层会话日志在解除附加与开机时清理；0 = 不清理，每个游戏目录始终保留最新一份',
+                title: l10n.settingsLayerLogCleanup,
+                subtitle: l10n.settingsLayerLogCleanupDescription,
               ),
               SettingsChoice(
-                label: '层内文字显示',
+                label: l10n.settingsOverlayText,
                 value: s.configuredOverlay,
                 enabled: !appState.busy && s.layerFeature('overlay_control'),
-                options: const {'unset': '默认（显示）', '1': '强制显示', '0': '隐藏'},
+                options: {
+                  'unset': l10n.settingsOverlayDefault,
+                  '1': l10n.settingsOverlayForceShow,
+                  '0': l10n.settingsOverlayHidden,
+                },
                 onChanged: (v) =>
                     appState.run('overlay = $v', () => Parasite.overlay(v)),
               ),
             ],
           ),
           if (!s.layerFeature('overlay_control'))
-            const SettingsRow(
-              title: '层内文字开关不可用',
-              subtitle: '当前捕获层需要 bundled 扩展，原设置已保留',
+            SettingsRow(
+              title: l10n.settingsOverlayUnavailable,
+              subtitle: l10n.settingsOverlayUnavailableDescription,
               enabled: false,
             ),
           CompatibilitySettings(
@@ -1732,7 +1870,7 @@ class SettingsPage extends StatelessWidget {
             shortHookSupported: s.layerFeature('short_hook'),
             pending: appState.compatPending(s.activeTarget),
             onChanged: (key, value) {
-              appState.run('保存兼容设置', () async {
+              appState.run(l10n.settingsOpSaveCompatibility, () async {
                 final result = await Bridge.moduleArgs([
                   'compat-set',
                   s.activeTarget,
@@ -1745,22 +1883,24 @@ class SettingsPage extends StatelessWidget {
             },
           ),
           SettingsSection(
-            title: '捕获层管理',
+            title: l10n.settingsLayerSection,
             children: [
               SettingsRow(
-                title: '属性触发支持',
-                subtitle: s.layerPropTrigger ? '支持' : '不支持（使用 socket）',
+                title: l10n.settingsPropTriggerSupport,
+                subtitle: s.layerPropTrigger
+                    ? l10n.settingsSupported
+                    : l10n.settingsNotSupportedSocket,
               ),
               const _LayerSourceTile(),
             ],
           ),
           SettingsSection(
-            title: '附加行为',
+            title: l10n.settingsAttachBehavior,
             children: [
               SettingsToggle(
                 key: const ValueKey('force_debuggable'),
-                label: '设置调试属性',
-                description: '附加时设 ro.force.debuggable=1；关闭后附加时不修改该属性',
+                label: l10n.settingsForceDebuggable,
+                description: l10n.settingsForceDebuggableDescription,
                 value: s.forceDebuggable == 1,
                 onChanged: appState.busy
                     ? null
@@ -1774,8 +1914,8 @@ class SettingsPage extends StatelessWidget {
               ),
               SettingsToggle(
                 key: const ValueKey('settings_gate'),
-                label: '写入 GPU 调试设置',
-                description: '附加时写入 gpu_debug_* settings；关闭后附加时不写入',
+                label: l10n.settingsSettingsGate,
+                description: l10n.settingsSettingsGateDescription,
                 value: s.settingsGate == 1,
                 onChanged: appState.busy
                     ? null
@@ -1790,24 +1930,24 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
           SettingsSection(
-            title: '后台与通知',
+            title: l10n.settingsBackgroundNotifications,
             children: [
-              _captureNotificationRow(),
+              _captureNotificationRow(l10n),
               SettingsToggle(
                 key: const ValueKey('agent'),
-                label: '开机启动 root 代理',
-                description: '后续开机时自动启动；关闭不会停止当前正在运行的代理',
+                label: l10n.settingsAgent,
+                description: l10n.settingsAgentDescription,
                 value: s.agentEnabled,
                 onChanged: appState.busy
                     ? null
                     : (enabled) => appState.run(
-                        '开机代理 = ${enabled ? 1 : 0}',
+                        l10n.settingsOpAgent('${enabled ? 1 : 0}'),
                         () => Parasite.setKey('agent', enabled ? '1' : '0'),
                       ),
               ),
               SettingsRow(
-                title: '系统通知设置',
-                subtitle: '管理通知权限与通知渠道',
+                title: l10n.settingsSystemNotificationSettings,
+                subtitle: l10n.settingsSystemNotificationSettingsDescription,
                 leading: const Icon(Icons.notifications_outlined),
                 trailing: const Icon(Icons.chevron_right),
                 compactTrailing: true,
@@ -1817,11 +1957,11 @@ class SettingsPage extends StatelessWidget {
           ),
         ],
         SettingsSection(
-          title: '应用信息',
+          title: l10n.settingsAppInfoSection,
           children: [
             SettingsRow(
-              title: '关于',
-              subtitle: '应用、模块信息与诊断',
+              title: l10n.settingsAbout,
+              subtitle: l10n.settingsAboutDescription,
               leading: const Icon(Icons.info_outline),
               trailing: const Icon(Icons.chevron_right),
               compactTrailing: true,
@@ -1851,6 +1991,7 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
   String _error = '';
   Future<void> _scan() async {
     if (_scanning) return;
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _scanning = true;
       _error = '';
@@ -1862,21 +2003,24 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
       ], timeoutMs: 60000);
       if (!result.ok) throw StateError(result.text);
       final items = (jsonDecode(result.stdout) as Map)['candidates'] as List;
-      if (mounted)
+      if (mounted) {
         setState(
           () => _found = items
               .map((e) => (e as Map).cast<String, dynamic>())
               .toList(),
         );
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = '扫描失败，可重试：$e');
+      if (mounted) {
+        setState(() => _error = l10n.settingsLayerScanFailed('$e'));
+      }
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
   }
 
   Future<void> _select(String source, [String? package]) => appState.run(
-    '切换捕获层来源',
+    AppLocalizations.of(context).settingsOpSwitchLayerSource,
     () => Bridge.moduleArgs([
       'layer',
       'select',
@@ -1886,6 +2030,7 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
   );
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final s = appState.state!;
     final selected = s.layerSelection;
     final locked =
@@ -1895,38 +2040,45 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SettingsChoice(
-          label: '捕获层来源',
+          label: l10n.settingsLayerSource,
           value: selected['source'] as String? ?? 'bundled',
           enabled: !locked,
-          options: const {
-            'bundled': '内置 bundled · fork，随包分发',
-            'extended': '外部 extended · RenderDocCmd',
+          options: {
+            'bundled': l10n.settingsLayerSourceBundled,
+            'extended': l10n.settingsLayerSourceExtended,
           },
           onChanged: (value) => _select(value),
         ),
         if (s.armed || selected['locked'] == true)
-          const SettingsRow(title: '来源已锁定', subtitle: '请先解除全部目标附加并断开连接'),
+          SettingsRow(
+            title: l10n.settingsLayerSourceLocked,
+            subtitle: l10n.settingsLayerSourceLockedDescription,
+          ),
         if (selected['source'] == 'extended') ...[
           SettingsRow(
-            title: '所选 RenderDocCmd',
+            title: l10n.settingsSelectedRenderDocCmd,
             subtitle:
-                '${selected['package'] ?? '未选择'}\n${selected['version'] ?? ''}',
+                '${selected['package'] ?? l10n.settingsNotSelected}\n${selected['version'] ?? ''}',
           ),
           if (selected['available'] != true)
             SettingsRow(
-              title: '未扫描到可使用的 SO',
-              subtitle: '${selected['reason'] ?? '请重新扫描'}',
+              title: l10n.settingsNoUsableSo,
+              subtitle: '${selected['reason'] ?? l10n.settingsRescanHint}',
             ),
           SettingsRow(
-            title: '重新扫描外部来源',
-            subtitle: '每次注入前重新获取，不使用旧副本替代。协议 9 在连接时验证。',
+            title: l10n.settingsRescanExternal,
+            subtitle: l10n.settingsRescanExternalDescription,
             trailing: FilledButton.tonal(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 36),
                 padding: const EdgeInsets.symmetric(horizontal: Space.md),
               ),
               onPressed: _scanning || appState.busy ? null : _scan,
-              child: Text(_scanning ? '扫描中…' : '扫描 RenderDocCmd'),
+              child: Text(
+                _scanning
+                    ? l10n.settingsScanning
+                    : l10n.settingsScanRenderDocCmd,
+              ),
             ),
           ),
           if (_error.isNotEmpty)
@@ -1942,26 +2094,26 @@ class _LayerSourceTileState extends State<_LayerSourceTile> {
             SettingsRow(
               title: '${item['package']}',
               subtitle:
-                  '${item['version']} · ${item['size']} 字节\n${item['input']}\n${item['sha256']}\n${item['valid'] == true ? '入口校验通过；协议待握手验证' : item['reason']}',
+                  '${item['version']} · ${item['size']} ${l10n.settingsByteUnit}\n${item['input']}\n${item['sha256']}\n${item['valid'] == true ? l10n.settingsEntryValidationPassed : item['reason']}',
               trailing: TextButton(
                 onPressed: locked || item['valid'] != true
                     ? null
                     : () => _select('extended', item['package'] as String),
-                child: const Text('选择'),
+                child: Text(l10n.settingsSelect),
               ),
             ),
         ],
         // Provenance rows read better as a labelled block than as more rows in
         // the same rhythm as the controls above them.
-        const SettingsRow(title: '当前投送信息'),
+        SettingsRow(title: l10n.settingsDeploymentInfo),
         SettingsRow(
-          title: '所选 SO',
+          title: l10n.settingsSelectedSo,
           subtitle:
               '${selected['input'] ?? s.layerPath}\n${selected['sha256'] ?? s.layerSha}',
         ),
         for (final item in deployments)
           SettingsRow(
-            title: '实际已投送 · ${(item as Map)['target']}',
+            title: l10n.settingsDeployedTo('${(item as Map)['target']}'),
             subtitle:
                 '${item['source']} · ${item['package']}\n${item['version']}\n${item['sha256']}',
           ),

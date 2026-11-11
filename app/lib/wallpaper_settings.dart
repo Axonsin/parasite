@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n/app_localizations.dart';
 import 'motion.dart';
 import 'settings_widgets.dart';
 import 'theme.dart';
@@ -10,8 +11,9 @@ class WallpaperSettingsControls extends StatelessWidget {
 
   Future<void> _perform(BuildContext context, Future<bool> operation) async {
     if (!await operation && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('壁纸操作失败，请检查图片后重试')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).wallpaperFailedSnack)),
+      );
     }
   }
 
@@ -19,6 +21,7 @@ class WallpaperSettingsControls extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: wallpaperController,
     builder: (context, _) {
+      final l10n = AppLocalizations.of(context);
       final settings = wallpaperController.settings;
       final busy = wallpaperController.busy;
       final adjustable = !busy && settings.enabled && settings.available;
@@ -26,7 +29,7 @@ class WallpaperSettingsControls extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SettingsToggle(
-            label: '启用背景图片',
+            label: l10n.wallpaperEnableLabel,
             value: settings.enabled,
             onChanged: busy
                 ? null
@@ -35,7 +38,7 @@ class WallpaperSettingsControls extends StatelessWidget {
           ),
           const SizedBox(height: Space.xs),
           SettingsRow(
-            title: '选择背景',
+            title: l10n.wallpaperChooseTitle,
             trailing: busy
                 ? const SizedBox.square(
                     dimension: 20,
@@ -47,7 +50,7 @@ class WallpaperSettingsControls extends StatelessWidget {
             onTap: () => _perform(context, wallpaperController.pick()),
           ),
           SettingsRow(
-            title: '恢复默认背景',
+            title: l10n.wallpaperResetTitle,
             trailing: const Icon(Icons.restart_alt, size: 20),
             compactTrailing: true,
             enabled: !busy,
@@ -59,7 +62,7 @@ class WallpaperSettingsControls extends StatelessWidget {
             enabled: adjustable,
             controls: [
               _SliderRow(
-                label: '壁纸显示强度',
+                label: l10n.wallpaperOpacityLabel,
                 value: settings.opacity,
                 display: '${(settings.opacity * 100).round()}%',
                 max: 1,
@@ -73,7 +76,7 @@ class WallpaperSettingsControls extends StatelessWidget {
                 ),
               ),
               _SliderRow(
-                label: '背景模糊度',
+                label: l10n.wallpaperBlurLabel,
                 value: settings.blur,
                 display: '${settings.blur.round()}',
                 max: 20,
@@ -87,7 +90,7 @@ class WallpaperSettingsControls extends StatelessWidget {
                 ),
               ),
               _SliderRow(
-                label: '消息卡透明度',
+                label: l10n.wallpaperCardTransparencyLabel,
                 value: settings.cardTransparency,
                 display: '${(settings.cardTransparency * 100).round()}%',
                 max: 1,
@@ -124,7 +127,7 @@ class _SliderGroup extends StatelessWidget {
       if (!enabled) ...[
         const SizedBox(height: Space.sm),
         Text(
-          '启用背景图片后可调整以下参数',
+          AppLocalizations.of(context).wallpaperSlidersDisabledHint,
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

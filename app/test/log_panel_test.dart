@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/pages.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const module = MethodChannel('com.rdcparasite.console/module');
   const log = MethodChannel('com.rdcparasite.console/log');
@@ -27,6 +30,8 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(log, (_) async => null);
     messenger.setMockMethodCallHandler(module, (call) async {
+      if (call.method == 'getLanguage') return 'zh';
+      if (call.method == 'setLanguage') return null;
       calls.add(call);
       switch (call.method) {
         case 'startLog':
@@ -88,12 +93,12 @@ void main() {
 
   Future<void> showPanel(WidgetTester tester, {double textScale = 1}) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData.dark(useMaterial3: true),
-        home: MediaQuery(
+      localizedApp(
+        MediaQuery(
           data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
           child: const Scaffold(body: SingleChildScrollView(child: LogPanel())),
         ),
+        theme: ThemeData.dark(useMaterial3: true),
       ),
     );
     await tester.pumpAndSettle();

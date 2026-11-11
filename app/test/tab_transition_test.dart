@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/motion.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   testWidgets('tab pages slide in destination order and retain state', (
     tester,
   ) async {
@@ -16,8 +19,8 @@ void main() {
     addTearDown(index.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: ValueListenableBuilder<int>(
             valueListenable: index,
             builder: (context, value, _) => AnimatedTabStack(
@@ -61,8 +64,8 @@ void main() {
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp(
-          home: Scaffold(
+        child: localizedApp(
+          Scaffold(
             body: ValueListenableBuilder<int>(
               valueListenable: index,
               builder: (context, value, _) => AnimatedTabStack(

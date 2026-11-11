@@ -1,7 +1,7 @@
 """Static contract checks for the v0.12.0 log layout: all writers resolve the
 app-visible dir, permissions allow MediaProvider to serve the files, the
 storage-window fallback exists and the app can open the folder without root."""
-import io, re, sys
+import io, json, re, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = []
@@ -12,6 +12,9 @@ def text(rel):
 def one(rel, pattern):
     m = re.search(pattern, text(rel), re.S)
     return m.group(1) if m else None
+def arb_value(locale, key):
+    """User-visible copy now lives in the ARB tables; the zh table keeps the original wording."""
+    return json.loads(text('app/lib/l10n/app_%s.arb' % locale)).get(key)
 
 LOGS = 'module/bin/rdoc-logs.sh'
 logs = text(LOGS)
@@ -78,10 +81,15 @@ check('openLogFolder method-channel handler reports the directory on failure',
 
 check('Bridge exposes openLogFolder', "invokeMethod('openLogFolder')" in text('app/lib/parasite.dart'))
 pages = text('app/lib/pages.dart')
-check('LogPage header has the folder button', "label: const Text('日志文件夹')" in pages)
+check('LogPage header has the folder button',
+      'l10n.logOpenFolder' in pages and arb_value('zh', 'logOpenFolder') == '日志文件夹')
 check('_openLogFolder surfaces the directory via the clipboard SnackBar',
-      '_openLogFolder' in pages and "['directory']" in pages and '复制目录路径' in pages)
-check('about page shows the log dir row', "'日志目录': text(module['log_dir'])" in text('app/lib/about_info.dart'))
+      '_openLogFolder' in pages and "['directory']" in pages
+      and 'l10n.capturesCopyDirectoryPath' in pages
+      and arb_value('zh', 'capturesCopyDirectoryPath') == '复制目录路径')
+check('about page shows the log dir row',
+      "l10n.aboutFieldLogDir: text(module['log_dir'])" in text('app/lib/about_info.dart')
+      and arb_value('zh', 'aboutFieldLogDir') == '日志目录')
 
 check('module.prop is v0.13.0 / code 14',
       'version=v0.13.0\nversionCode=14' in text('module/module.prop'))

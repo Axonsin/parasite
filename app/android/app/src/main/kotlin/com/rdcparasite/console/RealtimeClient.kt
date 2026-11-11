@@ -25,7 +25,7 @@ object RealtimeClient {
                     unconfirmed.remove(id)
                     unconfirmedArgs.remove(id)?.let { AgentClient.publishResult(pending.first, it, result) }
                     val message = runCatching { JSONObject(result.stdout).optString("message", result.text) }.getOrDefault(result.text)
-                    notifyAll(progressListeners, "RealtimeClient") { it(id, "结果已确认：$message") }
+                    notifyAll(progressListeners, "RealtimeClient") { it(id, NativeStrings.t(pending.first, Msg.realtimeResultConfirmed, message)) }
                     val folder = File(pending.first.filesDir, "parasite_realtime")
                     listOf("req", "res", "sent", "accepted").forEach { File(folder, "$id.$it").delete() }
                 }
@@ -63,26 +63,26 @@ object RealtimeClient {
         var accepted = false
         var notified = false
         try {
-            if (submitted >= deadline) return AgentClient.Result(-2, "", "请求已过期，尚未提交操作")
+            if (submitted >= deadline) return AgentClient.Result(-2, "", NativeStrings.t(ctx, Msg.realtimeDeadline))
             val pending = File(folder, "$id.tmp")
             pending.writeText((listOf(token, "@protocol=4", "@request=$id", "@deadline=${minOf(deadline, submitted + 5000)}", "@instance=$instance") + args).joinToString("\n") + "\n")
-            check(pending.renameTo(req)) { "无法提交实时请求" }
+            check(pending.renameTo(req)) { NativeStrings.t(ctx, Msg.realtimeSubmitFailed) }
             didSubmit = true
-            if (mutation) notifyAll(progressListeners, "RealtimeClient") { it(id, "正在提交") }
+            if (mutation) notifyAll(progressListeners, "RealtimeClient") { it(id, NativeStrings.t(ctx, Msg.realtimeSubmitting)) }
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (mutation && !accepted && File(folder, "$id.accepted").isFile) {
                     accepted = true
-                    notifyAll(progressListeners, "RealtimeClient") { it(id, "请求已受理") }
+                    notifyAll(progressListeners, "RealtimeClient") { it(id, NativeStrings.t(ctx, Msg.realtimeAccepted)) }
                 }
                 if (!notified && sent.isFile) {
                     notified = true
                     onSent?.invoke()
-                    if (mutation) notifyAll(progressListeners, "RealtimeClient") { it(id, "命令已发送") }
+                    if (mutation) notifyAll(progressListeners, "RealtimeClient") { it(id, NativeStrings.t(ctx, Msg.realtimeSent)) }
                 }
                 if (res.isFile) {
                     val lines = res.readText().split('\n')
                     if (lines.take(3) == listOf(token, "@protocol=4", "@request=$id")) {
-                        val code = lines.getOrNull(3)?.trim()?.toIntOrNull() ?: return AgentClient.Result(-3, "", "实时响应格式错误，请求 $id")
+                        val code = lines.getOrNull(3)?.trim()?.toIntOrNull() ?: return AgentClient.Result(-3, "", NativeStrings.t(ctx, Msg.realtimeBadResponse, id))
                         confirmed = true
                         return AgentClient.Result(code, lines.drop(4).joinToString("\n").trim(), "")
                     }
@@ -90,12 +90,12 @@ object RealtimeClient {
                 Thread.sleep(10)
             }
             // Keep the receipt/result for diagnosis; never submit this operation a second time.
-            return AgentClient.Result(-2, "", "实时请求结果未确认（$id）；操作可能仍在执行，未重发，请刷新状态")
+            return AgentClient.Result(-2, "", NativeStrings.t(ctx, Msg.realtimeUnconfirmed, id))
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            return AgentClient.Result(-4, "", "等待中断（$id）；已提交操作未重发")
+            return AgentClient.Result(-4, "", NativeStrings.t(ctx, Msg.realtimeInterrupted, id))
         } catch (e: Exception) {
-            return AgentClient.Result(-1, "", "${e.message}（请求 $id）")
+            return AgentClient.Result(-1, "", NativeStrings.t(ctx, Msg.realtimeFailure, e.message, id))
         } finally {
             // Read failures cannot masquerade as an operation or create endless result queries.
             if (mutation && didSubmit && !confirmed) {

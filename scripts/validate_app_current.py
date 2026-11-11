@@ -1,4 +1,10 @@
-"""App/overlay/foreground-export acceptance using real Android UI and named fixtures."""
+"""App/overlay/foreground-export acceptance using real Android UI and named fixtures.
+
+UI selectors below are the app's default English strings (App language = English): Dart labels
+come from app/lib/l10n/app_en.arb, native overlay button labels from NativeStrings.kt.
+If the device or the in-app language was switched to Chinese/Japanese, set
+Settings -> Language -> English again before running this script.
+"""
 import datetime,json,re,shlex,time,uuid,xml.etree.ElementTree as ET
 from validate_release import Device,APP,PRIVATE,COLLECT
 from release_spec import ROOT,release_spec
@@ -60,8 +66,8 @@ def main():
   d.root('mkdir -p '+PRIVATE+'/exports')
   d.adb('shell','am','start','-f','0x10008000','-n',APP+'/.MainActivity');time.sleep(3)
   check('App sees coordinated API 4',any('API 4' in n.get('content-desc','') for n in ui()))
-  tap('产物',True);time.sleep(2)
-  tap('更多操作 '+fixture['name']);tap('导出到 Download');time.sleep(.3)
+  tap('Captures',True);time.sleep(2)
+  tap('More actions for '+fixture['name']);tap('Export to Download');time.sleep(.3)
   # Two explicit starts arrive while the UI export is still running; one malformed initialization.
   for kind in ['bad','next']:
    identity=uuid.uuid4().hex;part=PRIVATE+'/exports/'+identity+'.part';d.root('touch '+part)
@@ -76,7 +82,7 @@ def main():
   check('App asynchronous init failure is recorded and subsequent export succeeds',len(new)==3 and sum(r['state']=='done' for r in new)==2 and sum(r['state']=='error' for r in new)==1,new)
   successful=[r for r in new if r['state']=='done']
   check('consecutive foreground exports retain capture ID and published hash',all(r['capture_id']==fixture['capture_id'] and r['sha256']==d.hash('/sdcard/'+r['path'])==d.hash(fixture['path']) for r in successful))
-  tap('分享 RDC',True);sharing=True;time.sleep(1)
+  tap('Share RDC',True);sharing=True;time.sleep(1)
   tree=ui();check('published file opens Android sharing UI',any(n.get('package') in ['android','com.android.intentresolver','com.zui.resolver'] for n in tree),tree[:3]);d.screenshot(WORK/'share.png');d.adb('shell','input','keyevent','BACK');sharing=False
   # Activity replacement invokes bridge cleanup, then fresh channel requests still work.
   d.adb('shell','am','start','-f','0x10008000','-n',APP+'/.MainActivity');time.sleep(2)
@@ -88,35 +94,35 @@ def main():
   check('Activity/engine recreation leaves a working channel',restored)
   d.adb('logcat','-c')
   for _ in range(4):
-   tap('悬浮窗');time.sleep(.4)
+   tap('Overlay');time.sleep(.4)
    bubble_tap()
-   native_tap('刷新');native_tap('隐藏');time.sleep(.3)
+   native_tap('Refresh');native_tap('Hide');time.sleep(.3)
   check('rapid overlay stop with pending requests does not crash',not any(word in logs() for word in ['FATAL EXCEPTION','RejectedExecutionException']),logs()[-2000:])
-  tap('悬浮窗');time.sleep(.5)
+  tap('Overlay');time.sleep(.5)
   bubble_tap()
-  d.screenshot(WORK/'overlay.png');native_tap('收起');check('panel collapse restores bubble',any(f[2]-f[0]<200 for f in frames()))
+  d.screenshot(WORK/'overlay.png');native_tap('Collapse');check('panel collapse restores bubble',any(f[2]-f[0]<200 for f in frames()))
   # Exercise an actual game command while destroying the overlay instance.
   target=d.status()['config']['active_target']
   original_capture_ids={c['capture_id'] for c in d.status()['captures']}
-  bubble_tap();native_tap('附加');armed_for_test=True
+  bubble_tap();native_tap('Arm');armed_for_test=True
   for _ in range(20):
    if d.status()['armed']:break
    time.sleep(.5)
   check('overlay arm reaches verified module deployment',d.status()['armed'])
-  native_tap('启动')
+  native_tap('Launch')
   for _ in range(30):
    if d.root('pidof '+target,check=False).stdout.strip():break
    time.sleep(.5)
   check('overlay launch starts the current target through the agent',bool(d.root('pidof '+target,check=False).stdout.strip()))
   time.sleep(15);d.screenshot(WORK/'overlay-game.png')
   agent_before=d.root('cat /data/adb/parasite/agent.log').stdout
-  native_tap('截帧')
+  native_tap('Capture')
   submitted=False
   for _ in range(60):
    if any(marker in d.root('cat /data/adb/parasite/agent.log').stdout[len(agent_before):] for marker in ['request trigger ', 'request target operation=trigger ']):submitted=True;break
    time.sleep(.2)
   check('overlay capture request is submitted before closing',submitted)
-  native_tap('隐藏')
+  native_tap('Hide')
   fresh=[]
   for _ in range(45):
    fresh=[c for c in d.status()['captures'] if c['capture_id'] not in original_capture_ids and c['package']==target]

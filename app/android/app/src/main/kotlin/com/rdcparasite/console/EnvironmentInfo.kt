@@ -41,7 +41,7 @@ class EnvironmentInfo(private val activity: Activity) {
         fun property(key: String): String? = probe(key, {
             val process = ProcessBuilder("/system/bin/getprop", key).start()
             try {
-                if (!process.waitFor(2, TimeUnit.SECONDS)) throw IllegalStateException("读取超时")
+                if (!process.waitFor(2, TimeUnit.SECONDS)) throw IllegalStateException(NativeStrings.t(activity, Msg.environmentReadTimeout))
                 process.inputStream.bufferedReader().use { it.readText().trim().ifEmpty { null } }
             } finally { process.destroy() }
         }) as String?
@@ -66,7 +66,7 @@ class EnvironmentInfo(private val activity: Activity) {
             val stats = StatFs(if (downloads.exists()) downloads.absolutePath else Environment.getExternalStorageDirectory().absolutePath)
             mapOf("path" to downloads.absolutePath, "total_bytes" to stats.totalBytes, "available_bytes" to stats.availableBytes)
         })
-        val graphics = linkedMapOf<String, Any?>("source" to "Android 系统属性 / PackageManager 功能声明")
+        val graphics = linkedMapOf<String, Any?>("source" to NativeStrings.t(activity, Msg.environmentGraphicsSource))
         graphics["egl_implementation"] = property("ro.hardware.egl")
         graphics["vulkan_implementation"] = property("ro.hardware.vulkan")
         graphics["vulkan_version"] = probe("vulkan", {

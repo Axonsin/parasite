@@ -10,8 +10,11 @@ import 'package:parasite_console/wallpaper_controller.dart';
 import 'package:parasite_console/wallpaper_scaffold.dart';
 import 'package:parasite_console/wallpaper_settings.dart';
 import 'package:parasite_console/main.dart' show WarningCard;
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   late Directory temp;
@@ -43,6 +46,8 @@ void main() {
     saveGate = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           calls.add(call);
           if (call.method == failure) {
             throw PlatformException(code: 'WALLPAPER');
@@ -168,16 +173,8 @@ void main() {
     ScrollController? scroll,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: dark
-            ? ThemeData.dark(useMaterial3: true)
-            : ThemeData(useMaterial3: true),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
-        ),
-        home: WallpaperScaffold(
+      localizedApp(
+        WallpaperScaffold(
           appBar: AppBar(title: const Text('外观')),
           body: ListView(
             controller: scroll,
@@ -191,6 +188,14 @@ void main() {
               Text('保留滚动位置'),
             ],
           ),
+        ),
+        theme: dark
+            ? ThemeData.dark(useMaterial3: true)
+            : ThemeData(useMaterial3: true),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
         ),
       ),
     );
@@ -307,7 +312,7 @@ void main() {
     await wallpaperController.pick();
     wallpaperController.preview(opacity: 1, cardTransparency: 0);
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(home: WallpaperScaffold(body: Column(children: [
+      await tester.pumpWidget(localizedApp(WallpaperScaffold(body: Column(children: [
         const Align(alignment: Alignment.topCenter, child: Card(
           margin: EdgeInsets.zero,
           child: SizedBox(width: 300, height: 120, child: Center(child: Text('清晰文字'))),

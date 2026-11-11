@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n/app_localizations.dart';
 import 'theme.dart';
 
 /// Fixed, always-visible groups shared by all settings categories.
@@ -182,71 +183,74 @@ class SettingsChoice extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: PopupMenuButton<String>(
-      tooltip: '选择 $label',
-      enabled: enabled,
-      initialValue: options.containsKey(value) ? value : null,
-      position: PopupMenuPosition.under,
-      onOpened: () => FocusScope.of(context).unfocus(),
-      onSelected: (selected) {
-        if (enabled && selected != value) onChanged(selected);
-      },
-      itemBuilder: (_) => [
-        for (final option in options.entries)
-          CheckedPopupMenuItem<String>(
-            value: option.key,
-            checked: option.key == value,
-            enabled: !disabledValues.contains(option.key),
-            child: Text(
-              option.value,
-              style: disabledValues.contains(option.key)
-                  ? TextStyle(color: Theme.of(context).disabledColor)
-                  : null,
-            ),
-          ),
-      ],
-      child: SettingsRow(
-        title: label,
-        subtitle: options[value] ?? '当前：$value',
-        // A value chip plus a chevron reads as "tap to change" far better than a
-        // bare arrow next to a sentence.
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Space.sm,
-                vertical: 3,
-              ),
-              decoration: BoxDecoration(
-                color: enabled
-                    ? Theme.of(context).colorScheme.surfaceContainerHighest
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(Radii.pill),
-              ),
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      container: true,
+      child: PopupMenuButton<String>(
+        tooltip: l10n.settingsChoiceTooltip(label),
+        enabled: enabled,
+        initialValue: options.containsKey(value) ? value : null,
+        position: PopupMenuPosition.under,
+        onOpened: () => FocusScope.of(context).unfocus(),
+        onSelected: (selected) {
+          if (enabled && selected != value) onChanged(selected);
+        },
+        itemBuilder: (_) => [
+          for (final option in options.entries)
+            CheckedPopupMenuItem<String>(
+              value: option.key,
+              checked: option.key == value,
+              enabled: !disabledValues.contains(option.key),
               child: Text(
-                '更改',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                option.value,
+                style: disabledValues.contains(option.key)
+                    ? TextStyle(color: Theme.of(context).disabledColor)
+                    : null,
+              ),
+            ),
+        ],
+        child: SettingsRow(
+          title: label,
+          subtitle: options[value] ?? l10n.settingsChoiceCurrent(value),
+          // A value chip plus a chevron reads as "tap to change" far better than a
+          // bare arrow next to a sentence.
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.sm,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
                   color: enabled
-                      ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : Theme.of(context).disabledColor,
+                      ? Theme.of(context).colorScheme.surfaceContainerHighest
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                ),
+                child: Text(
+                  l10n.settingsChoiceChange,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: enabled
+                        ? Theme.of(context).colorScheme.onSurfaceVariant
+                        : Theme.of(context).disabledColor,
+                  ),
                 ),
               ),
-            ),
-            Icon(
-              Icons.expand_more,
-              size: 20,
-              color: enabled ? null : Theme.of(context).disabledColor,
-            ),
-          ],
+              Icon(
+                Icons.expand_more,
+                size: 20,
+                color: enabled ? null : Theme.of(context).disabledColor,
+              ),
+            ],
+          ),
+          compactTrailing: true,
+          enabled: enabled,
         ),
-        compactTrailing: true,
-        enabled: enabled,
       ),
-    ),
-  );
+    );
+  }
 }
 
 class SettingsToggle extends StatelessWidget {
@@ -281,7 +285,9 @@ class SettingsNumber extends StatefulWidget {
   final String value;
   final bool enabled;
   final Future<void> Function(String) onSubmitted;
-  final String suffix;
+
+  /// Unit shown after the number; defaults to seconds (the module's trigger wait).
+  final String? suffix;
 
   const SettingsNumber({
     super.key,
@@ -289,7 +295,7 @@ class SettingsNumber extends StatefulWidget {
     required this.value,
     required this.enabled,
     required this.onSubmitted,
-    this.suffix = '秒',
+    this.suffix,
   });
 
   @override
@@ -347,11 +353,12 @@ class _SettingsNumberState extends State<SettingsNumber>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.sm),
       child: SettingsRow(
         title: widget.label,
-        subtitle: _dirty ? '尚未保存' : null,
+        subtitle: _dirty ? l10n.settingsNumberUnsaved : null,
         enabled: widget.enabled,
         compactTrailing: true,
         trailing: Row(
@@ -372,12 +379,14 @@ class _SettingsNumberState extends State<SettingsNumber>
                   });
                 },
                 onSubmitted: (_) => _save(),
-                decoration: InputDecoration(suffixText: widget.suffix),
+                decoration: InputDecoration(
+                  suffixText: widget.suffix ?? l10n.commonSecondsUnit,
+                ),
               ),
             ),
             const SizedBox(width: Space.xs),
             IconButton.filledTonal(
-              tooltip: '确定${widget.label}',
+              tooltip: l10n.settingsNumberConfirm(widget.label),
               onPressed: widget.enabled ? _save : null,
               icon: const Icon(Icons.check, size: 18),
             ),

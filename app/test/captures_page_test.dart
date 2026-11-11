@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/pages.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 const fixture = CaptureFile(
   name: 'game_frame1.rdc',
@@ -27,6 +28,8 @@ const collectedFixture = CaptureFile(
 );
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   final calls = <Map<String, dynamic>>[];
@@ -55,6 +58,8 @@ void main() {
     ];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           calls.add({'method': call.method, 'args': call.arguments});
           switch (call.method) {
             case 'exportState':
@@ -75,8 +80,8 @@ void main() {
   });
 
   Future<void> pumpTile(WidgetTester tester) => tester.pumpWidget(
-    const MaterialApp(
-      home: Scaffold(
+    localizedApp(
+      const Scaffold(
         body: SizedBox(width: 400, child: CaptureTile(capture: fixture)),
       ),
     ),
@@ -117,8 +122,8 @@ void main() {
     addTearDown(() => appState.state = null);
     jobs = [];
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: CapturesPage(onSelectionChanged: onSelectionChanged),
         ),
       ),
@@ -159,9 +164,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
+      localizedApp(
+        const Scaffold(body: CaptureTile(capture: fixture)),
         theme: ThemeData.dark(useMaterial3: true),
-        home: const Scaffold(body: CaptureTile(capture: fixture)),
       ),
     );
     final stamp = tester.widget<Text>(find.text(fixture.stampText));
@@ -199,8 +204,8 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        const Scaffold(
           body: SizedBox(
             width: 400,
             child: CaptureTile(capture: collectedFixture),
@@ -370,6 +375,8 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getLanguage') return 'zh';
+      if (call.method == 'setLanguage') return null;
       calls.add({'method': call.method, 'args': call.arguments});
       switch (call.method) {
         case 'exportState':
@@ -378,8 +385,9 @@ void main() {
           return {'enabled': true, 'exportChannelEnabled': true};
         case 'startExport':
           final name = (call.arguments as Map)['name'];
-          if (name == 'beta_frame2.rdc')
+          if (name == 'beta_frame2.rdc') {
             throw PlatformException(code: 'ENOSPC');
+          }
           return {'id': 'job-$name'};
         case 'exec':
           return {'code': 0, 'stdout': 'ok', 'stderr': ''};
@@ -528,8 +536,8 @@ void main() {
     // a bare CapturesPage has no appState listener of its own; re-pumping the
     // page replays the rebuild the notification would have triggered
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: CapturesPage(onSelectionChanged: (s, n) => records.add((s, n))),
         ),
       ),
@@ -564,7 +572,7 @@ void main() {
     await pumpPageWithCaptures(
       tester,
     ); // primes appState before HomePage reads it
-    await tester.pumpWidget(MaterialApp(home: HomePage()));
+    await tester.pumpWidget(localizedApp(HomePage()));
     await tester.pump(const Duration(milliseconds: 100));
     // PageView builds the destination as the transition approaches it; wait
     // for the neighbor to be laid out before interacting with a capture.
@@ -671,7 +679,7 @@ void main() {
       });
       addTearDown(() => appState.state = null);
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: CapturesPage())),
+        localizedApp(const Scaffold(body: CapturesPage())),
       );
       await tester.pump(const Duration(milliseconds: 50));
       expect(
@@ -708,6 +716,8 @@ void main() {
       var polls = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'getLanguage') return 'zh';
+            if (call.method == 'setLanguage') return null;
             if (call.method == 'exportState') {
               polls++;
               return response.future;
@@ -716,9 +726,7 @@ void main() {
             return null;
           });
       Future<void> page(bool active) => tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: CapturesPage(active: active)),
-        ),
+        localizedApp(Scaffold(body: CapturesPage(active: active))),
       );
       await page(false);
       await tester.pump(const Duration(seconds: 3));
@@ -772,7 +780,7 @@ void main() {
       addTearDown(() => appState.state = null);
       jobs = [];
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: CapturesPage())),
+        localizedApp(const Scaffold(body: CapturesPage())),
       );
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.byKey(const ValueKey('capture-search')), findsOneWidget);
@@ -829,7 +837,7 @@ void main() {
     addTearDown(() => appState.state = null);
     jobs = [];
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CapturesPage())),
+      localizedApp(const Scaffold(body: CapturesPage())),
     );
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const ValueKey('capture-search')), findsNothing);
@@ -869,7 +877,7 @@ void main() {
     addTearDown(() => appState.state = null);
     jobs = [];
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CapturesPage())),
+      localizedApp(const Scaffold(body: CapturesPage())),
     );
     await tester.pump(const Duration(milliseconds: 50));
     await tester.enterText(
@@ -919,7 +927,7 @@ void main() {
     addTearDown(() => appState.state = null);
     jobs = [];
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: CapturesPage())),
+      localizedApp(const Scaffold(body: CapturesPage())),
     );
     await tester.pump(const Duration(milliseconds: 50));
 

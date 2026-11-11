@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/activity_picker.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   const pkg = 'com.example.game';
@@ -25,6 +28,8 @@ void main() {
     ];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           expect(call.method, 'listActivities');
           expect(call.arguments, {'package': pkg});
           return scan();
@@ -40,8 +45,8 @@ void main() {
     ValueChanged<String?>? onSelected,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () async => onSelected?.call(

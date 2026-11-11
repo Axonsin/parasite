@@ -40,14 +40,14 @@ class WallpaperStore(private val context: Context) {
         if (!write(mapOf("enabled" to enabled, "path" to path, "opacity" to opacity, "blur" to blur, "cardTransparency" to cardTransparency))) {
             // A failed disk commit also changes the SharedPreferences memory cache.
             write(previous)
-            error("无法保存壁纸设置")
+            error(NativeStrings.t(context, Msg.wallpaperSaveSettingsFailed))
         }
     }
 
     @Synchronized fun set(enabled: Boolean, opacity: Double, blur: Double, cardTransparency: Double): Map<String, Any?> {
         require(opacity.isFinite() && opacity in 0.0..1.0 && blur.isFinite() && blur in 0.0..20.0 && cardTransparency.isFinite() && cardTransparency in 0.0..1.0) { "Invalid wallpaper parameters" }
         val path = get()["path"] as String?
-        require(!enabled || path != null) { "请先选择背景图片" }
+        require(!enabled || path != null) { NativeStrings.t(context, Msg.wallpaperChooseFirst) }
         commit(enabled, path, opacity, blur, cardTransparency)
         return get()
     }
@@ -60,7 +60,7 @@ class WallpaperStore(private val context: Context) {
     }
 
     @Synchronized fun import(uri: Uri, active: () -> Boolean): Map<String, Any?> {
-        check(folder.isDirectory || folder.mkdirs()) { "无法创建壁纸目录" }
+        check(folder.isDirectory || folder.mkdirs()) { NativeStrings.t(context, Msg.wallpaperCreateFolderFailed) }
         val source = File.createTempFile("source-", ".tmp", folder)
         var decoded: Bitmap? = null
         var oriented: Bitmap? = null
@@ -68,16 +68,16 @@ class WallpaperStore(private val context: Context) {
         var saved = false
         try {
             context.contentResolver.openInputStream(uri).use { input ->
-                requireNotNull(input) { "无法读取背景图片" }
+                requireNotNull(input) { NativeStrings.t(context, Msg.wallpaperReadFailed) }
                 FileOutputStream(source).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
                     while (true) {
-                        check(active()) { "Activity 已清理" }
+                        check(active()) { NativeStrings.t(context, Msg.commonActivityClosed) }
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= 32L * 1024 * 1024) { "图片超过 32 MB，请选择较小的图片" }
+                        require(total <= 32L * 1024 * 1024) { NativeStrings.t(context, Msg.wallpaperTooLarge) }
                         output.write(buffer, 0, count)
                     }
                 }
@@ -85,14 +85,14 @@ class WallpaperStore(private val context: Context) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(source.absolutePath, bounds)
             require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outMimeType in
-                listOf("image/jpeg", "image/png", "image/webp")) { "请选择有效的 JPEG、PNG 或 WebP 图片" }
+                listOf("image/jpeg", "image/png", "image/webp")) { NativeStrings.t(context, Msg.wallpaperInvalidFormat) }
             var sample = 1
             val longest = maxOf(bounds.outWidth, bounds.outHeight)
             while (longest.toLong() > 2560L * sample) sample *= 2
             decoded = requireNotNull(BitmapFactory.decodeFile(source.absolutePath, BitmapFactory.Options().apply {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
-            })) { "无法解码背景图片" }
+            })) { NativeStrings.t(context, Msg.wallpaperDecodeFailed) }
             val orientation = try {
                 ExifInterface(source.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
@@ -111,10 +111,10 @@ class WallpaperStore(private val context: Context) {
             val jpeg = bounds.outMimeType == "image/jpeg"
             image = File.createTempFile("wallpaper-", if (jpeg) ".jpg" else ".png", folder)
             FileOutputStream(image).use { output ->
-                check(oriented.compress(if (jpeg) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 92, output)) { "无法保存背景图片" }
+                check(oriented.compress(if (jpeg) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 92, output)) { NativeStrings.t(context, Msg.wallpaperWriteFailed) }
                 output.fd.sync()
             }
-            check(active()) { "Activity 已清理" }
+            check(active()) { NativeStrings.t(context, Msg.commonActivityClosed) }
             val previous = ownedFile(preferences.getString("wallpaper_path", null))
             val settings = get()
             commit(true, image.absolutePath, settings["opacity"] as Double, settings["blur"] as Double, settings["cardTransparency"] as Double)

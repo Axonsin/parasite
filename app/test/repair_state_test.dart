@@ -2,8 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   group('InstallState', () {
     test('parses the status probe fields', () {
       final s = InstallState.fromMap({

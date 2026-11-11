@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 Map<String, dynamic> fixture({int api = 4}) => {
   'api': api,
@@ -37,6 +38,8 @@ Map<String, dynamic> fixture({int api = 4}) => {
 };
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   final calls = <MethodCall>[];
@@ -44,6 +47,8 @@ void main() {
     calls.clear();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           calls.add(call);
           if (call.method == 'exportState') {
             return [

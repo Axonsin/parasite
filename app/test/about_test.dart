@@ -10,6 +10,7 @@ import 'package:parasite_console/main.dart';
 import 'package:parasite_console/pages.dart';
 import 'package:parasite_console/settings_widgets.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 final sha = 'a' * 64;
 Map<String, dynamic> statusFixture({String? hash}) => {
@@ -62,6 +63,8 @@ Map<String, dynamic> environmentFixture() => {
 };
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   final calls = <MethodCall>[];
@@ -81,6 +84,8 @@ void main() {
     aboutState.snapshot = const AboutSnapshot();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           calls.add(call);
           if (call.method == 'environmentInfo') {
             if (barrier != null) await barrier!.future;
@@ -306,9 +311,7 @@ void main() {
       final controller = AboutController();
       await controller.refresh();
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: AboutPage(controller: controller, active: true)),
-        ),
+        localizedApp(Scaffold(body: AboutPage(controller: controller, active: true))),
       );
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -349,9 +352,7 @@ void main() {
     final controller = AboutController();
     await controller.refresh();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: AboutPage(controller: controller, active: true)),
-      ),
+      localizedApp(Scaffold(body: AboutPage(controller: controller, active: true))),
     );
     await tester.pumpAndSettle();
     expect(find.byType(Card), findsNWidgets(2));
@@ -523,12 +524,12 @@ void main() {
       final controller = AboutController();
       await controller.refresh();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(useMaterial3: true),
-          home: MediaQuery(
+        localizedApp(
+          MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
             child: AboutScreen(controller: controller),
           ),
+          theme: ThemeData.dark(useMaterial3: true),
         ),
       );
       await tester.pumpAndSettle();

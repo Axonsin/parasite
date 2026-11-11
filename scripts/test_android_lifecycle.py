@@ -110,3 +110,6 @@ class AndroidLifecycleTests(unittest.TestCase):
     def test_panel_attach_failure_restores_bubble_or_stops_service(self): self.run_case("panel-failure")
 
     def test_thumbnail_lru_limit_preserves_active_references(self): self.run_case("thumbnail-lru")
+
+if __name__=='__main__': unittest.main()
+

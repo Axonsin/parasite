@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   const overlayChannel = MethodChannel('com.rdcparasite.console/overlay');
@@ -34,6 +37,8 @@ void main() {
     appState.busy = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           switch (call.method) {
             case 'hasOverlayPermission':
               return permission;
@@ -76,7 +81,7 @@ void main() {
   });
 
   Future<void> show(WidgetTester tester) => tester.pumpWidget(
-    const MaterialApp(home: Scaffold(body: OverlayToggleLine())),
+    localizedApp(const Scaffold(body: OverlayToggleLine())),
   );
 
   Switch toggle(WidgetTester tester) =>

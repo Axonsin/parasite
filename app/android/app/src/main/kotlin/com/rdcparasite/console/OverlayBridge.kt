@@ -45,7 +45,11 @@ object OverlayBridge {
             setSpan(ForegroundColorSpan(color), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
 
-    fun stateSummary(): CharSequence {
+    /**
+     * [context] only supplies the app language: the summary is recomputed from the shared snapshot,
+     * so it follows a language change on the next render.
+     */
+    fun stateSummary(context: Context): CharSequence {
         return try {
             val j = JSONObject(lastStatusJson.ifBlank { "{}" })
             val armed = j.optBoolean("armed", false)
@@ -53,7 +57,8 @@ object OverlayBridge {
             val active = j.optJSONObject("config")?.optString("active_target") ?: ""
             val target = targets.objects().firstOrNull { it.optString("package") == active }
                 ?: targets?.optJSONObject(0)
-            val pkg = target?.optString("package") ?: runCatching { JSONObject(liveTargetJson).optString("package") }.getOrDefault("").ifBlank { "目标状态未知" }
+            val pkg = target?.optString("package") ?: runCatching { JSONObject(liveTargetJson).optString("package") }.getOrDefault("")
+                .ifBlank { NativeStrings.t(context, Msg.bridgeTargetUnknown) }
             val captures = j.optJSONArray("captures")
             val caps = captures.objects().count { item ->
                 val owner = item.optString("package")
@@ -61,30 +66,42 @@ object OverlayBridge {
             }
             val control = if (liveTargetJson.isNotEmpty()) JSONObject(liveTargetJson) else j.optJSONObject("target_control")
             val connected = control?.optString("state") == "connected" && !control.optBoolean("target_frozen")
-            val connection = if (control?.optBoolean("target_frozen") == true) "PID ${control.optInt("pid")} 被系统冻结，请恢复前台" else when (control?.optString("state")) {
-                "connected" -> "已连接 PID ${control.optInt("pid")}"
-                "connecting" -> "连接中"
-                "busy" -> "上次连接被 ${control.optString("client", "其他客户端")} 占用"
-                "error" -> "连接状态读取失败"
-                else -> control?.optString("message").orEmpty().ifBlank { "未连接" }
+            val connection = if (control?.optBoolean("target_frozen") == true)
+                NativeStrings.t(context, Msg.bridgeFrozen, control.optInt("pid"))
+            else when (control?.optString("state")) {
+                "connected" -> NativeStrings.t(context, Msg.bridgeConnected, control.optInt("pid"))
+                "connecting" -> NativeStrings.t(context, Msg.bridgeConnecting)
+                "busy" -> NativeStrings.t(context, Msg.bridgeBusy,
+                    control.optString("client", NativeStrings.t(context, Msg.commonOtherClient)))
+                "error" -> NativeStrings.t(context, Msg.bridgeStatusReadFailed)
+                else -> control?.optString("message").orEmpty().ifBlank { NativeStrings.t(context, Msg.bridgeDisconnected) }
             }
             val apis = control?.optJSONArray("apis")
             val apiText = apis.objects().joinToString(" · ") { api ->
-                val state = if (!api.optBoolean("supported")) "不支持捕获" else if (api.optBoolean("presenting")) "Presenting" else "未 Present"
+                val state = if (!api.optBoolean("supported")) NativeStrings.t(context, Msg.bridgeApiUnsupported)
+                    else if (api.optBoolean("presenting")) "Presenting"
+                    else NativeStrings.t(context, Msg.bridgeApiNotPresenting)
                 "${api.optString("name")} ($state)" + api.optString("supportMessage").let { msg -> if (msg.isEmpty()) "" else ": $msg" }
-            }.ifEmpty { "等待 API 上报" }
-            val count = if (control == null || control.isNull("windows")) "等待上报" else control.optInt("windows").toString()
+            }.ifEmpty { NativeStrings.t(context, Msg.bridgeWaitingApis) }
+            val count = if (control == null || control.isNull("windows")) NativeStrings.t(context, Msg.bridgeWaitingReport)
+                else control.optInt("windows").toString()
             val selection = j.optJSONObject("layer_selection")
             val deployments = selection?.optJSONArray("deployments")
             val actual = deployments.objects().firstOrNull { it.optString("target") == pkg }
-            val source = actual?.optString("source") ?: selection?.optString("source", "来源未知") ?: "来源未知"
-            val armedText = if (!j.has("armed")) "附加状态未知" else if (armed) "已附加" else "未附加"
-            val stamp = if (liveUpdatedAt == 0L) "未知" else java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(liveUpdatedAt))
-            val freshText = "\n更新 $stamp" + if (statusReadError.isEmpty()) "" else " · 通信读取失败，保留最近状态：$statusReadError"
-            val summary = "捕获层 $source\n$armedText  $pkg\n$connection · 可捕获窗口 $count\n$apiText\n产物 $caps$freshText"
+            val unknownSource = NativeStrings.t(context, Msg.bridgeSourceUnknown)
+            val source = actual?.optString("source") ?: selection?.optString("source", unknownSource) ?: unknownSource
+            val armedText = if (!j.has("armed")) NativeStrings.t(context, Msg.bridgeArmedUnknown)
+                else if (armed) NativeStrings.t(context, Msg.bridgeArmed)
+                else NativeStrings.t(context, Msg.bridgeDisarmed)
+            val stamp = if (liveUpdatedAt == 0L) NativeStrings.t(context, Msg.bridgeUnknown)
+                else java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(liveUpdatedAt))
+            val freshText = NativeStrings.t(context, Msg.bridgeUpdatedAt, stamp) +
+                if (statusReadError.isEmpty()) "" else NativeStrings.t(context, Msg.bridgeReadErrorKept, statusReadError)
+            val summary = NativeStrings.t(context, Msg.bridgeSummary,
+                source, armedText, pkg, connection, count, apiText, caps, freshText)
             statusWithDot(summary, Color.parseColor(if (connected && statusReadError.isEmpty()) "#69DB8C" else "#FFCA70"))
         } catch (e: Exception) {
-            statusWithDot("状态解析失败", Color.LTGRAY)
+            statusWithDot(NativeStrings.t(context, Msg.bridgeParseFailed), Color.LTGRAY)
         }
     }
 

@@ -8,8 +8,11 @@ import 'package:parasite_console/main.dart';
 import 'package:parasite_console/pages.dart';
 import 'package:parasite_console/parasite.dart';
 import 'package:parasite_console/settings_widgets.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   const channel = MethodChannel('com.rdcparasite.console/module');
   late Map<String, dynamic> snapshot;
   final commands = <List<dynamic>>[];
@@ -55,6 +58,8 @@ void main() {
     appState.captureFrames = 1;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           if (call.method == 'notificationState') return <String, dynamic>{};
           if (call.method == 'hasOverlayPermission' ||
               call.method == 'overlayRunning') {
@@ -64,8 +69,9 @@ void main() {
           final args = arguments['args'] as List?;
           if (args != null) commands.add(args);
           if (args?.first == 'layer' && args?[1] == 'scan') {
-            if (failScan)
+            if (failScan) {
               throw PlatformException(code: 'IO', message: 'scan unavailable');
+            }
             return {
               'code': 0,
               'stdout': jsonEncode({'candidates': <dynamic>[]}),
@@ -99,7 +105,13 @@ void main() {
     bool dark = false,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      localizedApp(
+        Scaffold(
+          body: AnimatedBuilder(
+            animation: appState,
+            builder: (_, _) => SettingsPage(),
+          ),
+        ),
         theme: dark
             ? ThemeData.dark(useMaterial3: true)
             : ThemeData(useMaterial3: true),
@@ -107,12 +119,6 @@ void main() {
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(scale)),
           child: InputFocusPolicy(child: child!),
-        ),
-        home: Scaffold(
-          body: AnimatedBuilder(
-            animation: appState,
-            builder: (_, _) => SettingsPage(),
-          ),
         ),
       ),
     );
@@ -365,8 +371,8 @@ void main() {
     final semantics = tester.ensureSemantics();
     try {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
+        localizedApp(
+          Scaffold(
             body: SettingsToggle(
               label: '设置调试属性',
               description: '附加时设置',

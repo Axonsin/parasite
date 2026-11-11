@@ -2,6 +2,8 @@
 
 当前版本：模块 v0.13.0 / App 0.7.1+8（API 4）。接口与行为以 `reference/` 为准，构建/安装以 `guides/` 为准，历史结论看 `reports/`。
 
+文档语言：根 `README` 与 `reference/CLI.md` 提供英文（默认）、中文、日文三个版本，其余文档保持中文。
+
 ## 当前参考（reference/）
 
 | 文档 | 内容 |
@@ -9,7 +11,9 @@
 | [MODULE.md](reference/MODULE.md) | 模块目录、目标管理、API、配置与附加行为 |
 | [APP.md](reference/APP.md) | App 使用、权限、导出与请求通道 |
 | [API_4.md](reference/API_4.md) | 捕获身份与存储、命令、agent 文件协议、日志目录、安装修复 |
-| [CLI.md](reference/CLI.md) | `rdoc.sh` 命令索引、常用流程与退出约定 |
+| [CLI.md](reference/CLI.md) | `rdoc.sh` 命令索引、常用流程与退出约定（英文，默认） |
+| [CLI.zh-CN.md](reference/CLI.zh-CN.md) | 上一行的中文版本 |
+| [CLI.ja.md](reference/CLI.ja.md) | 上一行的日文版本 |
 | [LAYER_SOURCES.md](reference/LAYER_SOURCES.md) | bundled / extended 捕获层来源与能力矩阵 |
 | [LIVE_TARGET_CONTROL.md](reference/LIVE_TARGET_CONTROL.md) | 悬浮窗持续连接、实例选择与协议 9 |
 | [REALTIME_CONTROL.md](reference/REALTIME_CONTROL.md) | 实时请求通道、broker 与回执 |
@@ -64,3 +68,5 @@
 - 针对具体游戏的适配、排障、审计 → `games/<game>/`，并更新 [games/README.md](games/README.md)
 
 命名沿用 `UPPER_SNAKE`；带日期的记录用 `_YYYY-MM-DD` 结尾。
+
+多语言文档沿用原文件名加语言后缀（如 `CLI.zh-CN.md`、`CLI.ja.md`），英文默认版本使用原文件名。

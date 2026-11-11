@@ -1,7 +1,9 @@
 # RDC-Parasite
 
+**English** · [中文](README.zh-CN.md) · [日本語](README.ja.md)
+
 <p align="center">
-  <strong>Parasite是一个帮助解除移动端RenderDoc限制的KernelSU模块。</strong>
+  <strong>Parasite is a KernelSU module that helps lift RenderDoc's restrictions on mobile devices.</strong>
 </p>
 
 
@@ -16,90 +18,94 @@
 
 ---
 
-# 项目简介
+# Introduction
 
-**Parasite** 是一个结合 **KernelSU 模块** 与可选的 **Flutter 宿主 App**，通过在模块间通信以及使用su权限准备设备环境，在合适的实机调配renderdoc.so，并能在不连接电脑端的情况下完成对指定应用包体的截帧。
+**Parasite** combines a **KernelSU module** with an optional **Flutter host app**. By communicating between the modules and using `su` privileges to prepare the device environment, it deploys `renderdoc.so` on a compatible physical device and captures frames from a chosen app package without connecting to a PC.
 
-尤其适合release版本裁剪后的无插桩包体执行debug操作，便于复现发布版本包反馈的渲染问题做对比。
+It is especially well suited to debugging stripped, non-instrumented release builds, making it easier to reproduce rendering issues reported against a released package for comparison.
 
-默认使用修改后的renderdoc v1.46进行截帧处理。
-
----
-
-## 一些特性
-
-- 更简便的独立客户端：提供直观的应用选择器、状态明细展开、捕获时间线管理、细粒度兼容性配置与系统级诊断。
-- 针对部分Unity游戏的vulkan初始化无法找到指针问题做了专门的适配。对于部分应用的特殊的renderdoc适配和兜底。
-- 针对Play商店应用的安装修复：可处理 Play 流式安装incremental-fs的文件夹与 PairIP的校验应用，确认后全量重装并恢复安装来源，进而解除 lib 目录不可写导致的截帧失败。
-- 内置版本专门针对renderdoc.so做了部分的更改。包括添加inlinehook，代替PLT/GOT Hook，以及面向全局属性调试的支持。
+Frame capture uses a modified build of RenderDoc v1.46 by default.
 
 ---
 
-#  环境要求
+## Features
 
-我自己测试的设备是拯救者Y700第三代。
+- A simpler standalone client: an intuitive app picker, expandable status details, capture timeline management, fine-grained compatibility settings, and system-level diagnostics.
+- Dedicated adaptations for some Unity games whose Vulkan initialization cannot find a pointer, plus special RenderDoc adaptations and fallbacks for certain apps.
+- Install repair for Play Store apps: handles the incremental-fs folders of Play's streaming install and PairIP-validated apps; after confirmation the app is fully reinstalled and its install source restored, resolving capture failures caused by a non-writable lib directory.
+- The bundled build makes targeted changes to renderdoc.so, including adding an inline hook in place of the PLT/GOT hook, and support for global-property debugging.
 
-|  | 要求说明 |
+---
+
+# Requirements
+
+The device I tested on is a Legion Y700 (3rd generation).
+
+|  | Requirement |
 | :--- | :--- |
-| **建议的设备架构** | `AArch64 (ARM64-v8a)` |
-| **（我测试的）Android 版本** | Android 15 |
-| **Root 运行环境** | KernelSU/ SukiSU-Ultra |
-| **必要的支持** | 设备需至少具备 `resetprop` `su` 工具支持。这个功能在ksu原生自带，（也许）在较新的Magisk上也可以使用 |
-| **PC 回放环境** | 建议 RenderDoc 官方 v1.46+ |
+| **Recommended device architecture** | `AArch64 (ARM64-v8a)` |
+| **Android version (as tested)** | Android 15 |
+| **Root environment** | KernelSU / SukiSU-Ultra |
+| **Required support** | The device must support at least the `resetprop` and `su` tools. This is built into KernelSU natively and may (perhaps) also work on newer Magisk versions |
+| **PC replay environment** | Official RenderDoc v1.46+ is recommended |
 
-### 建议配合使用的模块：
+### Recommended companion modules:
 
-- [SUSFS-FOR—KERNELSU](https://github.com/sidex15/susfs4ksu-module)：这是一个进一步伪装环境的系统模块。也许可以抵消掉resetprop带来的变量更改的问题，也可以用于作用于多个游戏的Root检测。
+- [SUSFS-FOR—KERNELSU](https://github.com/sidex15/susfs4ksu-module): a system module that further disguises the environment. It may cancel out the variable changes introduced by resetprop, and it can also be used to work around root detection in several games.
 
 ---
 
-## 进阶
+## Advanced
 
-### 1. 命令行交互 (CLI)
-可以不打开 Flutter，通过 root ADB Shell 或设备终端完成目标配置、附加、截帧、产物查询与导出。完整命令见 [CLI 参考](docs/reference/CLI.md)。
+### 1. Command-line interface (CLI)
+You can configure the target, arm it, capture frames, and query or export captures from a root ADB shell or the device terminal without opening Flutter. See the [CLI reference](docs/reference/CLI.md) for the full command set.
 ```sh
 SH=/data/adb/modules/parasite/bin/rdoc.sh
 
-# 查看当前状态与概览
+# Show the current status and overview
 su -c "sh $SH overview"
 
-# 登记并选择目标（已有目标也可用），然后附加、启动
+# Register and select the target (an existing target works too), then arm and launch
 su -c "sh $SH target use com.example.game"
 su -c "sh $SH arm"
 su -c "sh $SH launch"
 
-# 实时目标探测与截帧（1 帧）
+# Live target probing and capture (1 frame)
 su -c "sh $SH trigger 1 auto"
 
-# 同步、查询并导出产物；ID 来自 capture list
+# Sync, query, and export captures; IDs come from capture list
 su -c "sh $SH capture sync"
 su -c "sh $SH capture list"
 su -c "sh $SH capture export CAPTURE_ID"
 su -c "sh $SH capture export-status JOB_ID"
 
-# 解除附加
+# Disarm
 su -c "sh $SH disarm"
 ```
 
-公共导出文件位于 `/sdcard/Download/RDCParasite`，任务由 `capture export` 返回的 job ID 查询或取消。
+Shared exports live in `/sdcard/Download/RDCParasite`; use the job ID returned by `capture export` to query or cancel a task.
 
 
 
-# 版本记录
+# Version history
 
-**v1.0.0**: 在经过数周的KSU稳定性测试后，这个模块发布了！ 🎉
+**v1.0.0**: After weeks of KSU stability testing, the module has been released.
 
 ---
 
-# 其他
+# Other
 
-## 未来的展望
+## Language
 
-增加稳定的Magisk支持。（虽然现在Magisk仍然可用，但是还没有经过更多的稳定性测试）
+The Parasite app is available in English, 中文, and 日本語. Open **Settings → Language** in the app to choose English / 中文 / 日本語 / Follow system; the default is English. This documentation is available in English (default), Chinese, and Japanese.
 
-## 原画
+## Future plans
 
-icon图像为AI创作，原画作者为： @Laoyb .
+Add stable Magisk support. (Magisk still works for now, but it has not gone through more stability testing yet.)
+
+## Original artwork
+
+The icon was created by AI; the original artwork is by @Laoyb.
 
 ## Legal Disclaimer
 
@@ -107,9 +113,9 @@ icon图像为AI创作，原画作者为： @Laoyb .
 This project is intended for educational and personal use only. It is not intended for any commercial purposes or distribution.
 ```
 
-该声明仅说明项目用途，不对下方 [AGPL-3.0](LICENSE) 所授予权利的额外限制。
+This statement only describes the project's purpose and adds no restriction on the rights granted by the [AGPL-3.0](LICENSE) below.
 
-## 许可
+## License
 
-- **Parasite 本体**（包括KernelSU模块、App 及仓库源码）以 [GNU Affero General Public License v3.0（AGPL-3.0）](https://www.gnu.org/licenses/agpl-3.0.html) 发布，完整许可全文见根目录 [LICENSE](LICENSE)。
-- **上游组件，随包分发的 RenderDoc** 采用 **MIT** 许可。本项目的捕获层组件基于 [RenderDoc](https://github.com/baldurk/renderdoc) 进行定制扩展，遵循上游的 MIT 许可；原始许可声明与第三方致谢见 [app/assets/renderdoc-license.txt](app/assets/renderdoc-license.txt)。
+- **Parasite itself** (including the KernelSU module, the app, and the repository source) is released under the [GNU Affero General Public License v3.0 (AGPL-3.0)](https://www.gnu.org/licenses/agpl-3.0.html); the full license text is in [LICENSE](LICENSE) at the repository root.
+- **Upstream components and the bundled RenderDoc** are licensed under **MIT**. This project's capture layer is based on [RenderDoc](https://github.com/baldurk/renderdoc) with custom extensions, following the upstream MIT license; the original license notice and third-party acknowledgements are in [app/assets/renderdoc-license.txt](app/assets/renderdoc-license.txt).

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'about_info.dart';
+import 'l10n/app_localizations.dart';
 import 'layout.dart';
 import 'main.dart' show appState;
 import 'motion.dart';
@@ -17,30 +18,33 @@ class AboutScreen extends StatelessWidget {
   final AboutController controller;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge([appState, controller]),
-    builder: (context, _) => WallpaperScaffold(
-      appBar: AppBar(
-        title: const Text('关于'),
-        actions: [
-          IconButton(
-            tooltip: '刷新信息',
-            onPressed: appState.busy || controller.loading
-                ? null
-                : controller.refresh,
-            icon: const Icon(Icons.refresh),
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AnimatedBuilder(
+      animation: Listenable.merge([appState, controller]),
+      builder: (context, _) => WallpaperScaffold(
+        appBar: AppBar(
+          title: Text(l10n.aboutPageTitle),
+          actions: [
+            IconButton(
+              tooltip: l10n.aboutPageRefreshTooltip,
+              onPressed: appState.busy || controller.loading
+                  ? null
+                  : controller.refresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: AboutPage(
+            controller: controller,
+            active: ModalRoute.of(context)?.isCurrent ?? true,
           ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: AboutPage(
-          controller: controller,
-          active: ModalRoute.of(context)?.isCurrent ?? true,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class AboutPage extends StatefulWidget {
@@ -82,6 +86,7 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   Future<void> _export() async {
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _exporting = true;
       _diagnosticResult = '';
@@ -91,19 +96,19 @@ class _AboutPageState extends State<AboutPage> {
       final result = await Bridge.moduleArgs([
         'diagnostics',
         '--app-summary-base64',
-        base64Encode(utf8.encode(snapshot.summary)),
+        base64Encode(utf8.encode(snapshot.summaryFor(l10n))),
       ], timeoutMs: 60000);
       if (mounted) {
         setState(() {
           _diagnosticResult = result.code == 0
-              ? '诊断包已写入：${result.stdout.trim()}'
-              : '导出失败：${result.text}';
+              ? l10n.aboutPageDiagnosticsWritten(result.stdout.trim())
+              : l10n.aboutPageExportFailed(result.text);
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _diagnosticResult = '导出失败：$e';
+          _diagnosticResult = l10n.aboutPageExportFailed('$e');
         });
       }
     } finally {
@@ -116,17 +121,20 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   Future<void> _open(String url) async {
+    final l10n = AppLocalizations.of(context);
     try {
       await Bridge.openProject(url);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('无法打开项目地址：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.aboutPageOpenFailed('$e'))),
+        );
       }
     }
   }
 
   Future<void> _showLicenses() async {
+    final l10n = AppLocalizations.of(context);
     _licenses ??= () async {
       final text = await rootBundle.loadString('assets/renderdoc-license.txt');
       LicenseRegistry.addLicense(() async* {
@@ -141,272 +149,314 @@ class _AboutPageState extends State<AboutPage> {
           applicationName: 'Parasite',
           applicationVersion: infoText(
             widget.controller.snapshot.app['version'],
+            l10n,
           ),
         );
       }
     } catch (e) {
       _licenses = null;
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('无法读取许可：$e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.aboutPageLicensesFailed('$e'))),
+        );
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: widget.controller,
-    builder: (context, _) {
-      final controller = widget.controller;
-      final snapshot = controller.snapshot;
-      final canExport =
-          !controller.loading && !appState.busy && snapshot.status != null;
-      final theme = Theme.of(context);
-      final scheme = theme.colorScheme;
-      Widget icon = Icon(
-        Icons.bug_report_outlined,
-        size: 56,
-        color: scheme.onSurfaceVariant,
-      );
-      final encoded = snapshot.app['icon_base64'];
-      if (encoded is String) {
-        icon = Image.memory(
-          base64Decode(encoded),
-          width: 56,
-          height: 56,
-          errorBuilder: (_, _, _) => Icon(
-            Icons.bug_report_outlined,
-            size: 56,
-            color: scheme.onSurfaceVariant,
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final controller = widget.controller;
+        final snapshot = controller.snapshot;
+        final canExport =
+            !controller.loading && !appState.busy && snapshot.status != null;
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
+        final groups = snapshot.groupsFor(l10n);
+        Widget icon = Icon(
+          Icons.bug_report_outlined,
+          size: 56,
+          color: scheme.onSurfaceVariant,
+        );
+        final encoded = snapshot.app['icon_base64'];
+        if (encoded is String) {
+          icon = Image.memory(
+            base64Decode(encoded),
+            width: 56,
+            height: 56,
+            errorBuilder: (_, _, _) => Icon(
+              Icons.bug_report_outlined,
+              size: 56,
+              color: scheme.onSurfaceVariant,
+            ),
+          );
+        }
+        // Only the four top-level cards enter in sequence. Refreshing the
+        // controller does not replay the latched entrance animations.
+        var entrance = 0;
+        Widget entering(Key key, Widget child) =>
+            StaggeredEntrance(key: key, index: entrance++, child: child);
+
+        return RefreshIndicator(
+          onRefresh: controller.refresh,
+          child: SingleColumnPage(
+            maxWidth: 820,
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              entering(
+                const ValueKey('about/identity'),
+                Card(
+                  margin: const EdgeInsets.only(bottom: Space.md),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.xl),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHighest,
+                                borderRadius: Radii.cardBorder,
+                                border: hairline(context),
+                              ),
+                              child: Center(child: icon),
+                            ),
+                            const SizedBox(width: Space.lg),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Parasite',
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
+                                  const SizedBox(height: Space.xs),
+                                  Text(
+                                    l10n.aboutPageVersionBuild(
+                                      infoText(
+                                        snapshot.app['build_number'],
+                                        l10n,
+                                      ),
+                                      infoText(snapshot.app['version'], l10n),
+                                    ),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: Space.lg),
+                        Text(l10n.aboutPageTagline),
+                        const SizedBox(height: Space.md),
+                        Text(
+                          snapshot.collectedAt == null
+                              ? l10n.aboutPageNotUpdated
+                              : l10n.aboutPageUpdatedAt(
+                                  snapshot.collectedAt!
+                                      .toLocal()
+                                      .toString()
+                                      .split('.')
+                                      .first,
+                                ),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        if (controller.loading) ...[
+                          const SizedBox(height: Space.md),
+                          const AnimatedProgressBar(minHeight: 4),
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            controller.loaded
+                                ? l10n.aboutPageUpdating
+                                : l10n.aboutPageCollecting,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                        if (snapshot.errors.isNotEmpty) ...[
+                          const SizedBox(height: Space.md),
+                          for (final error in snapshot.errors.entries)
+                            SelectableText(
+                              l10n.aboutSummaryRow(error.key, error.value),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.error,
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              entering(
+                const ValueKey('about/application'),
+                _InfoSection(
+                  title: l10n.aboutPageSectionAppModule,
+                  description: l10n.aboutPageSectionAppModuleDesc,
+                  groups: {
+                    for (final title in [
+                      l10n.aboutGroupApplication,
+                      l10n.aboutGroupModule,
+                      l10n.aboutGroupRenderDic,
+                      l10n.aboutGroupBuildEnv,
+                    ])
+                      title: groups[title] ?? const {},
+                    l10n.aboutPageGroupBuildDetails: snapshot.buildDetailsFor(
+                      l10n,
+                    ),
+                  },
+                ),
+              ),
+              entering(
+                const ValueKey('about/device'),
+                _InfoSection(
+                  title: l10n.aboutPageSectionDevice,
+                  description: l10n.aboutPageSectionDeviceDesc,
+                  groups: {
+                    for (final title in [
+                      l10n.aboutGroupDevice,
+                      l10n.aboutGroupGraphics,
+                    ])
+                      title: groups[title] ?? const {},
+                  },
+                ),
+              ),
+              entering(
+                const ValueKey('about/support'),
+                Card(
+                  margin: const EdgeInsets.only(bottom: Space.md),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.aboutPageSupportTitle,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Text(
+                          l10n.aboutPageSupportDesc,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: Space.xl),
+                        Text(
+                          l10n.aboutPageDiagnosticsTitle,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Text(
+                          l10n.aboutPageDiagnosticsDesc,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: Space.md),
+                        Wrap(
+                          spacing: Space.sm,
+                          runSpacing: Space.sm,
+                          children: [
+                            OutlinedButton(
+                              onPressed: !controller.loaded || controller.loading
+                                  ? null
+                                  : () async {
+                                      await Clipboard.setData(
+                                        ClipboardData(
+                                          text: snapshot.summaryFor(l10n),
+                                        ),
+                                      );
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(l10n.aboutPageCopied),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              child: Text(l10n.aboutPageCopy),
+                            ),
+                            OutlinedButton(
+                              onPressed: canExport && !_exporting
+                                  ? _export
+                                  : null,
+                              child: Text(
+                                _exporting
+                                    ? l10n.aboutPageExporting
+                                    : l10n.aboutPageExport,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!canExport && !controller.loading) ...[
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            l10n.aboutPageExportNeedsModule,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ] else ...[
+                          const SizedBox(height: Space.sm),
+                          Text(
+                            l10n.aboutPageExportDestination,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                        if (_diagnosticResult.isNotEmpty) ...[
+                          const SizedBox(height: Space.sm),
+                          SelectableText(_diagnosticResult),
+                        ],
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: Space.lg),
+                          child: Divider(height: 1),
+                        ),
+                        Text(
+                          l10n.aboutPageProjectLicensesTitle,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: Space.xs),
+                        Text(
+                          l10n.aboutPageLicenseNote,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: Space.sm),
+                        Wrap(
+                          spacing: Space.xs,
+                          runSpacing: Space.xs,
+                          children: [
+                            for (final project in {
+                              l10n.aboutPageParasiteProject:
+                                  'https://github.com/Axonsin/parasite',
+                              l10n.aboutPageRenderdicProject:
+                                  'https://github.com/Axonsin/renderdic',
+                              l10n.aboutPageRenderdocWebsite:
+                                  'https://renderdoc.org',
+                            }.entries)
+                              TextButton(
+                                onPressed: () => _open(project.value),
+                                child: Text(project.key),
+                              ),
+                            TextButton(
+                              onPressed: _showLicenses,
+                              child: Text(l10n.aboutPageLicenses),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
-      }
-      // Only the four top-level cards enter in sequence. Refreshing the
-      // controller does not replay the latched entrance animations.
-      var entrance = 0;
-      Widget entering(Key key, Widget child) =>
-          StaggeredEntrance(key: key, index: entrance++, child: child);
-
-      return RefreshIndicator(
-        onRefresh: controller.refresh,
-        child: SingleColumnPage(
-          maxWidth: 820,
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            entering(
-              const ValueKey('about/identity'),
-              Card(
-                margin: const EdgeInsets.only(bottom: Space.md),
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.xl),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest,
-                              borderRadius: Radii.cardBorder,
-                              border: hairline(context),
-                            ),
-                            child: Center(child: icon),
-                          ),
-                          const SizedBox(width: Space.lg),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Parasite',
-                                  style: theme.textTheme.headlineSmall,
-                                ),
-                                const SizedBox(height: Space.xs),
-                                Text(
-                                  '版本 ${infoText(snapshot.app['version'])}'
-                                  ' · 构建 ${infoText(snapshot.app['build_number'])}',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: Space.lg),
-                      const Text('在 Android 上捕获、预览并导出 RenderDoc 帧。'),
-                      const SizedBox(height: Space.md),
-                      Text(
-                        snapshot.collectedAt == null
-                            ? '设备信息尚未更新'
-                            : '信息更新于 ${snapshot.collectedAt!.toLocal().toString().split('.').first}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      if (controller.loading) ...[
-                        const SizedBox(height: Space.md),
-                        const AnimatedProgressBar(minHeight: 4),
-                        const SizedBox(height: Space.sm),
-                        Text(
-                          controller.loaded
-                              ? '正在更新，当前内容仍可查看。'
-                              : '正在采集模块信息；基本信息已可查看。',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                      if (snapshot.errors.isNotEmpty) ...[
-                        const SizedBox(height: Space.md),
-                        for (final error in snapshot.errors.entries)
-                          SelectableText(
-                            '${error.key}：${error.value}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.error,
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            entering(
-              const ValueKey('about/application'),
-              _InfoSection(
-                title: '应用与模块',
-                description: '版本、构建与捕获层信息',
-                groups: {
-                  for (final title in [
-                    '应用信息',
-                    '模块信息',
-                    'RenderDic / SO',
-                    'SO 构建环境',
-                  ])
-                    title: snapshot.groups[title] ?? const {},
-                  '详细构建参数': snapshot.buildDetails,
-                },
-              ),
-            ),
-            entering(
-              const ValueKey('about/device'),
-              _InfoSection(
-                title: '设备与运行环境',
-                description: '硬件、图形驱动与权限状态',
-                groups: {
-                  for (final title in ['手机环境', '图形与运行状态'])
-                    title: snapshot.groups[title] ?? const {},
-                },
-              ),
-            ),
-            entering(
-              const ValueKey('about/support'),
-              Card(
-                margin: const EdgeInsets.only(bottom: Space.md),
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('支持与开源', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: Space.xs),
-                      Text('问题排查、项目源码与许可信息', style: theme.textTheme.bodySmall),
-                      const SizedBox(height: Space.xl),
-                      Text('诊断', style: theme.textTheme.titleSmall),
-                      const SizedBox(height: Space.xs),
-                      Text(
-                        '复制当前信息快照，或导出包含配置与日志的完整诊断包。',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: Space.md),
-                      Wrap(
-                        spacing: Space.sm,
-                        runSpacing: Space.sm,
-                        children: [
-                          OutlinedButton(
-                            onPressed: !controller.loaded || controller.loading
-                                ? null
-                                : () async {
-                                    await Clipboard.setData(
-                                      ClipboardData(text: snapshot.summary),
-                                    );
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            const SnackBar(
-                                              content: Text('已复制诊断摘要'),
-                                            ),
-                                          );
-                                    }
-                                  },
-                            child: const Text('复制诊断摘要'),
-                          ),
-                          OutlinedButton(
-                            onPressed: canExport && !_exporting
-                                ? _export
-                                : null,
-                            child: Text(_exporting ? '正在导出…' : '导出诊断包'),
-                          ),
-                        ],
-                      ),
-                      if (!canExport && !controller.loading) ...[
-                        const SizedBox(height: Space.sm),
-                        Text(
-                          '完整诊断导出需要可连接的 API 3 模块。',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ] else ...[
-                        const SizedBox(height: Space.sm),
-                        Text(
-                          '诊断包将保存至 Download/rdoc_diag_*.txt。',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                      if (_diagnosticResult.isNotEmpty) ...[
-                        const SizedBox(height: Space.sm),
-                        SelectableText(_diagnosticResult),
-                      ],
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: Space.lg),
-                        child: Divider(height: 1),
-                      ),
-                      Text('项目与许可', style: theme.textTheme.titleSmall),
-                      const SizedBox(height: Space.xs),
-                      Text(
-                        'RenderDic 基于 RenderDoc（MIT 许可），感谢 Baldur Karlsson 及各位贡献者。',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: Space.sm),
-                      Wrap(
-                        spacing: Space.xs,
-                        runSpacing: Space.xs,
-                        children: [
-                          for (final project in const {
-                            'Parasite 项目':
-                                'https://github.com/Axonsin/parasite',
-                            'RenderDic 项目':
-                                'https://github.com/Axonsin/renderdic',
-                            'RenderDoc 官网': 'https://renderdoc.org',
-                          }.entries)
-                            TextButton(
-                              onPressed: () => _open(project.value),
-                              child: Text(project.key),
-                            ),
-                          TextButton(
-                            onPressed: _showLicenses,
-                            child: const Text('开源许可（离线）'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+      },
+    );
+  }
 }
 
 /// One card containing related disclosures, rather than a card per data group.

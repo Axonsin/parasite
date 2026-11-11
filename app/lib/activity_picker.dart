@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n/app_localizations.dart';
 import 'motion.dart';
 import 'parasite.dart';
 import 'theme.dart';
@@ -13,10 +14,11 @@ Future<String?> showActivityPicker(
   required String defaultActivity,
   required String selectedActivity,
 }) {
+  final l10n = AppLocalizations.of(context);
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: '关闭 Activity 选择',
+    barrierLabel: l10n.activityPickerBarrierLabel,
     barrierColor: Colors.transparent,
     // Reads the platform's reduce-motion setting and collapses to zero.
     transitionDuration: Motion.resolve(context, Motion.slow),
@@ -137,7 +139,11 @@ class _ActivityPickerState extends State<ActivityPicker> {
       setState(() => _entries = entries);
     } catch (e) {
       if (!mounted || request != _request) return;
-      setState(() => _error = '读取 Activity 失败：$e');
+      setState(
+        () => _error = AppLocalizations.of(context).activityPickerScanFailed(
+          '$e',
+        ),
+      );
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
@@ -145,6 +151,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final filtered = _entries
         .where(
           (entry) =>
@@ -161,13 +168,13 @@ class _ActivityPickerState extends State<ActivityPicker> {
             children: [
               Expanded(
                 child: Text(
-                  '选择启动 Activity',
+                  l10n.activityPickerTitle,
                   style: theme.textTheme.titleLarge,
                 ),
               ),
               IconButton(
                 onPressed: () => Navigator.pop(context),
-                tooltip: '关闭',
+                tooltip: l10n.activityPickerCloseTooltip,
                 icon: const Icon(Icons.close),
               ),
             ],
@@ -189,9 +196,9 @@ class _ActivityPickerState extends State<ActivityPicker> {
               // inputDecorationTheme already carries both.
               TextField(
                 onChanged: (value) => setState(() => _filter = value),
-                decoration: const InputDecoration(
-                  hintText: '搜索 Activity',
-                  prefixIcon: Icon(Icons.search),
+                decoration: InputDecoration(
+                  hintText: l10n.activityPickerSearchHint,
+                  prefixIcon: const Icon(Icons.search),
                 ),
               ),
             ],
@@ -205,7 +212,10 @@ class _ActivityPickerState extends State<ActivityPicker> {
                     children: [
                       const CircularProgressIndicator(),
                       const SizedBox(height: Space.md),
-                      Text('正在扫描 Activity…', style: theme.textTheme.bodySmall),
+                      Text(
+                        l10n.activityPickerScanning,
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 )
@@ -219,7 +229,10 @@ class _ActivityPickerState extends State<ActivityPicker> {
                         children: [
                           Text(_error!, textAlign: TextAlign.center),
                           const SizedBox(height: Space.sm),
-                          TextButton(onPressed: _scan, child: const Text('重试')),
+                          TextButton(
+                            onPressed: _scan,
+                            child: Text(l10n.activityPickerRetry),
+                          ),
                         ],
                       ),
                     ),
@@ -228,7 +241,9 @@ class _ActivityPickerState extends State<ActivityPicker> {
               : filtered.isEmpty
               ? Center(
                   child: Text(
-                    _entries.isEmpty ? '未找到 Activity' : '没有匹配的 Activity',
+                    _entries.isEmpty
+                        ? l10n.activityPickerEmpty
+                        : l10n.activityPickerNoMatch,
                     style: theme.textTheme.bodySmall,
                   ),
                 )
@@ -252,10 +267,10 @@ class _ActivityPickerState extends State<ActivityPicker> {
                           : widget.selectedActivity,
                     );
                     final tags = [
-                      if (isDefault) '默认入口',
-                      if (entry.alias) '别名',
-                      if (!entry.exported) '内部入口',
-                      if (!entry.enabled) '已停用',
+                      if (isDefault) l10n.activityPickerTagDefault,
+                      if (entry.alias) l10n.activityPickerTagAlias,
+                      if (!entry.exported) l10n.activityPickerTagInternal,
+                      if (!entry.enabled) l10n.activityPickerTagDisabled,
                     ];
                     return StaggeredEntrance(
                       index: index,
@@ -296,7 +311,7 @@ class _ActivityPickerState extends State<ActivityPicker> {
             Space.lg,
           ),
           child: Text(
-            '选择后填入编辑框，保存后生效。内部入口可能需要额外启动参数。',
+            l10n.activityPickerFooterHint,
             style: theme.textTheme.bodySmall,
           ),
         ),

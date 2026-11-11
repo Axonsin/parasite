@@ -8,8 +8,11 @@ import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
 
 import 'control_state_test.dart' show snapshot, control, reply;
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const module = MethodChannel('com.rdcparasite.console/module');
   const results = 'com.rdcparasite.console/control_results';
@@ -46,6 +49,8 @@ void main() {
     appState.pendingArmed = null;
     appState.output = '';
     messenger.setMockMethodCallHandler(module, (call) async {
+      if (call.method == 'getLanguage') return 'zh';
+      if (call.method == 'setLanguage') return null;
       switch (call.method) {
         case 'hasOverlayPermission':
         case 'overlayRunning':
@@ -195,7 +200,7 @@ void main() {
         }
       }
 
-      await tester.pumpWidget(const MaterialApp(home: HomePage()));
+      await tester.pumpWidget(localizedApp(const HomePage()));
       await flush();
       expect(find.text('已附加'), findsOneWidget);
       for (final state in [

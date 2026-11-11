@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'l10n/app_localizations.dart';
 import 'theme.dart';
 
 /// The same image participates in both ends of the thumbnail transition.
@@ -89,12 +90,13 @@ void showCapturePreview(
   required Object tag,
   required String name,
 }) {
+  final l10n = AppLocalizations.of(context);
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.transparent,
       barrierDismissible: true,
-      barrierLabel: '关闭预览',
+      barrierLabel: l10n.appClosePreview,
       transitionDuration: Motion.resolve(context, Motion.slow),
       reverseTransitionDuration: Motion.resolve(context, Motion.base),
       pageBuilder: (context, animation, secondaryAnimation) {
@@ -149,7 +151,7 @@ void showCapturePreview(
                               right: Space.md,
                               child: IconButton.filledTonal(
                                 onPressed: close,
-                                tooltip: '关闭预览',
+                                tooltip: l10n.appClosePreview,
                                 style: IconButton.styleFrom(
                                   foregroundColor: Colors.white,
                                   backgroundColor: const Color(0x663E4148),

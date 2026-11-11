@@ -15,7 +15,7 @@ object ThumbnailCache {
         }
     }
     fun get(ctx: Context, id: String): File {
-        require(id.matches(Regex("[a-f0-9]{32}"))) { "缺少捕获 ID，请刷新列表" }
+        require(id.matches(Regex("[a-f0-9]{32}"))) { NativeStrings.t(ctx, Msg.thumbnailMissingId) }
         // Retain locks for the process lifetime: removing a lock can race a waiting reader.
         synchronized(locks.computeIfAbsent(id) { Any() }) {
             val folder = File(ctx.filesDir, "captures/thumbs").apply { check(mkdirs() || isDirectory) }
@@ -29,8 +29,8 @@ object ThumbnailCache {
                     try {
                         check(part.createNewFile())
                         val result = AgentClient.exec(ctx, listOf("capture", "thumbnail", id, part.absolutePath), 30000)
-                        check(result.ok && part.length() > 0) { result.text.ifBlank { "缩略图为空" } }
-                        check(part.renameTo(image)) { "无法保存缩略图" }
+                        check(result.ok && part.length() > 0) { result.text.ifBlank { NativeStrings.t(ctx, Msg.thumbnailEmpty) } }
+                        check(part.renameTo(image)) { NativeStrings.t(ctx, Msg.thumbnailSaveFailed) }
                     } finally { part.delete(); active.remove(part.name) }
                 }
                 image.setLastModified(System.currentTimeMillis())

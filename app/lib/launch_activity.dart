@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'l10n/app_localizations.dart';
 import 'main.dart' show OverlayToggleLine;
 import 'parasite.dart';
 import 'activity_picker.dart';
@@ -83,7 +84,9 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
       if (!mounted || generation != _generation) {
         return;
       }
-      if (info.package != package) throw const FormatException('启动入口返回了错误的应用');
+      if (info.package != package) {
+        throw FormatException(AppLocalizations.of(context).launchWrongPackage);
+      }
       if (!_dirty) {
         _saved = info.overrideActivity;
         _controller.text = _saved;
@@ -94,7 +97,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
       _info = info;
     } catch (e) {
       if (!mounted || generation != _generation) return;
-      _error = '读取启动入口失败：$e';
+      _error = AppLocalizations.of(context).launchLoadFailed('$e');
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
@@ -126,7 +129,8 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
       return true;
     } catch (e) {
       if (mounted && package == widget.package) {
-        setState(() => _error = '保存失败：$e');
+        final message = AppLocalizations.of(context).launchSaveFailed('$e');
+        setState(() => _error = message);
       }
       return false;
     } finally {
@@ -160,23 +164,24 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
   Future<bool> confirmPending() async {
     if (_saving) return false;
     if (!_dirty) return true;
+    final l10n = AppLocalizations.of(context);
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('启动配置尚未保存'),
-        content: const Text('保存修改后继续，或放弃本次修改。'),
+        title: Text(l10n.launchUnsavedTitle),
+        content: Text(l10n.launchUnsavedContent),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, 'cancel'),
-            child: const Text('取消'),
+            child: Text(l10n.launchCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, 'discard'),
-            child: const Text('放弃'),
+            child: Text(l10n.launchDiscard),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'save'),
-            child: const Text('保存'),
+            child: Text(l10n.launchSave),
           ),
         ],
       ),
@@ -204,12 +209,13 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final disabled = widget.busy || _saving || _loading || _info == null;
     final hint = _loading
-        ? '正在解析…'
+        ? l10n.launchResolving
         : _info?.defaultActivity.isNotEmpty == true
         ? _info!.defaultActivity
-        : '无法解析默认启动入口';
+        : l10n.launchDefaultUnavailable;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Column(
@@ -225,9 +231,9 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
           enableSuggestions: false,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: '启动 Activity',
+            labelText: l10n.launchActivityLabel,
             suffixIcon: IconButton(
-              tooltip: '选择启动 Activity',
+              tooltip: l10n.launchPickActivityTooltip,
               onPressed: disabled ? null : _pickActivity,
               icon: const Icon(Icons.manage_search, size: 20),
             ),
@@ -246,7 +252,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
           children: [
             Expanded(
               child: Text(
-                '使用额外启动参数',
+                l10n.launchUseExtraArgs,
                 style: theme.textTheme.bodyMedium,
               ),
             ),
@@ -275,8 +281,8 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
                     autocorrect: false,
                     enableSuggestions: false,
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: '额外启动参数',
+                    decoration: InputDecoration(
+                      labelText: l10n.launchExtraArgsLabel,
                       floatingLabelBehavior: FloatingLabelBehavior.always,
                       hintText: '--es key "value" --ez debug true',
                     ),
@@ -306,19 +312,19 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             // Stays a TextButton: the unsaved-draft dialog owns the only
-            // FilledButton labelled 保存, and the editor's action row is all
-            // secondary actions next to the card's 附加/解除/截帧 controls.
+            // FilledButton labelled launchSave, and the editor's action row is
+            // all secondary actions next to the card's 附加/解除/截帧 controls.
             TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(0, 38)),
               onPressed: disabled || !_dirty ? null : () => _save(),
-              child: Text(_saving ? '保存中…' : '保存'),
+              child: Text(_saving ? l10n.launchSaving : l10n.launchSave),
             ),
             TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(0, 38)),
               onPressed: disabled || (_saved.isEmpty && !_dirty)
                   ? null
                   : () => _save(automatic: true),
-              child: const Text('恢复默认'),
+              child: Text(l10n.launchRestoreDefault),
             ),
             if (!_loading &&
                 (_info == null ||
@@ -332,7 +338,7 @@ class LaunchActivityEditorState extends State<LaunchActivityEditor> {
                         setState(() {});
                         _load();
                       },
-                child: const Text('重试'),
+                child: Text(l10n.launchRetry),
               ),
           ],
         ),

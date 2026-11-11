@@ -19,6 +19,27 @@ class JSONObject(private val body: String) {
 }
 class JSONArray(val body: String) { fun length(): Int = 0; fun getJSONObject(i: Int): JSONObject = JSONObject(body) }
 '''
+# The production source now renders every user-visible native string through NativeStrings, which
+# asks AppLocale for the language. The real AppLocale.kt pulls in SharedPreferences and the
+# notification-channel refresh, so the JVM harness keeps a stub that always resolves English:
+# that is exactly the default app language, and NativeStrings.t(...) then yields the en table.
+APP_LOCALE=r'''package com.rdcparasite.console
+object AppLocale {
+ const val PREFS = "appearance"
+ const val KEY = "language"
+ const val DEFAULT = "en"
+ val choices: List<String> = listOf("en","zh","ja","system")
+ val listeners: MutableSet<() -> Unit> = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+ fun load(context: android.content.Context) {}
+ fun context(): android.content.Context? = null
+ fun choice(context: android.content.Context? = null): String = DEFAULT
+ fun resolved(context: android.content.Context? = null): String = "en"
+ fun save(context: android.content.Context?, value: String?): Boolean = false
+}
+'''
+NATIVE_DIR = ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console'
+# Compiled next to the stubs: the real NativeStrings.kt (English table via the stub AppLocale).
+NATIVE_STRINGS = NATIVE_DIR/'NativeStrings.kt'
 HARNESS=r'''import android.content.Context
 import com.rdcparasite.console.AgentClient
 import java.io.File
@@ -83,9 +104,9 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
   super().setUpClass()
   folder=Path(cls.temp.name)
   extra=[]
-  for name,source in [('Context.kt',CONTEXT),('Log.kt',LOG),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AgentHarness.kt',HARNESS)]:
+  for name,source in [('Context.kt',CONTEXT),('Log.kt',LOG),('Clock.kt',CLOCK),('JSONObject.kt',JSON),('AppLocale.kt',APP_LOCALE),('AgentHarness.kt',HARNESS)]:
    path=folder/name; path.write_text(source,encoding='utf-8'); extra.append(str(path))
-  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Json.kt')]+extra,capture_output=True,text=True,timeout=60)
+  result=subprocess.run([cls.java,'-cp',cls.classpath,'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler','-no-stdlib','-no-reflect','-classpath',cls.classpath,'-jvm-target','1.8','-d',str(cls.output),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/AgentClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/RealtimeClient.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Listeners.kt'),str(ROOT/'app/android/app/src/main/kotlin/com/rdcparasite/console/Json.kt'),str(NATIVE_STRINGS)]+extra,capture_output=True,text=True,timeout=60)
   if result.returncode: raise RuntimeError(result.stdout+result.stderr)
  def run_case(self,name):
   result=subprocess.run([self.java,'-cp',str(self.output)+os.pathsep+self.classpath,'AgentHarnessKt',name],capture_output=True,text=True,timeout=12)
@@ -98,3 +119,6 @@ class AgentClientDeadlineTests(AndroidLifecycleTests):
 
 def load_tests(loader,tests,pattern):
  return unittest.TestSuite(AgentClientDeadlineTests(name) for name in AgentClientDeadlineTests.__dict__ if name.startswith('test_'))
+
+if __name__=='__main__': unittest.main()
+

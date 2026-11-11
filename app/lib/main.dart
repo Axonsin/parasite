@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'l10n/app_localizations.dart';
+import 'locale_controller.dart';
 import 'parasite.dart';
 import 'pages.dart';
 import 'about_info.dart';
@@ -21,18 +23,27 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await themeController.load();
   await wallpaperController.load();
+  await localeController.load();
   runApp(const ConsoleApp());
 }
 
 class ConsoleApp extends StatelessWidget {
   const ConsoleApp({super.key});
 
+  static final Listenable _settings = Listenable.merge([
+    themeController,
+    localeController,
+  ]);
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: themeController,
+      animation: _settings,
       builder: (context, _) => MaterialApp(
         themeMode: themeController.mode,
+        locale: localeController.locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         title: 'Parasite',
         debugShowCheckedModeBanner: false,
         builder: (context, child) => InputFocusPolicy(child: child!),
@@ -46,6 +57,9 @@ class ConsoleApp extends StatelessWidget {
 
 /// Shared app state: one status snapshot, one "last command output" box, one busy flag.
 class AppState extends ChangeNotifier {
+  /// Strings for the messages this state produces without a [BuildContext].
+  AppLocalizations get _l10n => localeController.l10n;
+
   void setOutput(String value) {
     output = value;
     notifyListeners();
@@ -92,7 +106,7 @@ class AppState extends ChangeNotifier {
       if (s == null) return;
       repairJob = s;
       if (s.active) {
-        output = '检测到进行中的安装修复：${s.phaseText}';
+        output = _l10n.repairDetectedRunning(s.phaseText);
         notifyListeners();
         unawaited(_pollRepair());
       } else {
@@ -103,18 +117,18 @@ class AppState extends ChangeNotifier {
 
   Future<void> startRepair(String package) async {
     if (busy) {
-      setOutput('正在执行上一操作，完成后请重新操作');
+      setOutput(_l10n.commonBusyRetry);
       return;
     }
     _statusRevision++;
     busy = true;
     repairNeeded = false;
-    output = '安装修复：预检…';
+    output = _l10n.repairPrecheckRunning;
     notifyListeners();
     try {
       final start = await Parasite.repairStart(package);
       if (!start.ok) {
-        output = '安装修复未执行\n${start.message}';
+        output = _l10n.repairNotStarted(start.message);
         return;
       }
       final plan = start.plan;
@@ -126,12 +140,14 @@ class AppState extends ChangeNotifier {
         spoof: plan.spoof,
       );
       output =
-          '安装修复已启动：${plan.apks} 个安装包，共 '
-          '${(plan.total / 1048576).toStringAsFixed(0)} MB'
-          '${plan.spoof ? '；重装后如安装来源被改写将自动恢复，期间系统界面会黑屏约半分钟' : ''}';
+          _l10n.repairStarted(
+            '${plan.apks}',
+            (plan.total / 1048576).toStringAsFixed(0),
+          ) +
+          (plan.spoof ? _l10n.repairStartedSpoofNote : '');
       await _pollRepair();
     } catch (e) {
-      output = '安装修复失败：$e';
+      output = _l10n.repairFailed('$e');
     } finally {
       busy = false;
       notifyListeners();
@@ -154,7 +170,7 @@ class AppState extends ChangeNotifier {
         if (DateTime.now().difference(startedAt) >
             const Duration(minutes: 30)) {
           // a healthy job finishes in minutes; anything longer means the worker is stuck
-          output = '安装修复超时未完成：请检查设备状态后重试，或通过 CLI 查看 repair status';
+          output = _l10n.repairTimedOut;
           break;
         }
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -172,8 +188,9 @@ class AppState extends ChangeNotifier {
           if (failures >= 3) {
             failures = 0;
             await _refreshAfterMutation();
-            if (repairJob?.job != job.job)
+            if (repairJob?.job != job.job) {
               break; // superseded by another poller
+            }
           }
           continue;
         }
@@ -183,9 +200,12 @@ class AppState extends ChangeNotifier {
         final percent = s.total > 0 && s.state == 'extracting'
             ? '${(s.bytes * 100 ~/ s.total)}%'
             : '';
-        output =
-            '安装修复：${s.phaseText}$percent'
-            '${s.error.isEmpty ? '' : '（${s.error}）'}';
+        final progress = percent.isEmpty
+            ? _l10n.repairProgress(s.phaseText)
+            : _l10n.repairProgressPercent(percent, s.phaseText);
+        output = s.error.isEmpty
+            ? progress
+            : '$progress${_l10n.repairErrorSuffix(s.error)}';
         notifyListeners();
       }
       if (!detached) {
@@ -233,7 +253,7 @@ class AppState extends ChangeNotifier {
     final operation = event['operation'];
     if (operation != 'arm' && operation != 'disarm') return;
     _statusRevision++; // Discard reads begun before the operation completed.
-    final label = operation == 'arm' ? '附加' : '解除';
+    final label = operation == 'arm' ? _l10n.controlArm : _l10n.controlDisarm;
     final stdout = event['stdout'] as String? ?? '';
     final stderr = event['stderr'] as String? ?? '';
     output =
@@ -286,7 +306,7 @@ class AppState extends ChangeNotifier {
       statusError = s == null ? Parasite.statusError : '';
     } catch (e) {
       if (revision != _statusRevision) return;
-      statusError = '刷新失败：$e';
+      statusError = _l10n.commonRefreshFailed('$e');
     }
     notifyListeners();
   }
@@ -319,7 +339,7 @@ class AppState extends ChangeNotifier {
     if (busy || overlayBusy) return;
     final desired = !overlayRunning;
     overlayBusy = true;
-    output = desired ? '正在启动悬浮窗…' : '正在停止悬浮窗…';
+    output = desired ? _l10n.controlOverlayStarting : _l10n.controlOverlayStopping;
     notifyListeners();
     try {
       if (desired) {
@@ -342,15 +362,17 @@ class AppState extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       if (matched) {
-        output = desired ? '悬浮窗已启动：小球可拖动，点开是操作面板' : '悬浮窗已停止';
+        output = desired ? _l10n.controlOverlayStarted : _l10n.controlOverlayStopped;
       } else {
         final error = desired ? await Bridge.overlayError() : '';
         output = desired
-            ? '悬浮窗未启动${error.isEmpty ? '，请检查悬浮窗授权' : '：$error'}'
-            : '悬浮窗尚未停止，请重试';
+            ? (error.isEmpty
+                  ? _l10n.controlOverlayNotStarted
+                  : _l10n.controlOverlayStartFailed(error))
+            : _l10n.controlOverlayNotStopped;
       }
     } catch (e) {
-      output = '悬浮窗操作失败：$e';
+      output = _l10n.controlOverlayFailed('$e');
     } finally {
       await refreshOverlayState();
       overlayBusy = false;
@@ -367,7 +389,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> setArmed(bool desired) async {
     if (busy) {
-      setOutput('正在执行上一操作，完成后请重新操作');
+      setOutput(_l10n.commonBusyRetry);
       return;
     }
     final operationState = state;
@@ -375,7 +397,7 @@ class AppState extends ChangeNotifier {
     _statusRevision++;
     busy = true;
     pendingArmed = desired;
-    final label = desired ? '附加' : '解除';
+    final label = desired ? _l10n.controlArm : _l10n.controlDisarm;
     output = '$label …';
     notifyListeners();
     try {
@@ -409,13 +431,13 @@ class AppState extends ChangeNotifier {
       // after the loaded status snapshot (arm fails fast with a machine-readable error code)
       if (desired && !applied && output.contains('install_incremental')) {
         repairNeeded = true;
-        output = '$output\n\n检测到增量安装：点下方「修复安装」自动处理。';
+        output = '$output\n\n${_l10n.repairIncrementalHint}';
         // the fast-control path hot-swaps targets without the install probe; fetch a fresh
         // status so the repair banner reads real probe data instead of a null install
         await _refreshAfterMutation();
       }
     } catch (e) {
-      output = '$label\n执行异常：$e';
+      output = '$label\n${_l10n.commonExecError('$e')}';
       await _refreshAfterMutation();
     } finally {
       pendingArmed = null;
@@ -436,7 +458,7 @@ class AppState extends ChangeNotifier {
     bool refreshAfter = true,
   }) async {
     if (busy) {
-      setOutput('正在执行上一操作，完成后请重新操作');
+      setOutput(_l10n.commonBusyRetry);
       return;
     }
     _statusRevision++;
@@ -445,9 +467,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final r = await action();
-      output = '$label\n${r.text.isEmpty ? '(无输出，退出码 ${r.code})' : r.text}';
+      output = '$label\n${r.text.isEmpty ? _l10n.commonNoOutputExitCode('${r.code}') : r.text}';
     } catch (e) {
-      output = '$label\n执行异常：$e';
+      output = '$label\n${_l10n.commonExecError('$e')}';
     }
     busy = false;
     notifyListeners();
@@ -521,8 +543,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             appState.state?.captures ?? const [],
           );
           if (file == null) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('该截帧文件已删除或暂时无法读取')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  AppLocalizations.of(context).appCaptureFileMissing,
+                ),
+              ),
+            );
           } else {
             await WidgetsBinding.instance.endOfFrame;
             if (mounted) await _capturesKey.currentState?.reveal(file.identity);
@@ -567,9 +594,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (mounted) unawaited(_consumeCapture());
     });
     _progressSubscription = Bridge.operationProgress.listen((event) {
-      if (appState.busy ||
-          (event['message']?.toString().startsWith('结果已确认') ?? false))
-        appState.setOutput('${event['message']}（${event['request_id']}）');
+      // `confirmed` is the locale-independent form of the old message-prefix test:
+      // the message text is localized by the native side.
+      if (appState.busy || event['confirmed'] == true) {
+        appState.setOutput(
+          localeController.l10n.appProgressWithRequest(
+            event['message'].toString(),
+            event['request_id'].toString(),
+          ),
+        );
+      }
     }, onError: (Object _) {});
     _overlaySubscription = Bridge.overlayStates.listen(
       appState.updateOverlayRunning,
@@ -612,6 +646,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (context, _) {
         // not const on purpose: these read the shared appState at build time, and a const widget
         // would be canonicalised so the subtree is never rebuilt on notifyListeners()
+        final l10n = AppLocalizations.of(context);
         final pages = <Widget>[
           ControlPage(),
           CapturesPage(
@@ -628,18 +663,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           appBar: AppBar(
             leading: selectingCaptures
                 ? IconButton(
-                    tooltip: '退出多选',
+                    tooltip: l10n.appExitSelection,
                     icon: const Icon(Icons.close),
                     onPressed: () => _capturesKey.currentState?.exitSelection(),
                   )
                 : null,
             title: Text(
-              selectingCaptures ? '已选 $_captureSelectedCount 项' : 'Parasite',
+              selectingCaptures
+                  ? l10n.appSelectedCount('$_captureSelectedCount')
+                  : 'Parasite',
             ),
             actions: selectingCaptures
                 ? [
                     IconButton(
-                      tooltip: '全选 / 取消全选',
+                      tooltip: l10n.appSelectAllToggle,
                       onPressed: appState.busy
                           ? null
                           : () => _capturesKey.currentState
@@ -647,21 +684,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       icon: const Icon(Icons.select_all),
                     ),
                     IconButton(
-                      tooltip: '导出到 Download',
+                      tooltip: l10n.appExportToDownload,
                       onPressed: appState.busy
                           ? null
                           : () => _capturesKey.currentState?.exportSelected(),
                       icon: const Icon(Icons.save_alt),
                     ),
                     IconButton(
-                      tooltip: '分享',
+                      tooltip: l10n.appShare,
                       onPressed: appState.busy
                           ? null
                           : () => _capturesKey.currentState?.shareSelected(),
                       icon: const Icon(Icons.share),
                     ),
                     IconButton(
-                      tooltip: '删除',
+                      tooltip: l10n.appDelete,
                       color: Theme.of(context).colorScheme.error,
                       onPressed: appState.busy
                           ? null
@@ -671,7 +708,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ]
                 : [
                     IconButton(
-                      tooltip: '刷新状态',
+                      tooltip: l10n.appRefreshStatus,
                       onPressed: () => appState.refresh(fresh: true),
                       icon: const Icon(Icons.refresh),
                     ),
@@ -681,21 +718,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: _selectTab,
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.tune_outlined),
-                selectedIcon: Icon(Icons.tune),
-                label: '控制',
+                icon: const Icon(Icons.tune_outlined),
+                selectedIcon: const Icon(Icons.tune),
+                label: l10n.appTabControl,
               ),
               NavigationDestination(
-                icon: Icon(Icons.photo_library_outlined),
-                selectedIcon: Icon(Icons.photo_library),
-                label: '产物',
+                icon: const Icon(Icons.photo_library_outlined),
+                selectedIcon: const Icon(Icons.photo_library),
+                label: l10n.appTabArtifacts,
               ),
               NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings),
-                label: '设置',
+                icon: const Icon(Icons.settings_outlined),
+                selectedIcon: const Icon(Icons.settings),
+                label: l10n.appTabSettings,
               ),
             ],
           ),
@@ -710,6 +747,7 @@ class ControlPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final s = appState.state;
     return RefreshIndicator(
       onRefresh: () => appState.refresh(fresh: true),
@@ -722,15 +760,13 @@ class ControlPage extends StatelessWidget {
         children: [
           if (appState.statusError.isNotEmpty)
             WarningCard(
-              text:
-                  '${appState.statusError}${appState.statusUpdatedAt == null ? '' : '\n最近有效状态：${appState.statusUpdatedAt!.toLocal()}'}',
+              text: appState.statusUpdatedAt == null
+                  ? appState.statusError
+                  : '${appState.statusError}\n'
+                        '${l10n.appLastValidStatus('${appState.statusUpdatedAt!.toLocal()}')}',
             ),
           if (s != null && !s.layerPropTrigger)
-            const WarningCard(
-              text:
-                  '当前层不支持属性触发（debug.rdoc.capturenow），截帧会自动回退到 socket 方式。'
-                  '要启用属性触发，把新的层 .so 放进模块 tools/ 后重新附加。',
-            ),
+            WarningCard(text: l10n.appPropTriggerUnsupported),
           _StatusHeader(state: s, pendingArmed: appState.pendingArmed),
           if (appState.repairJob?.active == true)
             _RepairProgressCard(job: appState.repairJob!),
@@ -798,9 +834,12 @@ class _StatusHeader extends StatelessWidget {
     final c = theme.colorScheme;
     final busy = pendingArmed != null;
 
+    final l10n = AppLocalizations.of(context);
     final label = busy
-        ? (pendingArmed! ? '正在附加…' : '正在解除…')
-        : (s == null ? '状态未知' : (armed ? '已附加' : '未附加'));
+        ? (pendingArmed! ? l10n.controlArming : l10n.controlDisarming)
+        : (s == null
+              ? l10n.controlStatusUnknown
+              : (armed ? l10n.controlArmed : l10n.controlNotArmed));
     final badgeColor = busy
         ? c.secondaryContainer
         : (armed ? c.primary : c.surfaceContainerHighest);
@@ -809,18 +848,23 @@ class _StatusHeader extends StatelessWidget {
         : (armed ? c.onPrimary : c.onSurfaceVariant);
 
     final targetState = t == null
-        ? '未安装或未选择目标'
+        ? l10n.controlTargetNoneOrUninstalled
         : t.running
-        ? '目标运行中 · pid ${t.pid}'
+        ? l10n.controlTargetRunning(t.pid)
         : t.installed
-        ? '目标未运行'
-        : '目标未安装';
+        ? l10n.controlTargetStopped
+        : l10n.controlTargetNotInstalled;
 
     final chips = <(IconData, String)>[
-      if (s != null) (Icons.bolt_outlined, '触发 ${s.triggerMode}'),
-      if (s != null) (Icons.extension_outlined, '模块 ${s.moduleVersion}'),
+      if (s != null) (Icons.bolt_outlined, l10n.controlChipTrigger(s.triggerMode)),
+      if (s != null)
+        (Icons.extension_outlined, l10n.controlChipModule(s.moduleVersion)),
       if (s != null) (Icons.api, 'API ${s.api}'),
-      if (s != null) (Icons.photo_library_outlined, '产物 ${s.captures.length}'),
+      if (s != null)
+        (
+          Icons.photo_library_outlined,
+          l10n.controlChipCaptures('${s.captures.length}'),
+        ),
     ];
 
     return Card(
@@ -856,7 +900,7 @@ class _StatusHeader extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    t?.package ?? '未选择目标应用',
+                    t?.package ?? l10n.controlNoTargetSelected,
                     style: theme.textTheme.titleLarge,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -925,27 +969,38 @@ Future<bool> showRepairConfirmDialog(
   final spoofNeeded = install.pairip || pairipUnknown;
   return showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('检测到增量安装'),
-      content: Text(
-        '目标是 Play 流式安装（${install.fs}），应用 lib 目录不可写，附加会失败。\n\n'
-        '修复方式：把当前已安装的 APK 完整重装一遍——保留应用数据，无需重新下载，'
-        '但需要约 2 倍安装包大小的临时空间。'
-        '${spoofNeeded ? '\n\n${pairipUnknown ? '该应用的 PairIP 状态未知' : '该应用带 PairIP 启动校验'}：重装可能改写安装来源，届时需要恢复，'
-                  '期间系统界面会黑屏约 30–60 秒，本应用会被系统关闭，完成后重新打开即可。' : ''}'
-        '\n\n开始后请保持设备通电，流程结束前不要强行重启。',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('开始修复'),
-        ),
-      ],
-    ),
+    builder: (context) {
+      final l10n = AppLocalizations.of(context);
+      final content = StringBuffer(l10n.repairConfirmIntro(install.fs));
+      if (spoofNeeded) {
+        content
+          ..write('\n\n')
+          ..write(
+            l10n.repairConfirmSpoofWarning(
+              pairipUnknown
+                  ? l10n.repairConfirmPairipUnknown
+                  : l10n.repairConfirmPairipKnown,
+            ),
+          );
+      }
+      content
+        ..write('\n\n')
+        ..write(l10n.repairConfirmKeepPower);
+      return AlertDialog(
+        title: Text(l10n.repairConfirmTitle),
+        content: Text(content.toString()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.repairStart),
+          ),
+        ],
+      );
+    },
   ).then((v) => v ?? false);
 }
 
@@ -956,6 +1011,7 @@ class _RepairProgressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final c = Theme.of(context).colorScheme;
     final extracting = job.state == 'extracting' && job.total > 0;
     return Card(
@@ -974,14 +1030,18 @@ class _RepairProgressCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '安装修复：${job.phaseText}'
-                    '${extracting ? ' ${(job.bytes * 100 ~/ job.total)}%' : ''}',
+                    extracting
+                        ? l10n.repairProgressWithPercent(
+                            '${(job.bytes * 100 ~/ job.total)}',
+                            job.phaseText,
+                          )
+                        : l10n.repairProgress(job.phaseText),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
                 TextButton(
                   onPressed: () => Parasite.repairCancel(job.job),
-                  child: const Text('取消'),
+                  child: Text(l10n.commonCancel),
                 ),
               ],
             ),
@@ -992,7 +1052,7 @@ class _RepairProgressCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '修复期间无法附加或截帧；完成后请手动点击「附加」',
+              l10n.repairBusyHint,
               style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5),
             ),
           ],
@@ -1009,6 +1069,7 @@ class _RepairBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final c = Theme.of(context).colorScheme;
     return Card(
       color: wallpaperCardColor(context, c.errorContainer),
@@ -1018,7 +1079,7 @@ class _RepairBanner extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '检测到增量安装：目标 lib 目录不可写，附加无法完成',
+                l10n.repairBannerText,
                 style: TextStyle(color: c.onErrorContainer),
               ),
             ),
@@ -1046,7 +1107,7 @@ class _RepairBanner extends StatelessWidget {
                 );
                 if (proceed) await appState.startRepair(current.first!.package);
               },
-              child: const Text('修复安装'),
+              child: Text(l10n.repairInstallAction),
             ),
           ],
         ),
@@ -1073,12 +1134,13 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
     String? extraArguments,
     bool? extraArgumentsEnabled,
   ) async {
-    ExecResult result = const ExecResult(
+    final l10n = AppLocalizations.of(context);
+    ExecResult result = ExecResult(
       code: 1,
       stdout: '',
-      stderr: '模块正在执行其他操作',
+      stderr: l10n.appModuleBusy,
     );
-    await appState.run('保存启动 Activity', () async {
+    await appState.run(l10n.appOpSaveLaunchActivity, () async {
       result = await Parasite.setLaunchActivity(
         package,
         value,
@@ -1096,7 +1158,10 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
       return;
     }
     if (!mounted || appState.busy) return;
-    await appState.run('启动目标', Parasite.launch);
+    await appState.run(
+      AppLocalizations.of(context).appOpLaunchTarget,
+      Parasite.launch,
+    );
   }
 
   /// Arm goes through the repair confirm dialog first: an incremental-fs target makes the
@@ -1123,6 +1188,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
 
   Future<void> _pickTarget(BuildContext context) async {
     if (appState.busy || state?.armed != false) return;
+    final l10n = AppLocalizations.of(context);
     final editor = _activityKey.currentState;
     if (editor != null && !await editor.confirmPending()) {
       return;
@@ -1132,8 +1198,9 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
       await appState.loadApps();
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('读取应用列表失败：$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.appLoadAppsFailed('$e'))),
+      );
       return;
     }
     if (!context.mounted) return;
@@ -1144,7 +1211,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
           TargetPicker(apps: appState.apps, current: state?.first?.package),
     );
     if (picked != null && !appState.busy && appState.state?.armed == false) {
-      await appState.run('设置目标 ${picked.package}', () async {
+      await appState.run(l10n.appOpSetTarget(picked.package), () async {
         final added = await Parasite.addTarget(picked.package);
         if (!added.ok) return added;
         return Parasite.selectTarget(picked.package);
@@ -1155,6 +1222,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final l10n = AppLocalizations.of(context);
     final busy = appState.busy;
     final armed = state?.armed;
 
@@ -1169,7 +1237,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
           textStyle: Theme.of(context).textTheme.labelMedium,
         ),
         icon: const Icon(Icons.apps, size: 16),
-        label: const Text('选择应用'),
+        label: Text(l10n.appChooseApp),
       );
     }
 
@@ -1221,7 +1289,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
                   const SizedBox(width: Space.md),
                   Expanded(
                     child: Text(
-                      '尚未选择目标',
+                      l10n.appNoTargetChosen,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
@@ -1230,7 +1298,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               ),
 
             if (state?.first != null) ...[
-              const _CardDivider(label: '启动配置'),
+              _CardDivider(label: l10n.appLaunchConfigSection),
               LaunchActivityEditor(
                 key: _activityKey,
                 package: state!.first!.package,
@@ -1240,7 +1308,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               ),
             ],
 
-            const _CardDivider(label: '操作'),
+            _CardDivider(label: l10n.appActionsSection),
             _AttachToggle(
               armed: armed,
               busy: busy,
@@ -1253,7 +1321,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
                   child: OutlinedButton.icon(
                     onPressed: busy || state?.first == null ? null : _launch,
                     icon: const Icon(Icons.play_arrow, size: 18),
-                    label: const Text('启动应用'),
+                    label: Text(l10n.appLaunchApp),
                   ),
                 ),
                 const SizedBox(width: Space.sm),
@@ -1266,7 +1334,7 @@ class _ActionsState extends State<_Actions> with AutomaticKeepAliveClientMixin {
               Padding(
                 padding: const EdgeInsets.only(top: Space.xs),
                 child: Text(
-                  '请先解除附加再切换目标',
+                  l10n.appDisarmBeforeSwitch,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -1293,6 +1361,7 @@ class _AttachToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     Widget segment({
       required bool desired,
@@ -1341,7 +1410,7 @@ class _AttachToggle extends StatelessWidget {
             child: segment(
               desired: true,
               icon: Icons.shield_moon,
-              label: '附加',
+              label: l10n.controlArm,
               leading: true,
             ),
           ),
@@ -1358,7 +1427,7 @@ class _AttachToggle extends StatelessWidget {
             child: segment(
               desired: false,
               icon: Icons.gpp_bad,
-              label: '解除',
+              label: l10n.controlDisarm,
               leading: false,
             ),
           ),
@@ -1433,18 +1502,21 @@ class OverlayToggleLine extends StatelessWidget {
   const OverlayToggleLine({super.key});
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: appState,
-    builder: (context, _) => SwitchListTile(
-      key: const ValueKey('overlay-toggle'),
-      contentPadding: EdgeInsets.zero,
-      title: const Text('悬浮窗'),
-      value: appState.overlayRunning,
-      onChanged: appState.busy || appState.overlayBusy
-          ? null
-          : (_) => appState.toggleOverlay(),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AnimatedBuilder(
+      animation: appState,
+      builder: (context, _) => SwitchListTile(
+        key: const ValueKey('overlay-toggle'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l10n.appOverlayToggle),
+        value: appState.overlayRunning,
+        onChanged: appState.busy || appState.overlayBusy
+            ? null
+            : (_) => appState.toggleOverlay(),
+      ),
+    );
+  }
 }
 
 class _CaptureButton extends StatelessWidget {
@@ -1452,6 +1524,7 @@ class _CaptureButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final busy = appState.busy;
     return SizedBox(
       width: double.infinity,
@@ -1461,7 +1534,7 @@ class _CaptureButton extends StatelessWidget {
             : () {
                 final frames = appState.captureFrames;
                 appState.run(
-                  '截帧 $frames 帧',
+                  l10n.controlCaptureFrames('$frames'),
                   () => Parasite.trigger(frames: frames),
                 );
               },
@@ -1472,7 +1545,7 @@ class _CaptureButton extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : const Icon(Icons.camera_alt),
-        label: Text(busy ? '进行中…' : '截帧'),
+        label: Text(busy ? l10n.commonInProgress : l10n.controlCapture),
       ),
     );
   }
@@ -1484,15 +1557,19 @@ class _DetailCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     String short(String v, [int n = 16]) =>
         v.length > n ? '${v.substring(0, n)}…' : v;
     final rows = <List<String>>[
       [
-        '层文件',
+        l10n.appDetailLayerFile,
         '${state.layerPath.split('/').last}  ${(state.layerSize / 1048576).toStringAsFixed(1)} MB',
       ],
-      ['层 SHA256', short(state.layerSha)],
-      ['属性触发支持', state.layerPropTrigger ? '是' : '否'],
+      [l10n.appDetailLayerSha, short(state.layerSha)],
+      [
+        l10n.appDetailPropTrigger,
+        state.layerPropTrigger ? l10n.commonYes : l10n.commonNo,
+      ],
       [
         'ro.force.debuggable',
         state.propForceDebuggable.isEmpty ? '-' : state.propForceDebuggable,
@@ -1511,20 +1588,25 @@ class _DetailCard extends StatelessWidget {
       ],
       [
         'debug.rdoc.overlay',
-        state.propOverlay.isEmpty ? '默认（显示）' : state.propOverlay,
+        state.propOverlay.isEmpty ? l10n.appDefaultShown : state.propOverlay,
       ],
       [
         'debug.rdoc.capturenow',
         state.propCaptureNow.isEmpty ? '-' : state.propCaptureNow,
       ],
-      ['target control 端口', '${state.port}'],
-      ['目标 lib 目录', state.first?.libdir ?? '-'],
+      [l10n.appDetailControlPort, '${state.port}'],
+      [l10n.appDetailTargetLibDir, state.first?.libdir ?? '-'],
       if (state.first?.install case final InstallState install?) ...[
-        ['安装来源', install.installer == 'none' ? '-' : install.installer],
-        ['安装文件系统', install.fs == 'none' ? '-' : install.fs],
         [
-          'PairIP 校验',
-          install.pairip ? '是' : (install.pairipUnknown ? '未知' : '否'),
+          l10n.appDetailInstaller,
+          install.installer == 'none' ? '-' : install.installer,
+        ],
+        [l10n.appDetailInstallFs, install.fs == 'none' ? '-' : install.fs],
+        [
+          l10n.appDetailPairip,
+          install.pairip
+              ? l10n.commonYes
+              : (install.pairipUnknown ? l10n.commonUnknown : l10n.commonNo),
         ],
       ],
     ];
@@ -1532,7 +1614,7 @@ class _DetailCard extends StatelessWidget {
       child: ExpansionTile(
         key: const PageStorageKey<String>('control/status-details'),
         leading: const Icon(Icons.list_alt_outlined),
-        title: const Text('状态明细'),
+        title: Text(l10n.appStatusDetails),
         maintainState: true,
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
@@ -1598,6 +1680,7 @@ class _TargetPickerState extends State<TargetPicker> {
               a.package.toLowerCase().contains(_filter.toLowerCase()),
         )
         .toList();
+    final l10n = AppLocalizations.of(context);
     final columns = isWideLayout(context) ? 3 : 1;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1617,9 +1700,9 @@ class _TargetPickerState extends State<TargetPicker> {
               autofocus: true,
               // No local border/isDense override: the theme's
               // inputDecorationTheme already carries both.
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: '搜索应用名或包名',
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: l10n.appSearchAppsHint,
               ),
               onChanged: (v) => setState(() => _filter = v),
             ),
@@ -1627,7 +1710,10 @@ class _TargetPickerState extends State<TargetPicker> {
           Expanded(
             child: list.isEmpty
                 ? Center(
-                    child: Text('没有匹配的应用', style: theme.textTheme.bodySmall),
+                    child: Text(
+                      l10n.appNoMatchingApps,
+                      style: theme.textTheme.bodySmall,
+                    ),
                   )
                 : columns == 1
                 ? ListView.builder(

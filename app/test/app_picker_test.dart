@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.rdcparasite.console/module');
   final entries = [
@@ -26,6 +29,8 @@ void main() {
       var queries = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'getLanguage') return 'zh';
+            if (call.method == 'setLanguage') return null;
             expect(call.method, 'listApps');
             return ++queries == 1 ? entries.take(1).toList() : entries;
           });
@@ -43,8 +48,8 @@ void main() {
     'picker searches application labels and case-insensitive package names',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
+        localizedApp(
+          Scaffold(
             body: TargetPicker(
               apps: entries.map(AppEntry.fromMap).toList(),
               current: 'com.example.game',
@@ -80,10 +85,12 @@ void main() {
       });
       appState.apps = entries.take(1).map(AppEntry.fromMap).toList();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (_) async {
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'getLanguage') return 'zh';
+            if (call.method == 'setLanguage') return null;
             throw PlatformException(code: 'APP_LIST', message: 'query failed');
           });
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ControlPage())));
+      await tester.pumpWidget(localizedApp(Scaffold(body: ControlPage())));
       await tester.tap(find.text('选择应用'));
       await tester.pumpAndSettle();
       expect(find.textContaining('读取应用列表失败'), findsOneWidget);

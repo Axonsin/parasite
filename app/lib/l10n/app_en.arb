@@ -1,0 +1,1092 @@
+{
+  "@@locale": "en",
+  "localeOptionSystem": "Follow system",
+  "@localeOptionSystem": {
+    "description": "Language option that follows the device language"
+  },
+  "settingsLanguageTitle": "Language",
+  "@settingsLanguageTitle": {
+    "description": "Title of the settings section that picks the app language"
+  },
+  "settingsLanguageSaveFailed": "Could not save the language. Please try again.",
+  "@settingsLanguageSaveFailed": {
+    "description": "Snackbar shown when persisting the language preference failed"
+  },
+  "settingsChoiceChange": "Change",
+  "@settingsChoiceChange": {
+    "description": "Chip label on a choice row that opens the option menu"
+  },
+  "settingsChoiceTooltip": "Choose {label}",
+  "@settingsChoiceTooltip": {
+    "description": "Tooltip of the choice row in settings",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsChoiceCurrent": "Current: {value}",
+  "@settingsChoiceCurrent": {
+    "description": "Fallback subtitle of a choice row when the stored value is not one of the options",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPickerBarrierLabel": "Close activity picker",
+  "activityPickerCloseTooltip": "Close",
+  "activityPickerEmpty": "No activities found",
+  "activityPickerFooterHint": "The selection fills the edit field and applies after saving. Internal entries may need extra launch arguments.",
+  "activityPickerNoMatch": "No matching activities",
+  "activityPickerRetry": "Retry",
+  "activityPickerScanFailed": "Could not read activities: {error}",
+  "@activityPickerScanFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPickerScanning": "Scanning activities…",
+  "activityPickerSearchHint": "Search Activity",
+  "activityPickerTagAlias": "Alias",
+  "activityPickerTagDefault": "Default entry",
+  "activityPickerTagDisabled": "Disabled",
+  "activityPickerTagInternal": "Internal entry",
+  "activityPickerTitle": "Choose launch Activity",
+  "compatCurrentTarget": "Current target",
+  "compatDeployKhronos": "Spoof system validation layer (khronos_validation)",
+  "compatDeployOriginal": "Original name",
+  "compatDeployParasite": "Parasite name (recommended)",
+  "compatDeployRandom": "Random suffix (changes on every attach)",
+  "compatDeployedFile": "Deployed file",
+  "compatDeploymentTitle": "Deployed file name",
+  "compatEngineCaptureGeneric": "Engine injection and layer initialization observed",
+  "compatEngineCaptureTitle": "Engine capture layer",
+  "compatEngineCaptureWithApi": "Engine injection and layer initialization observed ({api})",
+  "@compatEngineCaptureWithApi": {
+    "placeholders": {
+      "api": {
+        "type": "String"
+      }
+    }
+  },
+  "compatExtensionUnconfirmed": "The current capture layer has not confirmed this extension",
+  "compatHookAuto": "Auto (recommended)",
+  "compatHookFallback": "Entry falls back to PLT / dlsym",
+  "compatHookInline": "Regular inline hook succeeded",
+  "compatHookLegacy": "Do not use short-entry repair",
+  "compatHookPolicyTitle": "Vulkan hook policy",
+  "compatHookShort": "Short-entry hook succeeded",
+  "compatHookStatusTitle": "Hook runtime status",
+  "compatHookUnknown": "No record for the current process",
+  "compatLockedSubtitle": "Detach before changing them",
+  "compatLockedTitle": "Compatibility settings locked",
+  "compatNone": "None",
+  "compatNotConfirmed": "Not confirmed yet",
+  "compatNotRunning": "Not running",
+  "compatPendingWarning": "Compatibility settings changed; they apply after re-attaching and launching.",
+  "compatRuntimeAuto": "Auto",
+  "compatRuntimePolicy": "Effective runtime policy",
+  "compatRuntimeUnknown": "No record yet",
+  "compatSectionDescription": "Settings are saved per target app and apply after re-attaching and launching",
+  "compatSectionTitle": "Target app compatibility",
+  "compatShortHookUnsupportedDescription": "The current capture layer does not support this setting; the bundled extension is required",
+  "compatShortHookUnsupportedTitle": "Short-entry hook extension not confirmed",
+  "compatTargetProcess": "Target process",
+  "launchActivityLabel": "Launch Activity",
+  "launchCancel": "Cancel",
+  "launchDefaultUnavailable": "Could not resolve the default launch entry",
+  "launchDiscard": "Discard",
+  "launchExtraArgsLabel": "Extra launch arguments",
+  "launchLoadFailed": "Could not read the launch entry: {error}",
+  "@launchLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "launchPickActivityTooltip": "Choose launch Activity",
+  "launchResolving": "Resolving…",
+  "launchRestoreDefault": "Restore default",
+  "launchRetry": "Retry",
+  "launchSave": "Save",
+  "launchSaveFailed": "Could not save: {error}",
+  "@launchSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "launchSaving": "Saving…",
+  "launchUnsavedContent": "Save your changes to continue, or discard them.",
+  "launchUnsavedTitle": "Launch configuration not saved",
+  "launchUseExtraArgs": "Use extra launch arguments",
+  "launchWrongPackage": "The launch entry returned a different app",
+  "moduleApiMismatch": "App and module must both be upgraded to API 4 (current API {api})",
+  "@moduleApiMismatch": {
+    "placeholders": {
+      "api": {
+        "type": "String"
+      }
+    }
+  },
+  "moduleControlStateMissing": "Control state is missing armed / targets",
+  "moduleExtraArgsSingleLine": "Extra launch arguments must be on a single line",
+  "moduleNoOutput": "no output",
+  "moduleParseFailed": "Failed to parse status: {error}",
+  "@moduleParseFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "modulePhaseBooting": "Waiting for system restart",
+  "modulePhaseCancelled": "Cancelled",
+  "modulePhaseDone": "Repair complete",
+  "modulePhaseError": "Repair failed",
+  "modulePhaseExtracting": "Extracting install package",
+  "modulePhaseInstalling": "Reinstalling",
+  "modulePhasePreparing": "Prechecking",
+  "modulePhaseSpoofing": "Restoring install source",
+  "modulePhaseStopping": "Stopping target app",
+  "modulePhaseVerifying": "Verifying install directory",
+  "moduleStatusUnreadable": "Cannot read module status: {error}",
+  "@moduleStatusUnreadable": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "previewAppDemo": "Demo app",
+  "previewAppEndfield": "Endfield",
+  "previewAppNte": "NTE",
+  "previewBanner": "Simulated preview",
+  "previewDiagnosticsDone": "Simulated operation complete; no device files were read or written.",
+  "previewLogNotice": "[UI PREVIEW] The following are simulated log lines; no connection to the root agent.",
+  "previewSimulatedBuildId": "Simulated Build ID",
+  "previewSimulatedData": "Simulated data",
+  "previewSimulatedDone": "Simulated operation complete",
+  "previewSimulatedGpu": "Simulated Adreno GPU / driver",
+  "previewSimulatedKernel": "Simulated kernel",
+  "previewSimulatedValue": "{value} (simulated)",
+  "@previewSimulatedValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "wallpaperBlurLabel": "Background blur",
+  "wallpaperCardTransparencyLabel": "Message card transparency",
+  "wallpaperChooseTitle": "Choose background",
+  "wallpaperEnableLabel": "Enable background image",
+  "wallpaperFailedSnack": "Wallpaper operation failed; check the image and try again",
+  "wallpaperOpacityLabel": "Wallpaper opacity",
+  "wallpaperResetTitle": "Restore default background",
+  "wallpaperSlidersDisabledHint": "Enable the background image to adjust these",
+  "aboutAgentResponded": "Responded",
+  "aboutArmed": "Armed",
+  "aboutBuildRecordInvalid": "Invalid build record format",
+  "aboutBuildRecordInvalidSize": "Invalid build record size",
+  "aboutBuildRecordMissing": "Unknown (no build record)",
+  "aboutBuildRecordUnreadable": "Build record unreadable",
+  "aboutBytesGiB": "{gib} GiB ({bytes} bytes)",
+  "@aboutBytesGiB": {
+    "placeholders": {
+      "bytes": {
+        "type": "String"
+      },
+      "gib": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDeployedConsistent": "All deployed SO files match the module SO",
+  "aboutDeployedMismatch": "Mismatch: {packages}",
+  "@aboutDeployedMismatch": {
+    "placeholders": {
+      "packages": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutErrorAppEnvironment": "App / phone environment",
+  "aboutErrorDevice": "Device {device}",
+  "@aboutErrorDevice": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutErrorModule": "Module",
+  "aboutFieldAgentConnection": "Agent connection",
+  "aboutFieldAgentEnabled": "Agent on boot",
+  "aboutFieldAgentRunning": "Agent running",
+  "aboutFieldApi3Features": "API 3 extended features",
+  "aboutFieldAppVersion": "App version",
+  "aboutFieldArmed": "Arm state",
+  "aboutFieldBrandManufacturer": "Brand / manufacturer",
+  "aboutFieldBuildHost": "Build host",
+  "aboutFieldBuildNumber": "Build number",
+  "aboutFieldBuildTime": "Build time (UTC)",
+  "aboutFieldBuildType": "Build type",
+  "aboutFieldConfigDir": "Config directory",
+  "aboutFieldCpuCores": "CPU cores (available to app)",
+  "aboutFieldCurrentTarget": "Current target",
+  "aboutFieldDartBuild": "Dart build version",
+  "aboutFieldDeploymentConsistency": "Deployed SO consistency",
+  "aboutFieldDynamicDeps": "Dynamic dependencies",
+  "aboutFieldEglImplementation": "EGL implementation",
+  "aboutFieldExportChannel": "Export notification channel",
+  "aboutFieldExportDir": "Export directory",
+  "aboutFieldExportStorageAvailable": "Export storage available",
+  "aboutFieldExportStorageTotal": "Export storage total",
+  "aboutFieldFileName": "File name",
+  "aboutFieldFlutterBuild": "Flutter build version",
+  "aboutFieldGlobalNotifications": "Global notifications",
+  "aboutFieldGpuDriver": "GPU / OpenGL driver (system reporting)",
+  "aboutFieldGpuSource": "GPU information source",
+  "aboutFieldHasDebugInfo": "Contains debug symbols",
+  "aboutFieldKernel": "Kernel",
+  "aboutFieldLogDir": "Log directory",
+  "aboutFieldMemoryTotal": "Total memory",
+  "aboutFieldModel": "Model",
+  "aboutFieldModuleApi": "Module API",
+  "aboutFieldModuleAuthor": "Author",
+  "aboutFieldModuleDir": "Module directory",
+  "aboutFieldModuleName": "Module name",
+  "aboutFieldModuleVersion": "Module version",
+  "aboutFieldModuleVersionCode": "Module versionCode",
+  "aboutFieldName": "Name",
+  "aboutFieldNotificationPermission": "Notification permission",
+  "aboutFieldOverlayChannel": "Overlay notification channel",
+  "aboutFieldOverlayError": "Overlay error",
+  "aboutFieldOverlayGranted": "Overlay permission (system)",
+  "aboutFieldOverlayRunning": "Overlay actually running",
+  "aboutFieldPackageName": "Package name",
+  "aboutFieldPath": "Path",
+  "aboutFieldPropTrigger": "Prop trigger support",
+  "aboutFieldProvenance": "Build provenance check",
+  "aboutFieldRenderdicCommit": "RenderDic commit",
+  "aboutFieldRenderdocVersion": "RenderDoc base version",
+  "aboutFieldRunMode": "Run mode",
+  "aboutFieldSecurityPatch": "Security patch",
+  "aboutFieldSize": "Size",
+  "aboutFieldSoBuildTime": "SO build time (UTC)",
+  "aboutFieldSocManufacturer": "SoC manufacturer",
+  "aboutFieldSource": "Source",
+  "aboutFieldSourceCommit": "Source commit",
+  "aboutFieldSourceDirty": "Source modified at build time",
+  "aboutFieldSupportedAbis": "Supported ABIs",
+  "aboutFieldSupportedApi": "App minimum API",
+  "aboutFieldSystemBuildNumber": "System build number",
+  "aboutFieldUptime": "Uptime",
+  "aboutFieldVulkanImplementation": "Vulkan implementation",
+  "aboutFieldVulkanSource": "Vulkan information source",
+  "aboutFieldVulkanVersion": "Vulkan version (system-declared)",
+  "aboutGroupApplication": "Application",
+  "aboutGroupBuildEnv": "SO build environment",
+  "aboutGroupDevice": "Phone environment",
+  "aboutGroupGraphics": "Graphics and runtime status",
+  "aboutGroupModule": "Module",
+  "aboutGroupRenderDic": "RenderDic / SO",
+  "aboutHours": "{hours} hours",
+  "@aboutHours": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutListSeparator": ", ",
+  "aboutModuleInfoFormatInvalid": "Invalid module about information format",
+  "aboutModuleUpgradeRequired": "Module upgrade required",
+  "aboutNeverCollected": "Not collected yet",
+  "aboutNo": "No",
+  "aboutNone": "None",
+  "aboutNotArmed": "Not armed",
+  "aboutNotDeployed": "Not deployed",
+  "aboutPageCollecting": "Collecting module information; basic information is already available.",
+  "aboutPageCopied": "Diagnostic summary copied",
+  "aboutPageCopy": "Copy diagnostic summary",
+  "aboutPageDiagnosticsDesc": "Copy the current information snapshot, or export a complete diagnostic package with configuration and logs.",
+  "aboutPageDiagnosticsTitle": "Diagnostics",
+  "aboutPageDiagnosticsWritten": "Diagnostic package written: {path}",
+  "@aboutPageDiagnosticsWritten": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPageExport": "Export diagnostic package",
+  "aboutPageExportDestination": "The diagnostic package is saved to Download/rdoc_diag_*.txt.",
+  "aboutPageExportFailed": "Export failed: {error}",
+  "@aboutPageExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPageExportNeedsModule": "A complete diagnostic export needs a reachable API 3 module.",
+  "aboutPageExporting": "Exporting…",
+  "aboutPageGroupBuildDetails": "Detailed build parameters",
+  "aboutPageLicenseNote": "RenderDic is based on RenderDoc (MIT license). Thanks to Baldur Karlsson and all contributors.",
+  "aboutPageLicenses": "Open source licenses (offline)",
+  "aboutPageLicensesFailed": "Could not read licenses: {error}",
+  "@aboutPageLicensesFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPageNotUpdated": "Device information has not been updated yet",
+  "aboutPageOpenFailed": "Could not open project URL: {error}",
+  "@aboutPageOpenFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPageParasiteProject": "Parasite project",
+  "aboutPageProjectLicensesTitle": "Project and licenses",
+  "aboutPageRefreshTooltip": "Refresh info",
+  "aboutPageRenderdicProject": "RenderDic project",
+  "aboutPageRenderdocWebsite": "RenderDoc website",
+  "aboutPageSectionAppModule": "App and module",
+  "aboutPageSectionAppModuleDesc": "Versions, build, and capture layer information",
+  "aboutPageSectionDevice": "Device and runtime environment",
+  "aboutPageSectionDeviceDesc": "Hardware, graphics drivers, and permission state",
+  "aboutPageSupportDesc": "Troubleshooting, project source, and license information",
+  "aboutPageSupportTitle": "Support and open source",
+  "aboutPageTagline": "Capture, preview, and export RenderDoc frames on Android.",
+  "aboutPageTitle": "About",
+  "aboutPageUpdatedAt": "Information updated {time}",
+  "@aboutPageUpdatedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPageUpdating": "Updating; the current content is still available.",
+  "aboutPageVersionBuild": "Version {version} · Build {build}",
+  "@aboutPageVersionBuild": {
+    "placeholders": {
+      "build": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutProvenanceMatchedRecord": "Build record matched to the current SO hash",
+  "aboutProvenanceMismatch": "Mismatch (record does not belong to the current SO)",
+  "aboutProvenanceUnverifiable": "Unverifiable (SO hash unavailable)",
+  "aboutProvenanceVerified": "Matched SHA-256",
+  "aboutSizeMiB": "{mib} MiB ({bytes} bytes)",
+  "@aboutSizeMiB": {
+    "placeholders": {
+      "bytes": {
+        "type": "String"
+      },
+      "mib": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutSummaryCollected": "Collected: {time}",
+  "@aboutSummaryCollected": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutSummaryErrorsSection": "Collection errors",
+  "aboutSummaryRow": "{label}: {value}",
+  "@aboutSummaryRow": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutSummaryTitle": "Parasite diagnostic summary",
+  "aboutSupported": "Supported",
+  "aboutUnavailable": "Unavailable",
+  "aboutUnknownAgentUnavailable": "Unknown (agent unavailable)",
+  "aboutUnknownDeployedHash": "Unknown (deployment hash unavailable)",
+  "aboutUnknownNotProvided": "Unknown (not provided)",
+  "aboutUnknownUnavailable": "Unknown (unavailable)",
+  "aboutYes": "Yes",
+  "capturesCancel": "Cancel",
+  "capturesCancelExport": "Cancel export",
+  "capturesCopyDirectoryPath": "Copy folder path",
+  "capturesCountUnit": "captures",
+  "capturesDelete": "Delete",
+  "capturesDeleteAll": "Delete all",
+  "capturesDeleteAllBody": "All .rdc files in the target app folder and the collection folder will be deleted. This cannot be undone.",
+  "capturesDeleteAllTitle": "Delete all captures?",
+  "capturesDeleteOneBody": "“{name}” will be deleted. This cannot be undone.",
+  "@capturesDeleteOneBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesDeleteOneTitle": "Delete this capture?",
+  "capturesDeleteRecordTooltip": "Delete record {name}",
+  "@capturesDeleteRecordTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesDeleteSelectedBody": "The selected .rdc files will be deleted. This cannot be undone.",
+  "capturesDeleteSelectedTitle": "Delete selected captures ({count})?",
+  "@capturesDeleteSelectedTitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesDeleteTooltip": "Delete {name}",
+  "@capturesDeleteTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesDeletedCount": "Deleted: {count}",
+  "@capturesDeletedCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesDeletedWithFailures": "Deleted {count}, failed: {names}",
+  "@capturesDeletedWithFailures": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesEmpty": "No captures yet",
+  "capturesEnlargePreview": "Enlarge preview: {name}",
+  "@capturesEnlargePreview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesExportCancelledForName": "{name} (save cancelled)",
+  "@capturesExportCancelledForName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesExportListSeparator": "; ",
+  "capturesExportNoneSubmitted": "No export jobs were submitted",
+  "capturesExportQueued": "Queued export jobs: {count}",
+  "@capturesExportQueued": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesExportRecordDeleted": "Record deleted (the exported file remains)",
+  "capturesExportStarted": "Export job started",
+  "capturesExportToDownload": "Export to Download",
+  "capturesFileManagerOpened": "File manager opened",
+  "capturesJobStateCancelled": "Cancelled",
+  "capturesJobStateCopying": "Reading capture",
+  "capturesJobStateDone": "Done",
+  "capturesJobStateError": "Failed",
+  "capturesJobStatePublishing": "Writing to Download",
+  "capturesJobStateQueued": "Preparing export",
+  "capturesMoreActionsTooltip": "More actions for {name}",
+  "@capturesMoreActionsTooltip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesNameListSeparator": ", ",
+  "capturesNoSearchResults": "No captures match “{query}”",
+  "@capturesNoSearchResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesNotificationsOffBanner": "Export notifications are off · Open settings (jobs still run)",
+  "capturesOpDeleteAll": "Delete all captures",
+  "capturesOpDeleteItems": "Delete captures: {count}",
+  "@capturesOpDeleteItems": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpDeleteRecord": "Delete export record {name}",
+  "@capturesOpDeleteRecord": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpExportFile": "Export {name}",
+  "@capturesOpExportFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpExportItems": "Export captures: {count}",
+  "@capturesOpExportItems": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpOpenFolder": "Open the folder containing {name}",
+  "@capturesOpOpenFolder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpShareFile": "Share {name}",
+  "@capturesOpShareFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpShareItems": "Share captures: {count}",
+  "@capturesOpShareItems": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesOpenDirectoryFailed": "Could not open the folder",
+  "capturesOpenFolder": "Open containing folder",
+  "capturesRetryExport": "Retry export",
+  "capturesRetryFileMissing": "The original file was replaced or deleted; select the file again",
+  "capturesRetryNoMatch": "This history entry cannot be matched uniquely; select the file again in the captures list",
+  "capturesSaveCancelled": "Save cancelled",
+  "capturesSearchHint": "Search name, app, or package",
+  "capturesShare": "Share",
+  "capturesShareRdc": "Share RDC",
+  "capturesShareStarted": "System share sheet opened",
+  "capturesSourceLine": "Source: {source} · {origin}\n{file}",
+  "@capturesSourceLine": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      },
+      "origin": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesSyncDone": "Background sync finished",
+  "capturesSyncFailed": "Background sync failed; the capture list is unchanged, refresh to retry",
+  "capturesSyncFailedShort": "Background sync failed; refresh to retry",
+  "capturesSyncFailedWithError": "Background sync failed: {error}",
+  "@capturesSyncFailedWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesSyncNotSubmitted": "Background sync was not submitted; the capture list is unchanged",
+  "capturesSyncPreparing": "Preparing background sync…",
+  "capturesSyncProgressUnavailable": "Sync progress is temporarily unavailable; the capture list is unchanged",
+  "capturesSyncQueued": "Background sync queued; the capture list is still usable",
+  "capturesSyncResultUnavailable": "Sync result is temporarily unavailable; the capture list is unchanged, refresh to check",
+  "capturesSyncRunning": "Syncing in background",
+  "capturesSyncRunningProgress": "Syncing in background · {count} processed",
+  "@capturesSyncRunningProgress": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "capturesSyncStillRunning": "Background sync is still running; refresh to check, the capture list is unchanged",
+  "capturesSyncStillRunningShort": "Background sync is still running; the capture list is unchanged",
+  "capturesUnknownSource": "Unknown source",
+  "logAutoScroll": "Auto-scroll to end",
+  "logClearLog": "Clear log",
+  "logClearOutput": "Clear output",
+  "logLastResultTitle": "Latest operation result",
+  "logLayerLogTitle": "Layer log",
+  "logLineCount": "Lines: {count}",
+  "@logLineCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "logNoResult": "No operation results yet",
+  "logOpenFolder": "Log folder",
+  "logReadingHint": "Reading the layer log (logcat tag renderdoc, root required)…",
+  "logSectionSubtitle": "Operation results and layer logs",
+  "logSectionTitle": "Logs & output",
+  "logStart": "Start",
+  "logStartHint": "Tap “Start” to read the layer log (logcat tag renderdoc, root required)",
+  "logStop": "Stop",
+  "settingsAbout": "About",
+  "settingsAboutDescription": "App and module info, diagnostics",
+  "settingsAgent": "Start root agent on boot",
+  "settingsAgentDescription": "Starts automatically on later boots; turning this off does not stop the running agent",
+  "settingsAppInfoSection": "App info",
+  "settingsAppearance": "Appearance",
+  "settingsAttachBehavior": "Attach behavior",
+  "settingsBackgroundNotifications": "Background & notifications",
+  "settingsByteUnit": "bytes",
+  "settingsCaptureFrames": "Consecutive capture frames",
+  "settingsCaptureFramesDescription": "Frames captured consecutively after a capture request. Default: 1",
+  "settingsCaptureFramesValue": "Frames: {count}",
+  "@settingsCaptureFramesValue": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsCaptureNotification": "Capture completed notification",
+  "settingsCaptureNotificationOff": "Off · Tap to open system notification settings",
+  "settingsCaptureNotificationOn": "One notification per RDC, with file name and thumbnail",
+  "settingsCaptureSection": "Capture",
+  "settingsDayUnit": "days",
+  "settingsDecreaseCaptureFrames": "Decrease consecutive capture frames",
+  "settingsDeployedTo": "Actually deployed · {target}",
+  "@settingsDeployedTo": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDeploymentInfo": "Current deployment",
+  "settingsEffectiveTriggerMode": "Effective trigger method",
+  "settingsEffectiveTriggerUnavailable": "{mode} · property capture unavailable; the bundled extension is required",
+  "@settingsEffectiveTriggerUnavailable": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsEntryValidationPassed": "Entry validation passed; protocol awaits handshake verification",
+  "settingsForceDebuggable": "Set debug property",
+  "settingsForceDebuggableDescription": "Sets ro.force.debuggable=1 on attach; when off, the property is left untouched",
+  "settingsIncreaseCaptureFrames": "Increase consecutive capture frames",
+  "settingsLayerLogCleanup": "Layer log cleanup",
+  "settingsLayerLogCleanupDescription": "Layer session logs older than the retention are cleaned up on detach and on boot; 0 = never clean up, and each game folder always keeps the newest log",
+  "settingsLayerLogKeep": "Layer log retention (days)",
+  "settingsLayerScanFailed": "Scan failed; try again: {error}",
+  "@settingsLayerScanFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLayerSection": "Capture layer management",
+  "settingsLayerSource": "Capture layer source",
+  "settingsLayerSourceBundled": "Bundled · fork, shipped with the app",
+  "settingsLayerSourceExtended": "External extended · RenderDocCmd",
+  "settingsLayerSourceLocked": "Source is locked",
+  "settingsLayerSourceLockedDescription": "Detach all targets and disconnect first",
+  "settingsModuleStateUnavailable": "Module state unavailable: confirm root and the module on the “Control” page first",
+  "settingsNoUsableSo": "No usable SO found",
+  "settingsNotSelected": "Not selected",
+  "settingsNotSupportedSocket": "Not supported (uses socket)",
+  "settingsOpAgent": "Boot agent = {value}",
+  "@settingsOpAgent": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsOpSaveCompatibility": "Save compatibility settings",
+  "settingsOpSwitchLayerSource": "Switch capture layer source",
+  "settingsOpTriggerMode": "Trigger method = {value}",
+  "@settingsOpTriggerMode": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsOverlayDefault": "Default (shown)",
+  "settingsOverlayForceShow": "Always show",
+  "settingsOverlayHidden": "Hide",
+  "settingsOverlayText": "In-layer text",
+  "settingsOverlayUnavailable": "In-layer text switch unavailable",
+  "settingsOverlayUnavailableDescription": "The current capture layer needs the bundled extension; the existing setting was kept",
+  "settingsPropTriggerSupport": "Property trigger support",
+  "settingsRescanExternal": "Rescan external source",
+  "settingsRescanExternalDescription": "Re-resolved before every injection; an old copy is never used instead. Protocol 9 is verified on connect.",
+  "settingsRescanHint": "Scan again",
+  "settingsScanRenderDocCmd": "Scan RenderDocCmd",
+  "settingsScanning": "Scanning…",
+  "settingsSelect": "Select",
+  "settingsSelectedRenderDocCmd": "Selected RenderDocCmd",
+  "settingsSelectedSo": "Selected SO",
+  "settingsSettingsGate": "Write GPU debug settings",
+  "settingsSettingsGateDescription": "Writes gpu_debug_* settings on attach; when off, nothing is written on attach",
+  "settingsSupported": "Supported",
+  "settingsSystemNotificationSettings": "System notification settings",
+  "settingsSystemNotificationSettingsDescription": "Manage notification permission and channels",
+  "settingsThemeDark": "Dark",
+  "settingsThemeLight": "Light",
+  "settingsThemeMode": "Theme mode",
+  "settingsThemeSaveFailed": "Could not save the theme. Please try again.",
+  "settingsThemeSystem": "Follow system",
+  "settingsTriggerAuto": "Auto (prefer socket, fall back to property)",
+  "settingsTriggerMode": "Trigger method",
+  "settingsTriggerProp": "Property (debug.rdoc.capturenow)",
+  "settingsTriggerSocket": "socket (rdoc-trigger in the module)",
+  "settingsTriggerWait": "Write wait timeout",
+  "appActionsSection": "Actions",
+  "appCaptureFileMissing": "That frame has been deleted or cannot be read right now",
+  "appChooseApp": "Choose app",
+  "appClosePreview": "Close preview",
+  "appDefaultShown": "Default (shown)",
+  "appDelete": "Delete",
+  "appDetailControlPort": "Target control port",
+  "appDetailInstallFs": "Install filesystem",
+  "appDetailInstaller": "Installer",
+  "appDetailLayerFile": "Layer file",
+  "appDetailLayerSha": "Layer SHA256",
+  "appDetailPairip": "PairIP check",
+  "appDetailPropTrigger": "Property trigger",
+  "appDetailTargetLibDir": "Target lib directory",
+  "appDisarmBeforeSwitch": "Disarm before switching targets",
+  "appExitSelection": "Exit selection",
+  "appExportToDownload": "Export to Download",
+  "appLastValidStatus": "Last valid status: {time}",
+  "@appLastValidStatus": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "appLaunchApp": "Launch app",
+  "appLaunchConfigSection": "Launch configuration",
+  "appLoadAppsFailed": "Could not read the app list: {error}",
+  "@appLoadAppsFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "appModuleBusy": "The module is running another operation",
+  "appNoMatchingApps": "No matching apps",
+  "appNoTargetChosen": "No target selected yet",
+  "appOpLaunchTarget": "Launch target",
+  "appOpSaveLaunchActivity": "Save launch Activity",
+  "appOpSetTarget": "Set target {pkg}",
+  "@appOpSetTarget": {
+    "placeholders": {
+      "pkg": {
+        "type": "String"
+      }
+    }
+  },
+  "appOverlayToggle": "Overlay",
+  "appProgressWithRequest": "{message} ({requestId})",
+  "@appProgressWithRequest": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "requestId": {
+        "type": "String"
+      }
+    }
+  },
+  "appPropTriggerUnsupported": "This layer does not support property-triggered capture (debug.rdoc.capturenow); captures automatically fall back to the socket method. To enable property triggering, put the new layer .so into the module tools/ directory and arm again.",
+  "appRefreshStatus": "Refresh status",
+  "appSearchAppsHint": "Search app name or package",
+  "appSelectAllToggle": "Select all / clear all",
+  "appSelectedCount": "{count} selected",
+  "@appSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "appShare": "Share",
+  "appStatusDetails": "Status details",
+  "appTabArtifacts": "Captures",
+  "appTabControl": "Control",
+  "appTabSettings": "Settings",
+  "commonBusyRetry": "Another operation is running. Try again after it finishes.",
+  "commonCancel": "Cancel",
+  "commonExecError": "Unexpected error: {error}",
+  "@commonExecError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "commonInProgress": "In progress…",
+  "commonNo": "No",
+  "commonNoOutputExitCode": "No output, exit code {code}",
+  "@commonNoOutputExitCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "commonRefreshFailed": "Refresh failed: {error}",
+  "@commonRefreshFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "commonUnknown": "Unknown",
+  "commonYes": "Yes",
+  "controlArm": "Arm",
+  "controlArmed": "Armed",
+  "controlArming": "Arming…",
+  "controlCapture": "Capture",
+  "controlCaptureFrames": "Capture frames: {frames}",
+  "@controlCaptureFrames": {
+    "placeholders": {
+      "frames": {
+        "type": "String"
+      }
+    }
+  },
+  "controlChipCaptures": "Captures: {count}",
+  "@controlChipCaptures": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "controlChipModule": "Module {version}",
+  "@controlChipModule": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "controlChipTrigger": "Trigger: {mode}",
+  "@controlChipTrigger": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "controlDisarm": "Disarm",
+  "controlDisarming": "Disarming…",
+  "controlNoTargetSelected": "No target app selected",
+  "controlNotArmed": "Not armed",
+  "controlOverlayFailed": "Overlay operation failed: {error}",
+  "@controlOverlayFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "controlOverlayNotStarted": "Overlay did not start, check the overlay permission",
+  "controlOverlayNotStopped": "Overlay has not stopped yet, try again",
+  "controlOverlayStartFailed": "Overlay did not start: {error}",
+  "@controlOverlayStartFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "controlOverlayStarted": "Overlay started: drag the bubble, tap it for the action panel",
+  "controlOverlayStarting": "Starting overlay…",
+  "controlOverlayStopped": "Overlay stopped",
+  "controlOverlayStopping": "Stopping overlay…",
+  "controlStatusUnknown": "Status unknown",
+  "controlTargetNoneOrUninstalled": "No target installed or selected",
+  "controlTargetNotInstalled": "Target not installed",
+  "controlTargetRunning": "Target running · pid {pid}",
+  "@controlTargetRunning": {
+    "placeholders": {
+      "pid": {
+        "type": "String"
+      }
+    }
+  },
+  "controlTargetStopped": "Target not running",
+  "repairBannerText": "Incremental install detected: the target lib directory is not writable, so arming cannot complete",
+  "repairBusyHint": "Arming and capturing are unavailable during a repair; tap Arm manually when it finishes.",
+  "repairConfirmIntro": "The target uses a Play streamed install ({fs}); the app lib directory is not writable and arming would fail.\n\nHow to fix: reinstall the currently installed APK in full — app data is kept and nothing needs downloading again, but about twice the APK size is needed as temporary free space.",
+  "@repairConfirmIntro": {
+    "placeholders": {
+      "fs": {
+        "type": "String"
+      }
+    }
+  },
+  "repairConfirmKeepPower": "Keep the device powered once it starts and do not force a restart before it finishes.",
+  "repairConfirmPairipKnown": "This app has PairIP launch verification",
+  "repairConfirmPairipUnknown": "The PairIP status of this app is unknown",
+  "repairConfirmSpoofWarning": "{pairip}: the reinstall may rewrite the install source, which then has to be restored; the system UI goes black for about 30–60 seconds and this app is closed — reopen it when the repair finishes.",
+  "@repairConfirmSpoofWarning": {
+    "placeholders": {
+      "pairip": {
+        "type": "String"
+      }
+    }
+  },
+  "repairConfirmTitle": "Incremental install detected",
+  "repairDetectedRunning": "Install repair already in progress: {phase}",
+  "@repairDetectedRunning": {
+    "placeholders": {
+      "phase": {
+        "type": "String"
+      }
+    }
+  },
+  "repairErrorSuffix": " ({error})",
+  "@repairErrorSuffix": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "repairFailed": "Install repair failed: {error}",
+  "@repairFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "repairIncrementalHint": "Incremental install detected: tap Repair install below to fix it automatically.",
+  "repairInstallAction": "Repair install",
+  "repairNotStarted": "Install repair did not run\n{message}",
+  "@repairNotStarted": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "repairPrecheckRunning": "Install repair: pre-check…",
+  "repairProgress": "Install repair: {phase}",
+  "@repairProgress": {
+    "placeholders": {
+      "phase": {
+        "type": "String"
+      }
+    }
+  },
+  "repairProgressPercent": "Install repair: {phase}{percent}",
+  "@repairProgressPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "phase": {
+        "type": "String"
+      }
+    }
+  },
+  "repairProgressWithPercent": "Install repair: {phase} {percent}%",
+  "@repairProgressWithPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "phase": {
+        "type": "String"
+      }
+    }
+  },
+  "repairStart": "Start repair",
+  "repairStarted": "Install repair started: packages {apks}, {sizeMb} MB total",
+  "@repairStarted": {
+    "placeholders": {
+      "apks": {
+        "type": "String"
+      },
+      "sizeMb": {
+        "type": "String"
+      }
+    }
+  },
+  "repairStartedSpoofNote": "; if the install source is rewritten, it will be restored automatically, and the system UI will be black for about half a minute",
+  "repairTimedOut": "Install repair timed out: check the device and retry, or inspect repair status from the CLI",
+  "previewSimulatedPlaceholder": "Simulated preview",
+  "commonSecondsUnit": "sec",
+  "settingsNumberConfirm": "Confirm {label}",
+  "@settingsNumberConfirm": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNumberUnsaved": "Not saved"
+}

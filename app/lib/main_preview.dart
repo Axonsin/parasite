@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'main.dart' as app;
+import 'locale_controller.dart';
 import 'theme_controller.dart';
 import 'wallpaper_controller.dart';
 
@@ -18,13 +19,18 @@ Future<void> main() async {
   _PreviewBinding();
   await themeController.load();
   await wallpaperController.load();
+  await localeController.load();
   runApp(
-    const Banner(
-      message: '模拟预览',
-      location: BannerLocation.topEnd,
-      textDirection: TextDirection.ltr,
-      layoutDirection: TextDirection.ltr,
-      child: app.ConsoleApp(),
+    AnimatedBuilder(
+      animation: localeController,
+      child: const app.ConsoleApp(),
+      builder: (context, child) => Banner(
+        message: localeController.l10n.previewBanner,
+        location: BannerLocation.topEnd,
+        textDirection: TextDirection.ltr,
+        layoutDirection: TextDirection.ltr,
+        child: child!,
+      ),
     ),
   );
 }
@@ -95,6 +101,7 @@ class _PreviewBackend {
     'enabled': false, 'path': null, 'opacity': 0.6, 'blur': 0.0, 'cardTransparency': 0.12,
   };
   String themeMode = 'system';
+  String language = 'en';
   int captureSequence = 100;
   final launchProfiles = <String, String>{};
   final launchArguments = <String, String>{};
@@ -193,6 +200,7 @@ class _PreviewBackend {
 
   Future<Object?> invoke(MethodCall call) async {
     final args = (call.arguments as Map?)?.cast<String, dynamic>() ?? {};
+    final l10n = localeController.l10n;
     switch (call.method) {
       case 'getWallpaperSettings':
         return Map<String, Object?>.from(wallpaper);
@@ -211,27 +219,32 @@ class _PreviewBackend {
       case 'setThemeMode':
         themeMode = args['mode'] as String;
         return null;
+      case 'getLanguage':
+        return language;
+      case 'setLanguage':
+        language = args['language'] as String;
+        return null;
       case 'environmentInfo':
         return {
           'app': {
             'package': 'com.rdcparasite.console',
-            'version': '0.2.0（模拟）',
+            'version': l10n.previewSimulatedValue('0.2.0'),
             'build_number': 2,
             'build_info': jsonEncode({
-              'commit': '模拟预览',
+              'commit': l10n.previewSimulatedPlaceholder,
               'dirty': true,
-              'flutter': '模拟预览',
-              'dart': '模拟预览',
+              'flutter': l10n.previewSimulatedPlaceholder,
+              'dart': l10n.previewSimulatedPlaceholder,
             }),
           },
           'device': {
             'brand': 'Lenovo',
             'manufacturer': 'Lenovo',
-            'model': 'TB322FC（模拟）',
+            'model': l10n.previewSimulatedValue('TB322FC'),
             'android': '15',
             'sdk': 35,
             'abis': ['arm64-v8a'],
-            'soc': 'Snapdragon（模拟）',
+            'soc': l10n.previewSimulatedValue('Snapdragon'),
             'memory_bytes': 12884901888,
             'download_storage': {
               'path': '/sdcard/Download',
@@ -239,7 +252,10 @@ class _PreviewBackend {
               'available_bytes': 137438953472,
             },
           },
-          'graphics': {'source': '模拟数据', 'vulkan_version': '1.3.0'},
+          'graphics': {
+            'source': l10n.previewSimulatedData,
+            'vulkan_version': '1.3.0',
+          },
           'permissions': {
             'overlay_granted': permission,
             'overlay_running': overlay,
@@ -272,9 +288,9 @@ class _PreviewBackend {
         ];
       case 'listApps':
         return [
-          {'package': 'com.hypergryph.endfield', 'label': '终末地'},
-          {'package': 'com.hottagames.yh.laohu', 'label': '异环'},
-          {'package': 'com.example.demo', 'label': '示例应用'},
+          {'package': 'com.hypergryph.endfield', 'label': l10n.previewAppEndfield},
+          {'package': 'com.hottagames.yh.laohu', 'label': l10n.previewAppNte},
+          {'package': 'com.example.demo', 'label': l10n.previewAppDemo},
         ];
       case 'notificationState':
         return {'enabled': true, 'exportChannelEnabled': true, 'captureChannelEnabled': true};
@@ -328,7 +344,7 @@ class _PreviewBackend {
         return null;
       case 'startLog':
         for (final line in [
-          '[UI PREVIEW] 以下为模拟日志，不连接 root agent。',
+          l10n.previewLogNotice,
           'RenderDoc: Initialised capture layer in Vulkan instance.',
           'RenderDoc: Starting capture of frame 3581.',
           'RenderDoc: Finished capture, 57 draw calls.',
@@ -351,6 +367,7 @@ class _PreviewBackend {
   }
 
   Future<Map<String, dynamic>> command(List<String> args) async {
+    final l10n = localeController.l10n;
     switch (args.first) {
       case 'about':
         return reply({
@@ -364,20 +381,20 @@ class _PreviewBackend {
           },
           'environment': {
             'selinux': 'Enforcing',
-            'kernel': '模拟内核',
-            'gles': '模拟 Adreno GPU / 驱动',
-            'graphics_source': '模拟数据',
+            'kernel': l10n.previewSimulatedKernel,
+            'gles': l10n.previewSimulatedGpu,
+            'graphics_source': l10n.previewSimulatedData,
           },
           'build_record_state': 'present',
           'build_info_base64': base64Encode(
             utf8.encode(
               jsonEncode({
-                'renderdoc_version': '1.46（模拟）',
-                'renderdic_commit': '模拟预览',
+                'renderdoc_version': l10n.previewSimulatedValue('1.46'),
+                'renderdic_commit': l10n.previewSimulatedPlaceholder,
                 'renderdic_dirty': false,
                 'toolchain': {
-                  'ndk': 'r16b（模拟）',
-                  'ndk_clang': '5.0（模拟）',
+                  'ndk': l10n.previewSimulatedValue('r16b'),
+                  'ndk_clang': l10n.previewSimulatedValue('5.0'),
                   'android_api': 23,
                 },
                 'cmake_flags': {
@@ -388,7 +405,7 @@ class _PreviewBackend {
                   {
                     'file': 'libVkLayer_GLES_RenderDoc.so',
                     'sha256': snapshot()['layer']['sha256'],
-                    'build_id': '模拟 Build ID',
+                    'build_id': l10n.previewSimulatedBuildId,
                     'has_debug_info': false,
                   },
                 ],
@@ -401,7 +418,11 @@ class _PreviewBackend {
       case 'control':
         await Future<void>.delayed(const Duration(milliseconds: 350));
         armed = args[1] == 'arm';
-        return reply({'code': 0, 'output': '模拟操作完成', 'state': snapshot()});
+        return reply({
+          'code': 0,
+          'output': l10n.previewSimulatedDone,
+          'state': snapshot(),
+        });
       case 'launch-info':
         return reply({
           'package': args[1],
@@ -467,11 +488,11 @@ class _PreviewBackend {
         if (args[1] == 'select') { config['layer_source'] = args[2]; config['layer_package'] = args.length > 3 ? args[3] : 'org.renderdoc.renderdoccmd.arm64'; }
         return reply(snapshot()['layer_selection']);
       case 'diagnostics':
-        return reply('模拟操作完成；未读写设备文件。');
+        return reply(l10n.previewDiagnosticsDone);
       default:
         throw UnsupportedError('Preview command: ${args.first}');
     }
-    return reply('模拟操作完成');
+    return reply(l10n.previewSimulatedDone);
   }
 
   Future<String> thumbnail() async {

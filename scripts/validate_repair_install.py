@@ -4,7 +4,7 @@ Run from the repo root:  python scripts/validate_repair_install.py
 Covers: dispatcher wiring, agent status-dirty scoping, capabilities flags, worker phase
 machine, state.json contract, arm error code, and shell syntax of every touched script.
 """
-import pathlib, re, subprocess, sys
+import json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BIN = ROOT / 'module' / 'bin'
@@ -19,6 +19,11 @@ def check(name, ok, detail=''):
 
 def read(rel):
     return (ROOT / rel).read_text(encoding='utf-8', errors='replace')
+
+
+def arb_value(locale, key):
+    """User-visible copy now lives in the ARB tables; the zh table keeps the original wording."""
+    return json.loads(read(f'app/lib/l10n/app_{locale}.arb')).get(key)
 
 
 def sh_n(rel):
@@ -47,7 +52,9 @@ check('rdoc.sh dispatches repair', re.search(r"repair\) shift; cmd_repair", rdoc
 check('rdoc.sh sources rdoc-repair.sh', 'bin/rdoc-repair.sh' in rdoc)
 check('repair-start holds the operation lock',
       re.search(r"repair:start\|", rdoc) is not None and '_lock=$DATADIR/operation.lock' in rdoc)
-check('usage mentions repair', 'repair start PKG' in rdoc)
+# The usage block lists the repair command family (`repair start|status|cancel|cleanup`); it used
+# to spell out a single `repair start PKG` example, so match the family line instead.
+check('usage mentions repair', re.search(r'repair start\|status\|cancel\|cleanup', rdoc) is not None)
 
 # capabilities + probe fields
 check('overview embeds the install probe', 'install_probe_json "$ACTIVE_TARGET"' in rdoc)
@@ -133,7 +140,10 @@ check('dialog warns on unknown pairip status', 'pairipUnknown' in main_dart and 
 check('arm precheck offers the repair dialog', 'showRepairConfirmDialog' in main_dart and '_onArmPressed' in main_dart)
 check('arm fallback detects install_incremental', 'install_incremental' in main_dart)
 check('app re-attaches to a running job after relaunch', 'checkRepairJob' in main_dart)
-check('detail rows show the probe', '安装来源' in main_dart and 'PairIP 校验' in main_dart)
+check('detail rows show the probe',
+      'l10n.appDetailInstaller' in main_dart and 'l10n.appDetailPairip' in main_dart
+      and arb_value('zh', 'appDetailInstaller') == '安装来源'
+      and arb_value('zh', 'appDetailPairip') == 'PairIP 校验')
 
 # shell syntax
 for rel in ['module/bin/rdoc.sh', 'module/bin/rdoc-repair.sh', 'module/bin/rdoc-repair-worker.sh',

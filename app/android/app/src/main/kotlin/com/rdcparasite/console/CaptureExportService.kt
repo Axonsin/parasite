@@ -48,7 +48,7 @@ object ExportStore {
         // and its record is the only handle the recovery path has to it.
         val json = runCatching { read(ctx, id) }.getOrNull()
             ?: return false
-        check(json.optString("state") in listOf("done", "error", "cancelled")) { "任务仍在进行，请先取消导出" }
+        check(json.optString("state") in listOf("done", "error", "cancelled")) { NativeStrings.t(ctx, Msg.exportCannotDeleteActive) }
         return file(ctx, id).delete()
     }
 }
@@ -65,12 +65,12 @@ class CaptureExportService : Service() {
             if (workerId == id) workerThread?.interrupt()
         }
         @Synchronized fun start(ctx: Context, args: Map<String, Any?>, uri: String?): String {
-            require((args["capture_id"] as? String)?.matches(Regex("[a-f0-9]{32}")) == true) { "请选择带有捕获 ID 的文件" }
+            require((args["capture_id"] as? String)?.matches(Regex("[a-f0-9]{32}")) == true) { NativeStrings.t(ctx, Msg.exportMissingCaptureId) }
             val size = (args["size"] as? Number)?.toLong() ?: 0
             val reserved = ExportStore.list(ctx).filter { it.optString("state") in listOf("queued", "copying", "publishing") }
                 .sumOf { it.optLong("total").coerceAtLeast(0) * 2 }
             val available = StatFs(ctx.filesDir.absolutePath).availableBytes - reserved
-            require(size > 0 && size < (available - 16 * 1024 * 1024) / 2) { "空间不足：需要暂存与导出两份产物" }
+            require(size > 0 && size < (available - 16 * 1024 * 1024) / 2) { NativeStrings.t(ctx, Msg.exportNoSpace) }
             val id = UUID.randomUUID().toString()
             val part = File(ExportStore.folder(ctx), "$id.part")
             check(part.createNewFile())
@@ -94,12 +94,12 @@ class CaptureExportService : Service() {
     override fun onCreate() {
         super.onCreate()
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("exports", "RDC 导出", NotificationManager.IMPORTANCE_LOW))
-        startForeground(NOTIFICATION, notification("准备导出", 0))
+        manager.createNotificationChannel(NotificationChannel("exports", NativeStrings.t(this, Msg.exportChannelName), NotificationManager.IMPORTANCE_LOW))
+        startForeground(NOTIFICATION, notification(NativeStrings.t(this, Msg.exportPreparing), 0))
         running = true
     }
     private fun notification(text: String, progress: Int): Notification = Notification.Builder(this, "exports")
-        .setSmallIcon(android.R.drawable.ic_menu_save).setContentTitle("Parasite 导出")
+        .setSmallIcon(android.R.drawable.ic_menu_save).setContentTitle(NativeStrings.t(this, Msg.exportNotificationTitle))
         .setContentText(text).setOngoing(true).setProgress(100, progress, progress == 0).build()
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         requests.observe(startId)
@@ -146,8 +146,9 @@ class CaptureExportService : Service() {
     private fun progress(id: String, stage: String, bytes: Long, total: Long) {
         ExportStore.update(this, id) { it.put("state", stage).put("bytes", bytes).put("total", total) }
         val percent = if (total > 0) (bytes * 100 / total).toInt() else 0
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION,
-            notification("${if (stage == "copying") "读取产物" else "写入 Download"} $percent%", percent))
+        val text = if (stage == "copying") NativeStrings.t(this, Msg.exportProgressCopying, percent)
+            else NativeStrings.t(this, Msg.exportProgressPublishing, percent)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(text, percent))
     }
     private fun transfer(id: String) {
         workerThread = Thread.currentThread(); workerId = id
@@ -159,7 +160,7 @@ class CaptureExportService : Service() {
             val initial = ExportStore.read(this, id)
             part = File(initial.getString("part"))
             initial.optString("uri").takeIf { it.isNotEmpty() }?.let { uri = Uri.parse(it) }
-            if (cancelled(id)) throw InterruptedException("已取消")
+            if (cancelled(id)) throw InterruptedException(NativeStrings.t(this, Msg.exportCancelled))
             rootJob = initial.optString("rootJob", id)
             ExportStore.update(this, id) { it.put("rootJob", rootJob) }
             if (initial.optString("state") == "queued") {
@@ -172,21 +173,21 @@ class CaptureExportService : Service() {
             while (true) {
                 if (cancelled(id)) {
                     AgentClient.exec(this, listOf("capture", "export-cancel", rootJob))
-                    throw InterruptedException("已取消")
+                    throw InterruptedException(NativeStrings.t(this, Msg.exportCancelled))
                 }
                 val r = AgentClient.exec(this, listOf("capture", "export-status", rootJob), 15000)
                 check(r.ok) { r.text }
                 copied = JSONObject(r.stdout)
                 when (copied.optString("state")) {
                     "done" -> break
-                    "error", "cancelled" -> error("读取产物失败：${copied}")
+                    "error", "cancelled" -> error(NativeStrings.t(this, Msg.exportReadFailed, copied))
                 }
                 progress(id, "copying", copied.optLong("bytes"), copied.optLong("total"))
                 Thread.sleep(1000)
             }
             val expected = copied.getString("sha256")
             val total = copied.getLong("total")
-            check(part.length() == total) { "暂存文件大小不一致" }
+            check(part.length() == total) { NativeStrings.t(this, Msg.exportPartSizeMismatch) }
             ExportStore.update(this, id) { it.put("sha256", expected) }
             val existing = ExportStore.read(this, id).optString("uri")
             if (existing.isNotEmpty()) uri = Uri.parse(existing)
@@ -198,9 +199,9 @@ class CaptureExportService : Service() {
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: error("无法创建下载文件")
+                    ?: error(NativeStrings.t(this, Msg.exportCreateDownloadFailed))
                 ExportStore.update(this, id) { it.put("uri", uri.toString()) }
-            } else error("需要系统文件保存器选择目标")
+            } else error(NativeStrings.t(this, Msg.exportNeedSystemSaver))
             val digest = MessageDigest.getInstance("SHA-256")
             contentResolver.openOutputStream(uri!!, "wt")!!.use { out ->
                 part.inputStream().use { input ->
@@ -208,26 +209,26 @@ class CaptureExportService : Service() {
                     var written = 0L
                     var notified = 0L
                     while (true) {
-                        if (cancelled(id)) throw InterruptedException("已取消")
+                        if (cancelled(id)) throw InterruptedException(NativeStrings.t(this, Msg.exportCancelled))
                         val n = input.read(buffer); if (n < 0) break
                         out.write(buffer, 0, n); digest.update(buffer, 0, n); written += n
                         if (written - notified >= 8 * 1024 * 1024) {
                             progress(id, "publishing", written, total); notified = written
                         }
                     }
-                    out.flush(); check(written == total) { "导出大小不一致" }
+                    out.flush(); check(written == total) { NativeStrings.t(this, Msg.exportSizeMismatch) }
                 }
             }
-            check(digest.digest().joinToString("") { "%02x".format(it) } == expected) { "导出 SHA-256 不一致" }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == expected) { NativeStrings.t(this, Msg.exportShaMismatch) }
             val stored = MessageDigest.getInstance("SHA-256")
             contentResolver.openInputStream(uri!!)!!.use { input ->
                 val buffer = ByteArray(1024 * 1024)
                 while (true) {
-                    if (cancelled(id)) throw InterruptedException("已取消")
+                    if (cancelled(id)) throw InterruptedException(NativeStrings.t(this, Msg.exportCancelled))
                     val n = input.read(buffer); if (n < 0) break; stored.update(buffer, 0, n)
                 }
             }
-            check(stored.digest().joinToString("") { "%02x".format(it) } == expected) { "写入后校验失败" }
+            check(stored.digest().joinToString("") { "%02x".format(it) } == expected) { NativeStrings.t(this, Msg.exportVerifyFailed) }
             if (Build.VERSION.SDK_INT >= 29) contentResolver.update(uri!!,
                 ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             var displayName = initial.getString("name")

@@ -7,8 +7,11 @@ import 'package:parasite_console/input_focus.dart';
 import 'package:parasite_console/main.dart';
 import 'package:parasite_console/pages.dart';
 import 'package:parasite_console/parasite.dart';
+import 'support/l10n_harness.dart';
 
 void main() {
+  // The suite asserts the original Chinese copy; pin the controller too.
+  setUp(() => pinLocale('zh'));
   const channel = MethodChannel('com.rdcparasite.console/module');
   final commands = <List<dynamic>>[];
   final snapshot = {
@@ -28,6 +31,8 @@ void main() {
     appState.busy = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLanguage') return 'zh';
+          if (call.method == 'setLanguage') return null;
           if (call.method == 'notificationState') return <String, dynamic>{};
           if (call.method == 'hasOverlayPermission' ||
               call.method == 'overlayRunning') {
@@ -52,23 +57,37 @@ void main() {
 
   Future<void> show(WidgetTester tester, Widget child) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(platform: TargetPlatform.android),
-        builder: (_, child) => InputFocusPolicy(child: child!),
-        home: Scaffold(
+      localizedApp(
+        Scaffold(
           body: AnimatedBuilder(
             animation: appState,
             builder: (_, _) => child is SettingsPage ? SettingsPage() : child,
           ),
         ),
+        theme: ThemeData(platform: TargetPlatform.android),
+        builder: (_, child) => InputFocusPolicy(child: child!),
       ),
     );
     await tester.pumpAndSettle();
   }
 
   Future<void> edit(WidgetTester tester) async {
-    // The settings page has grown taller than the 800x600 test viewport;
-    // bring the first field on screen before tapping it.
+    // The settings page has grown taller than the 800x600 test viewport (the language
+    // section leads it), so its numeric fields are only built once the list scrolls.
+    // The custom children the focus tests use render their fields immediately.
+    if (find.byType(ListView).evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('trigger_wait')),
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+    }
     final field = find.byType(TextField).first;
     await tester.ensureVisible(field);
     await tester.pumpAndSettle();

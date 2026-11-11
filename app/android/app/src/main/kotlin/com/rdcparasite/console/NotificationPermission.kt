@@ -31,7 +31,7 @@ class NotificationPermission(private val activity: Activity) {
             (!force && preferences.getBoolean("notificationAsked", false))) {
             result.success(state()); return
         }
-        if (pending != null) { result.error("BUSY", "通知权限请求正在进行", null); return }
+        if (pending != null) { result.error("BUSY", NativeStrings.t(activity, Msg.notificationPermissionBusy), null); return }
         pending = result
         preferences.edit().putBoolean("notificationAsked", true).apply()
         try { activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST) }
