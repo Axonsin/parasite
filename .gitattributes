@@ -6,6 +6,10 @@
 *.ps1  text eol=crlf
 .gitattributes text eol=lf
 
+# The AGPL license text must stay verbatim; a Windows checkout with core.autocrlf=true
+# would otherwise rewrite the license bytes to CRLF.
+LICENSE text eol=lf
+
 # everything under module/ is consumed on the device (device shell, WebView), so pin LF there;
 # the binary pins below must stay last to win for the native tools
 module/** text eol=lf

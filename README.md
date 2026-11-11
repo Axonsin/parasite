@@ -11,43 +11,45 @@
   <img src="https://img.shields.io/badge/Architecture-ARM64--v8a-orange.svg" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-red.svg" alt="Root Solution" />
   <img src="https://img.shields.io/badge/RenderDoc-Protocol_9_(v1.44~v1.46+)-blueviolet.svg" alt="RenderDoc Protocol" />
-  <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="License" />
+  <img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" alt="License" />
 </p>
 
 ---
 
-## 项目简介
+# 项目简介
 
-**Parasite** 结合 **KernelSU 模块** 与 **Flutter 宿主 App**，通过在模块间通信以及使用su权限准备设备环境，调配renderdoc.so，并能在不连接电脑端的情况下完成截帧。
+**Parasite** 是一个结合 **KernelSU 模块** 与可选的 **Flutter 宿主 App**，通过在模块间通信以及使用su权限准备设备环境，在合适的实机调配renderdoc.so，并能在不连接电脑端的情况下完成对指定应用包体的截帧。
 
-尤其适合release的裁剪后无插桩包体执行debug操作，便于复现发布包反馈的渲染问题做对比。
+尤其适合release版本裁剪后的无插桩包体执行debug操作，便于复现发布版本包反馈的渲染问题做对比。
+
+默认使用修改后的renderdoc v1.46进行截帧处理。
 
 ---
 
 ## 一些特性
 
 - 更简便的独立客户端：提供直观的应用选择器、状态明细展开、捕获时间线管理、细粒度兼容性配置与系统级诊断。
-- 针对Unity的vulkan初始化做了专门的适配。以及对于部分应用的特殊的renderdoc适配和兜底。
-- 针对Play商店应用的安装修复：可以识别 Play 流式安装incremental-fs的文件夹与 PairIP的校验应用，确认后全量重装并恢复安装来源，进而解除 lib 目录不可写导致的附加失败。
+- 针对部分Unity游戏的vulkan初始化无法找到指针问题做了专门的适配。对于部分应用的特殊的renderdoc适配和兜底。
+- 针对Play商店应用的安装修复：可处理 Play 流式安装incremental-fs的文件夹与 PairIP的校验应用，确认后全量重装并恢复安装来源，进而解除 lib 目录不可写导致的截帧失败。
 - 内置版本专门针对renderdoc.so做了部分的更改。包括添加inlinehook，代替PLT/GOT Hook，以及面向全局属性调试的支持。
 
 ---
 
-##  环境要求
+#  环境要求
 
 我自己测试的设备是拯救者Y700第三代。
 
 |  | 要求说明 |
 | :--- | :--- |
-| **需要的设备架构** | `AArch64 (ARM64-v8a)` |
-| **Android 版本** | Android 15 |
+| **建议的设备架构** | `AArch64 (ARM64-v8a)` |
+| **（我测试的）Android 版本** | Android 15 |
 | **Root 运行环境** | KernelSU/ SukiSU-Ultra |
-| **必要系统支持** | 设备需至少具备 `resetprop` 工具支持。这个功能在ksu原生自带，（也许）在较新的Magisk上也可以使用 |
+| **必要的支持** | 设备需至少具备 `resetprop` `su` 工具支持。这个功能在ksu原生自带，（也许）在较新的Magisk上也可以使用 |
 | **PC 回放环境** | 建议 RenderDoc 官方 v1.46+ |
 
 ### 建议配合使用的模块：
 
-- SUSFS-FOR—KERNELSU：这是一个进一步伪装环境的系统模块。也许可以抵消掉resetprop带来的变量更改的问题。
+- [SUSFS-FOR—KERNELSU](https://github.com/sidex15/susfs4ksu-module)：这是一个进一步伪装环境的系统模块。也许可以抵消掉resetprop带来的变量更改的问题，也可以用于作用于多个游戏的Root检测。
 
 ---
 
@@ -83,8 +85,31 @@ su -c "sh $SH disarm"
 
 
 
+# 版本记录
+
+**v1.0.0**: 在经过数周的KSU稳定性测试后，这个模块发布了！ 🎉
+
 ---
+
+# 其他
+
+## 未来的展望
+
+增加稳定的Magisk支持。（虽然现在Magisk仍然可用，但是还没有经过更多的稳定性测试）
+
+## 原画
+
+icon图像为AI创作，原画作者为： @Laoyb .
+
+## Legal Disclaimer
+
+```
+This project is intended for educational and personal use only. It is not intended for any commercial purposes or distribution.
+```
+
+该声明仅说明项目用途，不对下方 [AGPL-3.0](LICENSE) 所授予权利的额外限制。
 
 ## 许可
 
-- 捕获层组件基于 [RenderDoc](https://github.com/baldurk/renderdoc)（GPL v3 / MIT 商业豁免许可）进行定制扩展，详细许可声明见 [renderdoc-license.txt](app/assets/renderdoc-license.txt)。
+- **Parasite 本体**（包括KernelSU模块、App 及仓库源码）以 [GNU Affero General Public License v3.0（AGPL-3.0）](https://www.gnu.org/licenses/agpl-3.0.html) 发布，完整许可全文见根目录 [LICENSE](LICENSE)。
+- **上游组件，随包分发的 RenderDoc** 采用 **MIT** 许可。本项目的捕获层组件基于 [RenderDoc](https://github.com/baldurk/renderdoc) 进行定制扩展，遵循上游的 MIT 许可；原始许可声明与第三方致谢见 [app/assets/renderdoc-license.txt](app/assets/renderdoc-license.txt)。
