@@ -15,6 +15,12 @@ cmd_target_add() {
   case " $TARGETS " in *" $1 "*) echo 'already configured'; return 0 ;; esac
   cmd_set targets "${TARGETS:+$TARGETS }$1"
 }
+cmd_target_use() {
+  [ "$#" -eq 1 ] || { echo 'usage: target use PACKAGE'; return 1; }
+  valid_package "$1" || return 1
+  case " $TARGETS " in *" $1 "*) ;; *) cmd_target_add "$1" || return 1 ;; esac
+  cmd_set active_target "$1"
+}
 cmd_target_remove() {
   valid_package "$1" || return 1
   _list=""

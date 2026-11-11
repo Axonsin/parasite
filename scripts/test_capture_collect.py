@@ -4,6 +4,7 @@ Collection moves finished .rdc files from each game's RenderDoc folder into the 
 media folder. The tests patch the hardcoded /sdcard and /data/media/0 prefixes in a copy of the
 module so the whole flow runs against a temporary tree, with stubs for every device-only binary.
 """
+import hashlib
 import json
 import os
 import time
@@ -37,6 +38,38 @@ value = fmt or '%s'
 for key, item in {'%d':st.st_dev, '%i':st.st_ino, '%s':st.st_size, '%Y':int(st.st_mtime), '%y':st.st_mtime_ns}.items():
     value = value.replace(key, str(item))
 print(value)
+'''
+
+COPY_STUB = '''#!/usr/bin/env python3
+import os, shutil, sys, time
+mode, source, dest, progress, cancel = sys.argv[1:6]
+if mode == 'copy-exclusive':
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)
+    try:
+        fd = os.open(dest, flags, 0o600)
+    except OSError:
+        sys.exit(3)
+    out = os.fdopen(fd, 'wb')
+else:
+    out = open(dest, 'wb')
+behavior = os.environ.get('COPY_STUB_BEHAVIOR', '')
+if behavior == 'wait-cancel':
+    deadline = time.time() + 5
+    while not os.path.exists(cancel) and time.time() < deadline:
+        time.sleep(0.01)
+    out.close()
+    sys.exit(2)
+with open(source, 'rb') as src:
+    shutil.copyfileobj(src, out)
+out.close()
+if behavior == 'replace-source':
+    with open(source, 'wb') as changed:
+        changed.write(b'replaced')
+if behavior == 'fail':
+    sys.exit(1)
+with open(progress, 'w') as record:
+    record.write('{"state":"copying","bytes":%d,"total":%d}\\n' %
+                 (os.path.getsize(source), os.path.getsize(source)))
 '''
 
 
@@ -97,6 +130,21 @@ class CollectTests(unittest.TestCase):
         return subprocess.run(['sh', str(self.module / 'bin/rdoc.sh'), *args],
                               env=dict(self.env, **(env or {})), text=True,
                               capture_output=True, timeout=20, check=check)
+
+    def prepare_public_export(self, behavior=''):
+        (self.bin / 'sha256sum').write_text('#!/bin/sh\nexec /usr/bin/sha256sum "$@"\n')
+        tool = self.module / 'bin/rdoc-capture'
+        tool.write_text(COPY_STUB)
+        tool.chmod(0o755)
+        self.env['COPY_STUB_BEHAVIOR'] = behavior
+
+    def wait_export(self, job):
+        for _ in range(100):
+            state = json.loads(self.run_script('capture', 'export-status', job).stdout)
+            if state['state'] in ('done', 'error', 'cancelled'):
+                return state
+            time.sleep(0.02)
+        self.fail(f'export {job} did not finish')
 
     def status(self):
         self.run_script('capture', 'sync')
@@ -245,6 +293,114 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(len({c['capture_id'] for c in self.status()['captures']}), 2)
         self.assertFalse(stale.exists())
         self.assertEqual(collected.read_bytes(), b'already collected')
+    def test_help_and_capture_lookup(self):
+        self.assertIn('target use PACKAGE', self.run_script('help').stdout)
+        self.assertIn('export CAPTURE_ID', self.run_script('help', 'capture').stdout)
+        self.assertIn('connect PID START_TIME PORT', self.run_script('help', 'target').stdout)
+        self.assertNotEqual(self.run_script('help', 'unknown', check=False).returncode, 0)
+
+        source = self.capture(GAME, 'quote" 中文 frame.rdc')
+        current = self.status()['captures'][0]
+        shown = json.loads(self.run_script('capture', 'show', current['capture_id']).stdout)
+        self.assertEqual(shown, current)
+        path = self.run_script('capture', 'path', current['capture_id']).stdout.strip()
+        self.assertEqual(path, str(source))
+        self.assertNotEqual(self.run_script('capture', 'show', '0' * 32, check=False).returncode, 0)
+        source.write_bytes(b'replaced')
+        self.assertNotEqual(self.run_script('capture', 'path', current['capture_id'], check=False).returncode, 0)
+
+    def test_public_export_preserves_source_and_never_overwrites(self):
+        name = 'quote" 中文 frame.rdc'
+        source = self.capture(GAME, name, size=128)
+        cid = self.status()['captures'][0]['capture_id']
+        self.prepare_public_export()
+
+        accepted = json.loads(self.run_script('capture', 'export', cid).stdout)
+        state = self.wait_export(accepted['job'])
+        output = Path(accepted['output'])
+        expected_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+        self.assertEqual(state['state'], 'done')
+        self.assertEqual(state['path'], str(output))
+        self.assertEqual(state['sha256'], expected_hash)
+        self.assertEqual(state['bytes'], 128)
+        self.assertEqual(output.read_bytes(), source.read_bytes())
+        self.assertEqual(output.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(source.read_bytes(), b'x' * 128)
+
+        second = json.loads(self.run_script('capture', 'export', cid).stdout)
+        second_state = self.wait_export(second['job'])
+        second_output = Path(second['output'])
+        self.assertEqual(second_state['state'], 'done')
+        self.assertEqual(second_output.name, f'{Path(name).stem}--{cid}.rdc')
+        self.assertEqual(second_output.read_bytes(), source.read_bytes())
+
+        conflict = self.run_script('capture', 'export', cid, check=False)
+        self.assertNotEqual(conflict.returncode, 0)
+        self.assertIn('export_exists', conflict.stdout + conflict.stderr)
+        self.assertEqual(output.read_bytes(), source.read_bytes())
+        self.assertEqual(second_output.read_bytes(), source.read_bytes())
+        self.assertEqual(list(output.parent.glob('.*.part')), [])
+
+    def test_public_export_cancel_and_failure_clean_temporary_files(self):
+        cancelled_source = self.capture(GAME, 'cancel.rdc')
+        cancelled_id = next(c['capture_id'] for c in self.status()['captures']
+                            if c['name'] == cancelled_source.name)
+        self.prepare_public_export('wait-cancel')
+        accepted = json.loads(self.run_script('capture', 'export', cancelled_id).stdout)
+        self.run_script('capture', 'export-cancel', accepted['job'])
+        state = self.wait_export(accepted['job'])
+        self.assertEqual(state['state'], 'cancelled')
+        self.assertFalse(Path(accepted['output']).exists())
+        self.assertTrue(cancelled_source.exists())
+
+        failed_source = self.capture(GAME, 'failed.rdc')
+        failed_id = next(c['capture_id'] for c in self.status()['captures']
+                         if c['name'] == failed_source.name)
+        self.prepare_public_export('fail')
+        accepted = json.loads(self.run_script('capture', 'export', failed_id).stdout)
+        state = self.wait_export(accepted['job'])
+        self.assertEqual(state['state'], 'error')
+        self.assertFalse(Path(accepted['output']).exists())
+        self.assertTrue(failed_source.exists())
+        public_dir = self.sdcard / 'Download/RDCParasite'
+        self.assertEqual(list(public_dir.glob('.*.part')), [])
+
+    def test_public_export_rejects_source_replacement_and_cleans_part(self):
+        source = self.capture(GAME, 'replacement.rdc')
+        cid = self.status()['captures'][0]['capture_id']
+        self.prepare_public_export('replace-source')
+        accepted = json.loads(self.run_script('capture', 'export', cid).stdout)
+        state = self.wait_export(accepted['job'])
+        self.assertEqual(state['state'], 'error')
+        self.assertEqual(state['sha256'], '')
+        self.assertEqual(source.read_bytes(), b'replaced')
+        self.assertFalse(Path(accepted['output']).exists())
+        public_dir = self.sdcard / 'Download/RDCParasite'
+        self.assertEqual(list(public_dir.glob('.*.part')), [])
+
+    def test_public_worker_preserves_preexisting_temp_symlink(self):
+        source = self.capture(GAME, 'source.rdc')
+        self.prepare_public_export()
+        job = self.data / 'export-jobs/exclusive'
+        job.mkdir(parents=True)
+        public_dir = self.sdcard / 'Download/RDCParasite'
+        public_dir.mkdir(parents=True)
+        part = public_dir / '.source.rdc.exclusive.part'
+        victim = self.root / 'victim'
+        victim.write_bytes(b'keep')
+        part.symlink_to(victim)
+        final = public_dir / 'source.rdc'
+        st = source.stat()
+        signature = f'{st.st_dev}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns}'
+        subprocess.run([
+            'sh', str(self.module / 'bin/rdoc-export-worker.sh'), str(self.module),
+            str(source), str(part), str(job), signature, str(final),
+        ], env=self.env, capture_output=True, text=True, timeout=20, check=True)
+        state = json.loads((job / 'state.json').read_text())
+        self.assertEqual((state['state'], state['code']), ('error', 3))
+        self.assertTrue(part.is_symlink())
+        self.assertEqual(victim.read_bytes(), b'keep')
+        self.assertFalse(final.exists())
 
 
 if __name__ == '__main__':

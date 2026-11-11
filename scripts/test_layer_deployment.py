@@ -70,6 +70,25 @@ printf '{"valid":true,"size":21}\\n'
     def control(self, command):
         return json.loads(self.run_script('control', command).stdout)
 
+    def test_target_use_registers_selects_and_respects_armed_state(self):
+        result = self.run_script('target', 'use', 'com.example.second')
+        self.assertIn('active_target=com.example.second', result.stdout)
+        state = json.loads(self.run_script('status').stdout)
+        self.assertEqual(state['config']['active_target'], 'com.example.second')
+        self.assertEqual(state['config']['targets'], 'com.example.game com.example.second')
+
+        self.run_script('target', 'use', 'com.example.game')
+        before = self.config.read_bytes()
+        self.assertNotEqual(self.run_script('target', 'use', 'bad/package', check=False).returncode, 0)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.control('arm')
+        self.assertNotEqual(self.run_script('target', 'use', 'com.example.second', check=False).returncode, 0)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.control('disarm')
+        self.run_script('target', 'use', 'com.example.second')
+        self.assertEqual(json.loads(self.run_script('status').stdout)['config']['active_target'],
+                         'com.example.second')
+
     def test_stock_deploys_alias_and_removes_legacy_file(self):
         (self.lib / SOURCE).write_bytes(b'old deployed layer')
         state = self.control('arm')

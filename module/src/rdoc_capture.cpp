@@ -67,10 +67,37 @@ static int check_layer(const char *path)
   printf("ELF_LAYER_OK\n"); return 0;
 }
 
-static int copy_capture(const char *source, const char *dest, const char *progress, const char *cancel)
+static int copy_capture(const char *source, const char *dest, const char *progress, const char *cancel,
+                        bool exclusive)
 {
-  FILE *in = fopen(source, "rb"), *out = fopen(dest, "wb");
-  if(!in || !out) { if(in) fclose(in); if(out) fclose(out); return 1; }
+  FILE *in = fopen(source, "rb");
+  if(!in) return 1;
+  FILE *out = nullptr;
+  if(exclusive)
+  {
+    int fd = open(dest, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if(fd < 0) { fclose(in); return 3; }
+    struct stat info = {};
+    if(fstat(fd, &info) || !S_ISREG(info.st_mode))
+    {
+      close(fd);
+      fclose(in);
+      unlink(dest);
+      return 3;
+    }
+    out = fdopen(fd, "wb");
+    if(!out)
+    {
+      int error = errno;
+      close(fd);
+      unlink(dest);
+      fclose(in);
+      errno = error;
+      return 1;
+    }
+  }
+  else out = fopen(dest, "wb");
+  if(!out) { fclose(in); return 1; }
   struct stat st = {};
   if(fstat(fileno(in), &st) || st.st_size < 0) { fclose(in); fclose(out); perror("stat source"); return 1; }
   unsigned long long copied = 0;
@@ -155,9 +182,10 @@ static int replay_operation(const char *mode, const char *source, const char *ou
 int main(int argc, char **argv)
 {
   if(argc == 3 && !strcmp(argv[1], "check-layer")) return check_layer(argv[2]);
-  if(argc == 6 && !strcmp(argv[1], "copy")) return copy_capture(argv[2], argv[3], argv[4], argv[5]);
+  if(argc == 6 && (!strcmp(argv[1], "copy") || !strcmp(argv[1], "copy-exclusive")))
+    return copy_capture(argv[2], argv[3], argv[4], argv[5], !strcmp(argv[1], "copy-exclusive"));
   if(argc == 4 && (!strcmp(argv[1], "thumbnail") || !strcmp(argv[1], "verify")))
     return replay_operation(argv[1], argv[2], argv[3]);
-  fprintf(stderr, "rdoc-capture check-layer SO | thumbnail RDC JPG | verify RDC PNG | copy SRC DST PROGRESS CANCEL\n");
+  fprintf(stderr, "rdoc-capture check-layer SO | thumbnail RDC JPG | verify RDC PNG | copy SRC DST PROGRESS CANCEL | copy-exclusive SRC DST PROGRESS CANCEL\n");
   return 1;
 }

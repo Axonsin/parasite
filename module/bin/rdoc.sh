@@ -49,7 +49,7 @@ case "$_operation" in
     _trigger_locked=1 ;;
 esac
 case "$_operation:$2" in
-  repair:start|launch:*|launch-set:*|compat-set:*|arm:*|disarm:*|set:*|select-target:*|target-add:*|target-remove:*|overlay:*|action:*)
+  repair:start|launch:*|launch-set:*|compat-set:*|arm:*|disarm:*|set:*|select-target:*|target-add:*|target-remove:*|target:use|overlay:*|action:*)
     # repair start holds the operation lock only for its precheck; the worker runs unheld afterwards
     if pid_record_alive "$DATADIR/target-control/worker.pid" rdoc-control && grep -q '"capturing":true' "$DATADIR/target-control/status.json" 2>/dev/null; then echo '正在截帧，完成后请重新操作'; exit 1; fi
     [ ! -f "$DATADIR/stopping" ] || [ "$_operation" = disarm ] || { echo 'Module is stopping; retry after recovery'; exit 1; }
@@ -924,7 +924,64 @@ if [ "$_lock" = "$DATADIR/operation.lock" ]; then
   recover_deployment > "$DATADIR/deployment-recovery.log" 2>&1 || { cat "$DATADIR/deployment-recovery.log" >&2; exit 1; }
 fi
 
+cmd_help() {
+  case "${1:-}" in
+    '')
+      cat <<'EOF'
+usage: rdoc.sh COMMAND [ARGS]
+  status|overview|health|about       read module and target state
+  target use PACKAGE                 register if needed and select a target
+  target list|status|connect|trigger|cycle|release
+  arm [PKG...]|disarm [PKG...]       deploy or remove the capture layer
+  launch|launch-info|launch-set      launch and configure the target
+  trigger [1..10] [auto|socket|prop] capture frames
+  capture list|show|path|sync|export manage captures
+  capture delete|delete-all|thumbnail|export-start
+  capture export-status|export-cancel|cleanup
+  collect [full|quick] [SECONDS]     collect finished captures
+  layer scan|status|select           manage the capture layer source
+  compat-set PKG KEY VALUE           set per-target compatibility
+  packages|overlay|agent|set         discovery and module settings
+  log [N]|layer-logs|diagnostics     logs and diagnostics
+  repair start|status|cancel|cleanup repair streamed installations
+  card|action|control                manager and frontend integration
+Use rdoc.sh help target or rdoc.sh help capture for command details.
+EOF
+      ;;
+    target)
+      cat <<'EOF'
+usage: rdoc.sh target COMMAND [ARGS]
+  use PACKAGE
+  list
+  status
+  query REQUEST_UUID
+  connect PID START_TIME PORT [OWNER] [TAKEOVER]
+  trigger SESSION [1..10]
+  cycle SESSION
+  release SESSION
+EOF
+      ;;
+    capture)
+      cat <<'EOF'
+usage: rdoc.sh capture COMMAND [ARGS]
+  list
+  show CAPTURE_ID
+  path CAPTURE_ID
+  sync | sync-start | sync-status REQUEST_UUID
+  export CAPTURE_ID
+  export-start CAPTURE_ID APP_PRIVATE_OUTPUT JOB_ID
+  export-status JOB_ID | export-cancel JOB_ID
+  thumbnail CAPTURE_ID APP_PRIVATE_OUTPUT
+  delete CAPTURE_ID | delete-all --all | delete-all PACKAGE
+  cleanup
+EOF
+      ;;
+    *) echo "unknown help topic: $1 (use target or capture)"; return 1 ;;
+  esac
+}
+
 case "$1" in
+  help) shift; cmd_help "$@" ;;
   target) shift; cmd_target "$@" ;;
   overview) cmd_overview ;;
   launch-info) shift; cmd_launch_info "$@" ;;
@@ -955,12 +1012,5 @@ case "$1" in
   capture) shift; cmd_capture "$@" ;;
   diagnostics) shift; cmd_diagnostics "$@" ;;
   repair) shift; cmd_repair "$@" ;;
-  *)
-    echo "usage: rdoc.sh {overview|status|arm|disarm|trigger|captures|collect|layer-logs|launch|packages|overlay|agent|log|set|action|repair} [args]"
-    echo "  trigger [frames] [socket|prop|auto]   overlay <on|off|unset>"
-    echo "  collect [full|quick] [budget_s]       move finished captures into the console's RenderDoc folder"
-    echo "  layer-logs                           prune expired RenderDoc_app_*.log session logs now"
-    echo "  repair start PKG|status [JOB]|cancel JOB|cleanup   fix a Play streamed (incremental-fs) install"
-    exit 1
-    ;;
+  *) cmd_help; exit 1 ;;
 esac

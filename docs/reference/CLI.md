@@ -66,6 +66,7 @@ target: com.Sunborn.SnqxExilium
 
 | 命令 | 用途 |
 | :--- | :--- |
+| `target use PKG` | 必要时登记目标并设为当前目标，附加期间拒绝修改 |
 | `target-add PKG` | 追加目标；已存在时直接返回 |
 | `select-target PKG` | 设置当前目标 `active_target` |
 | `target-remove PKG` | 移除目标；至少保留一个 |
@@ -110,16 +111,21 @@ target: com.Sunborn.SnqxExilium
 | :--- | :--- |
 | `collect [full\|quick] [预算秒]` | 把完成的 RDC 归集到控制端媒体目录 |
 | `capture list` | 列出产物索引 |
+| `capture show ID` | 返回单个产物的 JSON 并复核文件身份 |
+| `capture path ID` | 输出经核验的产物路径 |
 | `capture sync` | 同步产物索引；实时服务就绪时走后台任务 |
 | `capture sync-start` / `capture sync-status UUID` | 后台同步的提交与查询 |
 | `capture delete ID` | 删除单个产物 |
 | `capture delete-all --all` / `capture delete-all PKG` | 删除全部或指定包的产物 |
 | `capture thumbnail ID APP_PRIVATE_OUTPUT` | 生成 JPEG 缩略图 |
-| `capture export-start ID APP_PRIVATE_OUTPUT JOB_ID` | 启动异步导出 |
+| `capture export ID` | CLI 公共异步导出，返回 job 与 output |
+| `capture export-start ID APP_PRIVATE_OUTPUT JOB_ID` | App 私有暂存的异步导出 |
 | `capture export-status JOB_ID` / `capture export-cancel JOB_ID` | 查询或取消导出 |
 | `capture cleanup` | 清理超过 7 天的终态导出任务 |
 
-产物身份以持久化 `capture_id` 为准。缩略图和导出输出必须是 App 私有 `captures` 目录下已存在的普通文件。详见 [API_4.md](API_4.md)。
+产物身份以持久化 `capture_id` 为准。缩略图和 App `export-start` 输出必须是 App 私有 `captures` 目录下已存在的普通文件。
+
+CLI `capture export ID` 输出到 `/sdcard/Download/RDCParasite/`，自动返回 `job` 和 `output`。同名文件改用带 capture ID 的名称，仍冲突则返回 `export_exists`，不会覆盖。终态包含 `path` 和 `sha256`；取消或失败仅清理本次临时文件，原始 RDC 保留。详见 [API_4.md](API_4.md)。
 
 ## 捕获层
 
@@ -167,14 +173,20 @@ App 不直接调用 `su`，所有特权操作都通过 agent 的私有文件请�
 
 ## 常用流程
 
-附加、启动、截一帧、解除：
+`help`、`help target` 和 `help capture` 可在设备上查看命令摘要。首次选择新目标时，`target use` 会在同一锁定操作中完成登记与选择；已有目标也可继续使用 `target-add` 和 `select-target` 分步操作。
+
+附加、启动、截一帧、同步并导出：
 
 ```sh
 SH=/data/adb/modules/parasite/bin/rdoc.sh
-su -c "sh $SH select-target com.example.game"
+su -c "sh $SH target use com.example.game"
 su -c "sh $SH arm"
 su -c "sh $SH launch"
 su -c "sh $SH trigger 1 auto"
+su -c "sh $SH capture sync"
+su -c "sh $SH capture list"
+su -c "sh $SH capture export CAPTURE_ID"
+su -c "sh $SH capture export-status JOB_ID"
 su -c "sh $SH disarm"
 ```
 

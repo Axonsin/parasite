@@ -105,6 +105,15 @@ capture_resolve() {
   [ ! -L "$CPATH" ] || return 1
   printf '%s\n' "$CPATH"
 }
+catalog_entry_json() {
+  _ce_size=$(stat -c %s "$CPATH" 2>/dev/null) || return 1
+  _ce_mtime=$(stat -c %Y "$CPATH" 2>/dev/null) || return 1
+  case "$_ce_size:$_ce_mtime" in ''|*[!0-9:]*) return 1 ;; esac
+  [ -n "$_ce_size" ] && [ -n "$_ce_mtime" ] || return 1
+  printf '{"capture_id":"%s","name":"%s","storage_name":"%s","package":"%s","origin":"%s","location":"%s","path":"%s","size":%s,"mtime":%s}' \
+    "$CID" "$(json_escape "$CNAME")" "$(json_escape "$(basename "$CPATH")")" "$CPKG" "$CORIGIN" "$CLOCATION" "$(json_escape "$CPATH")" \
+    "$_ce_size" "$_ce_mtime"
+}
 catalog_json() {
   _cj_sep=
   printf '['
@@ -112,13 +121,8 @@ catalog_json() {
     [ -f "$_cj_meta" ] || continue
     _cj_id=${_cj_meta##*/}; catalog_read "${_cj_id%.meta}" existing || continue
     [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
-    _cj_size=$(stat -c %s "$CPATH" 2>/dev/null) || continue
-    _cj_mtime=$(stat -c %Y "$CPATH" 2>/dev/null) || continue
-    case "$_cj_size:$_cj_mtime" in ''|*[!0-9:]*) continue ;; esac
-    [ -n "$_cj_size" ] && [ -n "$_cj_mtime" ] || continue
-    printf '%s{"capture_id":"%s","name":"%s","storage_name":"%s","package":"%s","origin":"%s","location":"%s","path":"%s","size":%s,"mtime":%s}' \
-      "$_cj_sep" "$CID" "$(json_escape "$CNAME")" "$(json_escape "$(basename "$CPATH")")" "$CPKG" "$CORIGIN" "$CLOCATION" "$(json_escape "$CPATH")" \
-      "$_cj_size" "$_cj_mtime"
+    _cj_entry=$(catalog_entry_json) || continue
+    printf '%s%s' "$_cj_sep" "$_cj_entry"
     _cj_sep=,
   done
   printf ']'

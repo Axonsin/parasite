@@ -54,22 +54,32 @@
 ## 进阶
 
 ### 1. 命令行交互 (CLI)
-除了使用app回放，还可以通过 ADB Shell 或终端执行 `rdoc.sh` 可完全脱离 GUI 执行所有操作。
+可以不打开 Flutter，通过 root ADB Shell 或设备终端完成目标配置、附加、截帧、产物查询与导出。完整命令见 [CLI 参考](docs/reference/CLI.md)。
 ```sh
+SH=/data/adb/modules/parasite/bin/rdoc.sh
+
 # 查看当前状态与概览
-sh /data/adb/modules/parasite/bin/rdoc.sh overview
+su -c "sh $SH overview"
 
-# 目标管理与附加
-sh /data/adb/modules/parasite/bin/rdoc.sh select-target com.example.game
-sh /data/adb/modules/parasite/bin/rdoc.sh arm
-sh /data/adb/modules/parasite/bin/rdoc.sh launch
+# 登记并选择目标（已有目标也可用），然后附加、启动
+su -c "sh $SH target use com.example.game"
+su -c "sh $SH arm"
+su -c "sh $SH launch"
 
-# 实时目标探测与截帧 (1 帧)
-sh /data/adb/modules/parasite/bin/rdoc.sh trigger 1 auto
+# 实时目标探测与截帧（1 帧）
+su -c "sh $SH trigger 1 auto"
+
+# 同步、查询并导出产物；ID 来自 capture list
+su -c "sh $SH capture sync"
+su -c "sh $SH capture list"
+su -c "sh $SH capture export CAPTURE_ID"
+su -c "sh $SH capture export-status JOB_ID"
 
 # 解除附加
-sh /data/adb/modules/parasite/bin/rdoc.sh disarm
+su -c "sh $SH disarm"
 ```
+
+公共导出文件位于 `/sdcard/Download/RDCParasite`，任务由 `capture export` 返回的 job ID 查询或取消。
 
 
 

@@ -17,14 +17,18 @@
 | 操作 | 命令 |
 | --- | --- |
 | 只读完整状态 | `status` |
+| 查询单个产物 / 已核验路径 | `capture show ID` / `capture path ID` |
 | 目录同步 | `capture sync` |
 | 删除唯一文件 | `capture delete ID` |
 | 删除全部/按应用删除 | `capture delete-all --all` / `capture delete-all PACKAGE` |
 | 缩略图 | `capture thumbnail ID EXISTING_PRIVATE_OUTPUT` |
-| 导出 | `capture export-start ID EXISTING_PRIVATE_OUTPUT JOB_ID` |
+| CLI 公共导出 | `capture export ID` |
+| App 私有导出 | `capture export-start ID EXISTING_PRIVATE_OUTPUT JOB_ID` |
 | 查询/取消导出 | `capture export-status JOB_ID` / `capture export-cancel JOB_ID` |
 
-全部删除返回 `deleted`、`failed` ID 数组；部分失败返回非零退出码。缩略图/导出输出只能是 App 私有 captures 目录下已有的非符号链接文件。导出持续持有文件描述符占用锁，覆盖复制、源属性复核和两端 SHA-256；被占用文件不能删除、暂不归集。进程退出释放锁，查询可恢复死亡 worker 的错误状态。
+全部删除返回 `deleted`、`failed` ID 数组；部分失败返回非零退出码。缩略图和 App 的 `export-start` 输出只能是 App 私有 captures 目录下已有的非符号链接文件。导出持续持有文件描述符占用锁，覆盖复制、源属性复核和两端 SHA-256；被占用文件不能删除、暂不归集。进程退出释放锁，查询可恢复死亡 worker 的错误状态。
+
+CLI 的 `capture export ID` 自动生成 job，输出到 `/sdcard/Download/RDCParasite/`，提交时返回 `job` 和 `output`。默认沿用产物名；同名时改用 `--<capture_id>.rdc`，仍冲突则以 `export_exists` 失败，不覆盖已有文件。worker 以独占、拒绝符号链接的临时文件复制，校验完成后设置普通可读权限并触发媒体扫描（具体 owner/mode 由 Android/FUSE 映射）；终态包含 `path` 和 `sha256`。取消或失败只清理本轮临时文件，原始 RDC 和已有导出均保留。该新增命令不改变 App 的 `export-start` 参数、幂等语义或 MediaStore 发布流程。
 
 ## Agent 文件协议
 

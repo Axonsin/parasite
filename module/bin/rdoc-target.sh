@@ -111,6 +111,7 @@ cmd_target() {
     case "$1" in list|status|release) ;; *) echo 'Module is stopping; retry after recovery'; return 1 ;; esac
   fi
   case "$1" in
+    use) shift; cmd_target_use "$@" ;;
     list) target_list ;;
     status) target_status ;;
     query) "$MODDIR/bin/rdoc-control" --call "$DATADIR" target query "$2" ;;
@@ -122,6 +123,6 @@ cmd_target() {
       [ "${2:-1}" -ge 1 ] && [ "${2:-1}" -le 10 ] || return 1
       target_command trigger "$1" "${2:-1}" "$TRIGGER_WAIT"; _target_rc=$?
       return "$_target_rc" ;;
-    *) echo 'usage: target list|status|connect <pid> <start> <port> [owner] [takeover=0|1]|release <session>|cycle <session>|trigger <session> [frames]'; return 1 ;;
+    *) echo 'usage: target use PACKAGE|list|status|connect <pid> <start> <port> [owner] [takeover=0|1]|release <session>|cycle <session>|trigger <session> [frames]'; return 1 ;;
   esac
 }

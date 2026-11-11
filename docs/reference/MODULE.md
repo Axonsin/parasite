@@ -116,9 +116,11 @@ status 新增 `capabilities.fast_control=true`。`control arm|disarm` 与原命�
 
 App 的附加 / 解除按钮高亮当前实际状态；WebUI 在首页使用带文字的状态点，并在备用控制中禁用已经匹配当前状态的按钮。操作期间禁用重复点击并显示处理中提示。WebUI 在调用管理器 exec 前先完成绘制，避免原生桥接阻塞页面时看不到等待提示；完成后读取轻量概览，旧刷新响应不能回退新状态。
 
-缩略图输出和导出暂存仅允许 App captures 目录内已存在的普通文件，规范化路径校验拒绝越界 / 符号链接，保持 App 文件属主和标签。
+缩略图输出和 App 导出暂存仅允许 App captures 目录内已存在的普通文件，规范化路径校验拒绝越界 / 符号链接，保持 App 文件属主和标签。
 
 export-start 立即返回 job ID，长期复制不占用 agent。App 提供持久 UUID；同一 ID 重复请求只返回已有任务，避免恢复时重复复制。export-status 返回 state、bytes、total；完成时附 SHA-256。worker 分块复制、响应取消、校验源 / 副本哈希及源大小 / 时间未变。原 RDC 保留，导出不使用 ePacket_CopyCapture，也不把原产物标记为已取回。App 完成 MediaStore 发布、校验和分享。
+
+CLI 另有 `capture export ID`，自动创建 job 并导出到 `/sdcard/Download/RDCParasite`，提交返回 `job` 与 `output`。公共模式使用独占临时文件，拒绝符号链接和覆盖，完成哈希校验后设置普通可读权限并触发媒体扫描（具体 owner/mode 由 Android/FUSE 映射）；`export-status` 终态附 `path` / `sha256`，取消和失败仅清理本次临时文件。它不改变 App 的 export-start 协议。
 
 设置、附加、解除和产物命令共用目录锁，加载配置前取得锁；死进程锁可回收。agent 启停另用 agent-control.lock，防止并发重复启动，也能在长截帧命令期间停止代理。复制期间拒绝删除产物。诊断复用层日志筛选，含配置、版本、SO 哈希和 agent 日志。
 

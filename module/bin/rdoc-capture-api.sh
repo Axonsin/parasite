@@ -5,6 +5,12 @@ cmd_capture() {
     sync-start|sync-status|index)
       "$MODDIR/bin/rdoc-control" --call "$DATADIR" capture "$_op" "$@" ;;
     list) catalog_json ;;
+    show)
+      capture_path "$1" >/dev/null || return 1
+      catalog_read "$1" existing || return 1
+      catalog_entry_json
+      printf '\n' ;;
+    path) capture_path "$1" ;;
     cleanup)
       _cleanup_now=$(date +%s)
       for _cleanup_dir in "$DATADIR/export-jobs"/*; do
@@ -61,6 +67,37 @@ cmd_capture() {
       app_output "$2" || { echo 'invalid app output'; return 1; }
       capture_pin "$1" || return 1
       LD_LIBRARY_PATH="$MODDIR/tools" "$MODDIR/bin/rdoc-capture" thumbnail "$_source" "$2" ;;
+    export)
+      [ "$#" -eq 1 ] || { echo 'usage: capture export CAPTURE_ID'; return 1; }
+      _source=$(capture_path "$1") || return 1
+      catalog_read "$1" || return 1
+      _public_root=/sdcard/Download/RDCParasite
+      mkdir -p "$_public_root" || return 1
+      [ -d "$_public_root" ] && [ ! -L "$_public_root" ] || { echo 'ERROR: export_dir_invalid'; return 1; }
+      _public_output=$_public_root/$CNAME
+      [ ! -L "$_public_output" ] || { echo 'ERROR: export_exists'; return 1; }
+      if [ -e "$_public_output" ]; then
+        _public_output=$_public_root/${CNAME%.rdc}--$CID.rdc
+      fi
+      [ ! -e "$_public_output" ] && [ ! -L "$_public_output" ] || { echo 'ERROR: export_exists'; return 1; }
+      _id=$(cat /proc/sys/kernel/random/uuid) || return 1
+      case "$_id" in ''|*[!a-f0-9-]*) return 1 ;; esac
+      _public_base=$(basename "$_public_output")
+      _public_part=$_public_root/.$_public_base.$_id.part
+      [ ! -e "$_public_part" ] && [ ! -L "$_public_part" ] || { echo 'ERROR: export_temp_exists'; return 1; }
+      capture_pin "$1" || return 1
+      catalog_read "$1" || return 1
+      _source=$(capture_path "$1") || return 1
+      _size=$(stat -c %s "$_source") || return 1
+      case "$_size" in ''|*[!0-9]*) echo 'invalid source size'; return 1 ;; esac
+      _dir=$DATADIR/export-jobs/$_id
+      mkdir -p "$DATADIR/export-jobs" && mkdir "$_dir" || return 1
+      printf '%s\n' "$1" > "$_dir/capture_id"
+      printf '{"state":"copying","bytes":0,"total":%s,"path":"%s"}\n' "$_size" "$(json_escape "$_public_output")" > "$_dir/state.tmp" && mv "$_dir/state.tmp" "$_dir/state.json" || return 1
+      nohup sh "$MODDIR/bin/rdoc-export-worker.sh" "$MODDIR" "$_source" "$_public_part" "$_dir" "$CSIG" "$_public_output" 6>&- 7>&7 8>&- 9>&- >"$_dir/worker.log" 2>&1 &
+      _wp=$!; printf '%s %s\n' "$_wp" "$(process_start "$_wp")" > "$_dir/worker.pid"
+      exec 7>&-
+      printf '{"job":"%s","output":"%s"}\n' "$_id" "$(json_escape "$_public_output")" ;;
     export-start)
       _source=$(capture_path "$1") || return 1
       app_output "$2" || return 1
@@ -100,6 +137,6 @@ cmd_capture() {
       case "$1" in ''|*[!a-f0-9-]*) return 1 ;; esac
       [ -d "$DATADIR/export-jobs/$1" ] || return 1
       touch "$DATADIR/export-jobs/$1/cancel"; echo cancelled ;;
-    *) echo 'API 4: capture sync|delete ID|delete-all --all|thumbnail ID OUTPUT|export-start ID OUTPUT JOB|export-status JOB|export-cancel JOB'; return 1 ;;
+    *) echo 'API 4: capture list|show ID|path ID|sync|delete ID|delete-all --all|thumbnail ID OUTPUT|export ID|export-start ID OUTPUT JOB|export-status JOB|export-cancel JOB'; return 1 ;;
   esac
 }
