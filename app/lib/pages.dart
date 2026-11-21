@@ -1754,175 +1754,191 @@ class SettingsPage extends StatelessWidget {
           ),
         if (s != null) ...[
           SettingsSection(
-            title: l10n.settingsCaptureSection,
+            key: const ValueKey('renderdoc_section'),
+            title: l10n.settingsRenderDocSection,
             children: [
-              SettingsRow(
-                title: l10n.settingsCaptureFrames,
-                subtitle: l10n.settingsCaptureFramesDescription,
-                enabled: !appState.busy,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: l10n.settingsDecreaseCaptureFrames,
-                      onPressed: appState.busy || appState.captureFrames <= 1
-                          ? null
-                          : () => appState.setCaptureFrames(
-                              appState.captureFrames - 1,
-                            ),
-                      icon: const Icon(Icons.remove_circle_outline),
+              SettingsSubsection(
+                title: l10n.settingsCaptureSection,
+                children: [
+                  SettingsRow(
+                    title: l10n.settingsCaptureFrames,
+                    subtitle: l10n.settingsCaptureFramesDescription,
+                    enabled: !appState.busy,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: l10n.settingsDecreaseCaptureFrames,
+                          onPressed:
+                              appState.busy || appState.captureFrames <= 1
+                              ? null
+                              : () => appState.setCaptureFrames(
+                                  appState.captureFrames - 1,
+                                ),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                        Text(
+                          l10n.settingsCaptureFramesValue(
+                            '${appState.captureFrames}',
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: l10n.settingsIncreaseCaptureFrames,
+                          onPressed:
+                              appState.busy || appState.captureFrames >= 10
+                              ? null
+                              : () => appState.setCaptureFrames(
+                                  appState.captureFrames + 1,
+                                ),
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
                     ),
-                    Text(
-                      l10n.settingsCaptureFramesValue(
-                        '${appState.captureFrames}',
-                      ),
+                  ),
+                  SettingsChoice(
+                    label: l10n.settingsTriggerMode,
+                    disabledValues: s.layerFeature('prop_trigger')
+                        ? const {}
+                        : const {'prop'},
+                    value: s.triggerMode,
+                    enabled: !appState.busy,
+                    options: {
+                      'auto': l10n.settingsTriggerAuto,
+                      'prop': l10n.settingsTriggerProp,
+                      'socket': l10n.settingsTriggerSocket,
+                    },
+                    onChanged: (v) => appState.run(
+                      l10n.settingsOpTriggerMode(v),
+                      () => Parasite.setKey('trigger_mode', v),
                     ),
-                    IconButton(
-                      tooltip: l10n.settingsIncreaseCaptureFrames,
-                      onPressed: appState.busy || appState.captureFrames >= 10
-                          ? null
-                          : () => appState.setCaptureFrames(
-                              appState.captureFrames + 1,
-                            ),
-                      icon: const Icon(Icons.add_circle_outline),
+                  ),
+                  SettingsRow(
+                    title: l10n.settingsEffectiveTriggerMode,
+                    subtitle: s.layerFeature('prop_trigger')
+                        ? s.effectiveTriggerMode
+                        : l10n.settingsEffectiveTriggerUnavailable(
+                            s.effectiveTriggerMode,
+                          ),
+                    enabled: s.layerFeature('prop_trigger'),
+                  ),
+                  SettingsNumber(
+                    key: const ValueKey('trigger_wait'),
+                    label: l10n.settingsTriggerWait,
+                    value: '${s.triggerWait}',
+                    enabled: !appState.busy,
+                    onSubmitted: (v) => appState.run(
+                      'trigger_wait = $v',
+                      () => Parasite.setKey('trigger_wait', v),
                     ),
-                  ],
-                ),
+                  ),
+                  SettingsNumber(
+                    key: const ValueKey('layer_log_keep'),
+                    label: l10n.settingsLayerLogKeep,
+                    value: '${s.layerLogKeep}',
+                    enabled: !appState.busy,
+                    suffix: l10n.settingsDayUnit,
+                    onSubmitted: (v) => appState.run(
+                      'layer_log_keep = $v',
+                      () => Parasite.setKey('layer_log_keep', v),
+                    ),
+                  ),
+                  SettingsRow(
+                    title: l10n.settingsLayerLogCleanup,
+                    subtitle: l10n.settingsLayerLogCleanupDescription,
+                  ),
+                  SettingsChoice(
+                    label: l10n.settingsOverlayText,
+                    value: s.configuredOverlay,
+                    enabled:
+                        !appState.busy && s.layerFeature('overlay_control'),
+                    options: {
+                      'unset': l10n.settingsOverlayDefault,
+                      '1': l10n.settingsOverlayForceShow,
+                      '0': l10n.settingsOverlayHidden,
+                    },
+                    onChanged: (v) =>
+                        appState.run('overlay = $v', () => Parasite.overlay(v)),
+                  ),
+                  if (!s.layerFeature('overlay_control'))
+                    SettingsRow(
+                      title: l10n.settingsOverlayUnavailable,
+                      subtitle: l10n.settingsOverlayUnavailableDescription,
+                      enabled: false,
+                    ),
+                ],
               ),
-              SettingsChoice(
-                label: l10n.settingsTriggerMode,
-                disabledValues: s.layerFeature('prop_trigger')
-                    ? const {}
-                    : const {'prop'},
-                value: s.triggerMode,
-                enabled: !appState.busy,
-                options: {
-                  'auto': l10n.settingsTriggerAuto,
-                  'prop': l10n.settingsTriggerProp,
-                  'socket': l10n.settingsTriggerSocket,
+              CompatibilitySettings(
+                embedded: true,
+                state:
+                    (s.snapshot['compatibility'] as Map?)
+                        ?.cast<String, dynamic>() ??
+                    {},
+                disabled: appState.busy,
+                armed: s.armed,
+                shortHookSupported: s.layerFeature('short_hook'),
+                pending: appState.compatPending(s.activeTarget),
+                onChanged: (key, value) {
+                  appState.run(l10n.settingsOpSaveCompatibility, () async {
+                    final result = await Bridge.moduleArgs([
+                      'compat-set',
+                      s.activeTarget,
+                      key,
+                      value,
+                    ]);
+                    if (result.ok) appState.markCompatEdited(s.activeTarget);
+                    return result;
+                  });
                 },
-                onChanged: (v) => appState.run(
-                  l10n.settingsOpTriggerMode(v),
-                  () => Parasite.setKey('trigger_mode', v),
-                ),
               ),
-              SettingsRow(
-                title: l10n.settingsEffectiveTriggerMode,
-                subtitle: s.layerFeature('prop_trigger')
-                    ? s.effectiveTriggerMode
-                    : l10n.settingsEffectiveTriggerUnavailable(
-                        s.effectiveTriggerMode,
-                      ),
-                enabled: s.layerFeature('prop_trigger'),
+              SettingsSubsection(
+                title: l10n.settingsLayerSection,
+                children: [
+                  SettingsRow(
+                    title: l10n.settingsPropTriggerSupport,
+                    subtitle: s.layerPropTrigger
+                        ? l10n.settingsSupported
+                        : l10n.settingsNotSupportedSocket,
+                  ),
+                  const _LayerSourceTile(),
+                ],
               ),
-              SettingsNumber(
-                key: const ValueKey('trigger_wait'),
-                label: l10n.settingsTriggerWait,
-                value: '${s.triggerWait}',
-                enabled: !appState.busy,
-                onSubmitted: (v) => appState.run(
-                  'trigger_wait = $v',
-                  () => Parasite.setKey('trigger_wait', v),
-                ),
-              ),
-              SettingsNumber(
-                key: const ValueKey('layer_log_keep'),
-                label: l10n.settingsLayerLogKeep,
-                value: '${s.layerLogKeep}',
-                enabled: !appState.busy,
-                suffix: l10n.settingsDayUnit,
-                onSubmitted: (v) => appState.run(
-                  'layer_log_keep = $v',
-                  () => Parasite.setKey('layer_log_keep', v),
-                ),
-              ),
-              SettingsRow(
-                title: l10n.settingsLayerLogCleanup,
-                subtitle: l10n.settingsLayerLogCleanupDescription,
-              ),
-              SettingsChoice(
-                label: l10n.settingsOverlayText,
-                value: s.configuredOverlay,
-                enabled: !appState.busy && s.layerFeature('overlay_control'),
-                options: {
-                  'unset': l10n.settingsOverlayDefault,
-                  '1': l10n.settingsOverlayForceShow,
-                  '0': l10n.settingsOverlayHidden,
-                },
-                onChanged: (v) =>
-                    appState.run('overlay = $v', () => Parasite.overlay(v)),
+              SettingsSubsection(
+                title: l10n.settingsAttachBehavior,
+                children: [
+                  SettingsToggle(
+                    key: const ValueKey('force_debuggable'),
+                    label: l10n.settingsForceDebuggable,
+                    description: l10n.settingsForceDebuggableDescription,
+                    value: s.forceDebuggable == 1,
+                    onChanged: appState.busy
+                        ? null
+                        : (enabled) => appState.runSet(
+                            'force_debuggable',
+                            enabled ? '1' : '0',
+                            'force_debuggable = ${enabled ? 1 : 0}',
+                          ),
+                  ),
+                  SettingsToggle(
+                    key: const ValueKey('settings_gate'),
+                    label: l10n.settingsSettingsGate,
+                    description: l10n.settingsSettingsGateDescription,
+                    value: s.settingsGate == 1,
+                    onChanged: appState.busy
+                        ? null
+                        : (enabled) => appState.runSet(
+                            'settings_gate',
+                            enabled ? '1' : '0',
+                            'settings_gate = ${enabled ? 1 : 0}',
+                          ),
+                  ),
+                ],
               ),
             ],
           ),
-          if (!s.layerFeature('overlay_control'))
-            SettingsRow(
-              title: l10n.settingsOverlayUnavailable,
-              subtitle: l10n.settingsOverlayUnavailableDescription,
-              enabled: false,
-            ),
-          CompatibilitySettings(
-            state:
-                (s.snapshot['compatibility'] as Map?)
-                    ?.cast<String, dynamic>() ??
-                {},
-            disabled: appState.busy,
-            armed: s.armed,
-            shortHookSupported: s.layerFeature('short_hook'),
-            pending: appState.compatPending(s.activeTarget),
-            onChanged: (key, value) {
-              appState.run(l10n.settingsOpSaveCompatibility, () async {
-                final result = await Bridge.moduleArgs([
-                  'compat-set',
-                  s.activeTarget,
-                  key,
-                  value,
-                ]);
-                if (result.ok) appState.markCompatEdited(s.activeTarget);
-                return result;
-              });
-            },
-          ),
           SettingsSection(
-            title: l10n.settingsLayerSection,
+            key: const ValueKey('frida_section'),
+            title: l10n.settingsFridaSection,
             children: [
-              SettingsRow(
-                title: l10n.settingsPropTriggerSupport,
-                subtitle: s.layerPropTrigger
-                    ? l10n.settingsSupported
-                    : l10n.settingsNotSupportedSocket,
-              ),
-              const _LayerSourceTile(),
-            ],
-          ),
-          SettingsSection(
-            title: l10n.settingsAttachBehavior,
-            children: [
-              SettingsToggle(
-                key: const ValueKey('force_debuggable'),
-                label: l10n.settingsForceDebuggable,
-                description: l10n.settingsForceDebuggableDescription,
-                value: s.forceDebuggable == 1,
-                onChanged: appState.busy
-                    ? null
-                    : (enabled) => appState.runSet(
-                        'force_debuggable',
-                        enabled ? '1' : '0',
-                        'force_debuggable = ${enabled ? 1 : 0}',
-                      ),
-              ),
-              SettingsToggle(
-                key: const ValueKey('settings_gate'),
-                label: l10n.settingsSettingsGate,
-                description: l10n.settingsSettingsGateDescription,
-                value: s.settingsGate == 1,
-                onChanged: appState.busy
-                    ? null
-                    : (enabled) => appState.runSet(
-                        'settings_gate',
-                        enabled ? '1' : '0',
-                        'settings_gate = ${enabled ? 1 : 0}',
-                      ),
-              ),
               SettingsToggle(
                 key: const ValueKey('frida'),
                 label: l10n.settingsFrida,
@@ -1944,8 +1960,8 @@ class SettingsPage extends StatelessWidget {
                 label: l10n.settingsFridaPortRoll,
                 description: l10n.settingsFridaPortRollDescription,
                 value: s.fridaPortRoll,
-                // mirrors the frida switch: armed deployments carry a fixed port
-                onChanged: appState.busy || (s.armed && s.fridaEnabled)
+                // The module rejects port-policy changes for every armed deployment.
+                onChanged: appState.busy || s.armed
                     ? null
                     : (enabled) => appState.runSet(
                         'frida_port_roll',
