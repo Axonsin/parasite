@@ -475,6 +475,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (refreshAfter) await _refreshAfterMutation();
   }
+
+  /// Apply a config value to the local snapshot (the shell already persisted it).
+  /// Settings toggles use this instead of a full status round-trip: status enumerates
+  /// captures and hashes the layer, which made every toggle feel stuck.
+  void _applyConfig(String key, String value) {
+    final s = state;
+    if (s == null) return;
+    final snapshot = Map<String, dynamic>.of(s.snapshot);
+    final config = Map<String, dynamic>.of(
+      (snapshot['config'] as Map?)?.cast<String, dynamic>() ?? {},
+    );
+    config[key] = value;
+    snapshot['config'] = config;
+    state = ParasiteState.fromJson(snapshot);
+    statusError = '';
+  }
+
+  /// Set one config key; on success the toggle reflects the value immediately and the
+  /// next status read reconciles (no blocking refresh).
+  Future<void> runSet(String key, String value, String label) => run(
+    label,
+    () async {
+      final r = await Parasite.setKey(key, value);
+      if (r.ok) _applyConfig(key, value);
+      return r;
+    },
+    refreshAfter: false,
+  );
 }
 
 final appState = AppState();

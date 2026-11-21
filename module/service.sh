@@ -13,6 +13,12 @@ CONF=/data/adb/parasite/config.sh
 # catches up, so there is no boot-time wait here either.
 sh "$MODDIR/bin/rdoc.sh" layer-logs >/dev/null 2>&1
 
+# One-time upgrade step plus cache warm-up: rewrite legacy base64 catalog fields and render
+# the catalog cache in the background. Status enumerates every capture; decoding each field
+# with a process per field used to cost ~14s, and the warm-up keeps the first app refresh
+# after boot from paying the cold pass either.
+sh "$MODDIR/bin/rdoc.sh" catalog-migrate --wait >/dev/null 2>&1 &
+
 if [ "$agent" = "1" ]; then
   # The agent itself tolerates a missing app dir and picks the token up on its
   # next loop, so there is no boot-time wait here.

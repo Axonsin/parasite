@@ -1,15 +1,55 @@
 #!/system/bin/sh
 # Fixed-line metadata is data, never sourced as shell. Paths/names are base64 encoded.
 INDEX=$COLLECT_DIR/.parasite-index
-encode() { printf '%s' "$1" | base64 | tr -d '\n'; }
+# Fixed-line fields carry a one-char tag: "p:<text>" when the value is printable single-line
+# ASCII (decoded by a shell builtin, no process), "b:<base64>" otherwise. Bare base64 lines
+# are the legacy format and still decode; catalog_migrate rewrites them once at boot. The
+# tag matters: status enumerates every capture, and a base64 process per field cost ~14s
+# on a 36-capture index.
+encode() {
+  case "$1" in
+    '') printf '' ;;
+    *[![:print:]]*|' '*|*' ') printf 'b:%s' "$(printf '%s' "$1" | base64 | tr -d '\n')" ;;
+    *) printf 'p:%s' "$1" ;;
+  esac
+}
 decode() {
-  [ -n "$1" ] || return 0
+  case "$1" in
+    '') return 0 ;;
+    p:*) printf '%s' "${1#p:}" ;;
+    b:*) _decode_b64 "${1#b:}" ;;
+    *) _decode_b64 "$1" ;;  # legacy: untagged base64
+  esac
+}
+_decode_b64() {
   # A here-document feeds the decoder without a printf process or a pipeline.
   base64 -d <<EOF
 $1
 EOF
 }
 capture_signature() { file_identity "$1"; }
+# One-time upgrade step (service.sh runs it in the background): rewrite legacy bare-base64
+# fields in the tagged format so status stops paying a decoder process per field.
+catalog_migrate() {
+  _cm_migrated=0
+  for _cm_meta in "$INDEX"/*.meta; do
+    [ -f "$_cm_meta" ] || continue
+    { read -r _cm_pkg; read -r _cm_origin; read -r _cm_n; read -r _cm_p; read -r _cm_sig; read -r _cm_loc; read -r _cm_t; } < "$_cm_meta"
+    _cm_legacy=0
+    case "$_cm_n" in p:*|b:*) ;; *) [ -z "$_cm_n" ] || _cm_legacy=1 ;; esac
+    case "$_cm_p" in p:*|b:*) ;; *) [ -z "$_cm_p" ] || _cm_legacy=1 ;; esac
+    case "$_cm_t" in p:*|b:*) ;; *) [ -z "$_cm_t" ] || _cm_legacy=1 ;; esac
+    [ "$_cm_legacy" = 1 ] || continue
+    CID=${_cm_meta##*/}; CID=${CID%.meta}
+    CPKG=$_cm_pkg; CORIGIN=$_cm_origin; CSIG=$_cm_sig; CLOCATION=$_cm_loc
+    CNAME=$(decode "$_cm_n") || continue
+    CPATH=$(decode "$_cm_p") || continue
+    CTARGET=$(decode "$_cm_t") || continue
+    catalog_write && _cm_migrated=$((_cm_migrated+1))
+  done
+  [ "$_cm_migrated" = 0 ] || echo "catalog: migrated $_cm_migrated entries"
+  return 0
+}
 
 catalog_read() {
   case "$1" in ''|*[!a-f0-9]*) return 1 ;; esac
@@ -114,18 +154,48 @@ catalog_entry_json() {
     "$CID" "$(json_escape "$CNAME")" "$(json_escape "$(basename "$CPATH")")" "$CPKG" "$CORIGIN" "$CLOCATION" "$(json_escape "$CPATH")" \
     "$_ce_size" "$_ce_mtime"
 }
+# The rendered array is cached per directory-mtime key: enumerating N captures costs a stat
+# and a subshell each (~14s at 415 entries), and status is called far more often than the
+# catalog changes. Any add/remove/rename of captures or metas moves a directory mtime.
+catalog_cache_key() {
+  _cck_index=$(stat -c '%y' "$INDEX" 2>/dev/null)
+  _cck_collect=$(stat -c '%y' "$COLLECT_DIR" 2>/dev/null)
+  _cck_metas=$(ls "$INDEX"/*.meta 2>/dev/null | wc -l)
+  _cck_files=$(ls "$COLLECT_DIR"/*.rdc 2>/dev/null | wc -l)
+  printf '%s|%s|%s|%s' "$_cck_index" "$_cck_collect" "$_cck_metas" "$_cck_files"
+}
 catalog_json() {
-  _cj_sep=
-  printf '['
-  for _cj_meta in "$INDEX"/*.meta; do
-    [ -f "$_cj_meta" ] || continue
-    _cj_id=${_cj_meta##*/}; catalog_read "${_cj_id%.meta}" existing || continue
-    [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
-    _cj_entry=$(catalog_entry_json) || continue
-    printf '%s%s' "$_cj_sep" "$_cj_entry"
-    _cj_sep=,
-  done
-  printf ']'
+  _cj_cache=$DATADIR/catalog-cache.json
+  _cj_key=$(catalog_cache_key)
+  if [ -f "$_cj_cache" ] && [ "$(sed -n 1p "$_cj_cache" 2>/dev/null)" = "$_cj_key" ]; then
+    sed -n 2p "$_cj_cache"
+    return 0
+  fi
+  [ "${RDOC_CATALOG_READONLY:-}" = 1 ] || mkdir -p "$DATADIR" 2>/dev/null
+  _cj_tmp=$_cj_cache.tmp.$$
+  {
+    printf '%s\n' "$_cj_key"
+    _cj_sep=
+    printf '['
+    for _cj_meta in "$INDEX"/*.meta; do
+      [ -f "$_cj_meta" ] || continue
+      _cj_id=${_cj_meta##*/}; catalog_read "${_cj_id%.meta}" existing || continue
+      [ "$(capture_signature "$CPATH")" = "$CSIG" ] || continue
+      _cj_entry=$(catalog_entry_json) || continue
+      printf '%s%s' "$_cj_sep" "$_cj_entry"
+      _cj_sep=,
+    done
+    printf ']\n'
+  } > "$_cj_tmp" 2>/dev/null
+  if [ -s "$_cj_tmp" ]; then
+    sed -n 2p "$_cj_tmp"
+    # about promises a read-only call (its tests snapshot the tree); it sets this flag.
+    [ "${RDOC_CATALOG_READONLY:-}" = 1 ] && { rm -f "$_cj_tmp"; return 0; }
+    mv -f "$_cj_tmp" "$_cj_cache" 2>/dev/null || rm -f "$_cj_tmp"
+  else
+    rm -f "$_cj_tmp"
+    printf '[]'
+  fi
 }
 # Distinct package names the catalog has ever registered (line 1 of each meta, plaintext).
 # Lock-free on purpose: catalog_write is atomic, so a concurrent writer always leaves a

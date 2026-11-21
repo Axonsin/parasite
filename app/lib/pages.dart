@@ -1904,12 +1904,10 @@ class SettingsPage extends StatelessWidget {
                 value: s.forceDebuggable == 1,
                 onChanged: appState.busy
                     ? null
-                    : (enabled) => appState.run(
+                    : (enabled) => appState.runSet(
+                        'force_debuggable',
+                        enabled ? '1' : '0',
                         'force_debuggable = ${enabled ? 1 : 0}',
-                        () => Parasite.setKey(
-                          'force_debuggable',
-                          enabled ? '1' : '0',
-                        ),
                       ),
               ),
               SettingsToggle(
@@ -1919,12 +1917,10 @@ class SettingsPage extends StatelessWidget {
                 value: s.settingsGate == 1,
                 onChanged: appState.busy
                     ? null
-                    : (enabled) => appState.run(
+                    : (enabled) => appState.runSet(
+                        'settings_gate',
+                        enabled ? '1' : '0',
                         'settings_gate = ${enabled ? 1 : 0}',
-                        () => Parasite.setKey(
-                          'settings_gate',
-                          enabled ? '1' : '0',
-                        ),
                       ),
               ),
               SettingsToggle(
@@ -1937,12 +1933,10 @@ class SettingsPage extends StatelessWidget {
                 // the module rejects set frida while armed; grey out instead of erroring
                 onChanged: appState.busy || s.armed
                     ? null
-                    : (enabled) => appState.run(
+                    : (enabled) => appState.runSet(
+                        'frida',
+                        enabled ? '1' : '0',
                         'frida = ${enabled ? 1 : 0}',
-                        () => Parasite.setKey(
-                          'frida',
-                          enabled ? '1' : '0',
-                        ),
                       ),
               ),
               SettingsToggle(
@@ -1953,12 +1947,10 @@ class SettingsPage extends StatelessWidget {
                 // mirrors the frida switch: armed deployments carry a fixed port
                 onChanged: appState.busy || (s.armed && s.fridaEnabled)
                     ? null
-                    : (enabled) => appState.run(
+                    : (enabled) => appState.runSet(
+                        'frida_port_roll',
+                        enabled ? '1' : '0',
                         'frida_port_roll = ${enabled ? 1 : 0}',
-                        () => Parasite.setKey(
-                          'frida_port_roll',
-                          enabled ? '1' : '0',
-                        ),
                       ),
               ),
             ],

@@ -1137,6 +1137,19 @@ case "$1" in
   trigger) shift; cmd_trigger "$@" ;;
   layer) shift; cmd_layer "$@" ;;
   captures) shift; cmd_captures "$@" ;;
+  catalog-migrate)
+    shift
+    # service.sh passes --wait: storage may not be mounted yet at late_start, and both the
+    # one-time field migration and the catalog cache warm-up need the real index directory.
+    if [ "${1:-}" = --wait ]; then
+      _cm_wait=0
+      while [ ! -d "$COLLECT_DIR/.parasite-index" ] && [ "$_cm_wait" -lt 60 ]; do
+        _cm_wait=$((_cm_wait+1)); sleep 2
+      done
+    fi
+    catalog_migrate
+    catalog_json >/dev/null
+    ;;
   collect) shift; cmd_collect "$@" ;;
   layer-logs) shift; cmd_layer_logs "$@" ;;
   launch) shift; cmd_launch "$@" ;;

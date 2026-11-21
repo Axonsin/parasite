@@ -18,6 +18,9 @@ cmd_about() {
   _about_gles=$(timeout 3 dumpsys SurfaceFlinger 2>/dev/null | grep -m 1 'GLES:' | tr -d '\r\n\t')
   _about_selinux=$(getenforce 2>/dev/null | tr -d '\r\n')
   _about_kernel=$(uname -r 2>/dev/null | tr -d '\r\n')
+  # about is read-only: status normally refreshes the catalog cache file, so suppress that.
+  RDOC_CATALOG_READONLY=1
+  export RDOC_CATALOG_READONLY
   _about_status=$(cmd_status) || return 1
   cat <<EOF
 {"schema":1,"status":$_about_status,
