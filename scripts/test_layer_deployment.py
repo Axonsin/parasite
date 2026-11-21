@@ -175,11 +175,12 @@ printf '{"valid":true,"size":21}\\n'
 
     def test_gles_prop_lists_every_deployed_name(self):
         # Targets may deploy under different names via per-target compat; the EGL
-        # loader reads a comma list, so arming several targets must cover them all.
+        # loader splits this list on ':' (a comma would make one bogus filename),
+        # so arming several targets must join them with colons.
         self.run_script('target-add', 'com.example.second')
         self.run_script('compat-set', 'com.example.game', 'deployment_name', 'original')
         self.run_script('arm', 'com.example.game', 'com.example.second')
-        self.assertIn('debug.gles.layers ' + SOURCE + ',' + DEPLOYED,
+        self.assertIn('debug.gles.layers ' + SOURCE + ':' + DEPLOYED,
                       (self.root / 'props.log').read_text())
         self.control('disarm')
         gles = [line for line in (self.root / 'props.log').read_text().splitlines()

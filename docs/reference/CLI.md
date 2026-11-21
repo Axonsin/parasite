@@ -157,10 +157,30 @@ The app never calls `su` directly; every privileged operation goes through the a
 | :--- | :--- |
 | `set <key> <value>` | Change a setting in `config.sh` |
 | `set launch_activity ''` | Restore the current target's automatic launch entry |
+| `set frida 0\|1` | Also deploy the Frida gadget payload on `arm` (see below) |
 | `compat-set PKG hook_policy auto\|legacy` | Set the Hook policy for a target |
 | `compat-set PKG deployment_name parasite\|original\|khronos\|random` | Set the deployment name for a target |
 
-Settable keys: `targets`, `active_target`, `settings_gate`, `force_debuggable`, `trigger_wait`, `trigger_mode`, `agent`, `collect`, `layer_log_keep`, `overlay`, `launch_activity`. Defaults and allowed ranges are in the configuration table of [MODULE.md](MODULE.md).
+Settable keys: `targets`, `active_target`, `settings_gate`, `force_debuggable`, `trigger_wait`, `trigger_mode`, `agent`, `frida`, `collect`, `layer_log_keep`, `overlay`, `launch_activity`. Defaults and allowed ranges are in the configuration table of [MODULE.md](MODULE.md).
+
+## Frida payload
+
+`set frida 1` makes every `arm` deploy, alongside the capture layer:
+
+- `libVkLayer_ParasiteFrida.so` — a pass-through GLES/Vulkan bootstrap layer whose constructor dlopens the gadget
+- `libfrida_gadget.so` — the bundled Florida (anti-detection patched) frida-gadget 17.6.0, arm64
+- `libfrida_gadget.config.so` — listen mode on `127.0.0.1:27042`, `on_load: resume` (does not block capture)
+
+`disarm` removes all of them. The payload needs the module to be packaged with `tools/frida/` populated (`python scripts/fetch_frida_gadget.py` first); `arm` fails fast with a clear error otherwise. Connect from the PC with a version-matched client:
+
+```sh
+adb forward tcp:27042 tcp:27042
+pip install frida==17.6.0 frida-tools
+frida-ps -H 127.0.0.1:27042        # the target shows up as "Gadget"
+frida -H 127.0.0.1:27042 -l script.js Gadget
+```
+
+The gadget rides the same loader path as the capture layer (GLES via `gpu_debug_layers_gles`, Vulkan via `gpu_debug_layers`), so Vulkan-first games and GLES games are both covered; the two lists use different separators (`:` for GLES, `,` for Vulkan) — the pipeline handles this internally.
 
 ## Install repair
 

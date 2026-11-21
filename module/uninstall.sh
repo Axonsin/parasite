@@ -60,7 +60,8 @@ for pkg in $TARGETS; do
   libdir="$(dirname "$apk")/lib/arm64"
   dn=$(sed -n 's/^deployed_name=//p' "$libdir/parasite-compat.conf" 2>/dev/null | tail -1)
   case "$dn" in ''|libVkLayer_*.so) ;; *) echo 'Invalid deployment alias; recovery state retained'; failed=1; continue ;; esac
-  for name in libVkLayer_Parasite.so libVkLayer_GLES_RenderDoc.so "$dn" parasite-compat.conf parasite-layer.conf; do
+  for name in libVkLayer_Parasite.so libVkLayer_GLES_RenderDoc.so "$dn" parasite-compat.conf parasite-layer.conf \
+    libVkLayer_ParasiteFrida.so libfrida_gadget.so libfrida_gadget.config.so parasite-frida.conf; do
     [ -n "$name" ] || continue
     rm -f "$libdir/$name" && [ ! -e "$libdir/$name" ] || failed=1
   done

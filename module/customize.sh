@@ -5,6 +5,7 @@ SKIPUNZIP=0
 
 ui_print "- Parasite"
 ui_print "- 层文件: tools/libVkLayer_GLES_RenderDoc.so"
+ui_print "- Frida 载荷: tools/libVkLayer_ParasiteFrida.so + libfrida_gadget.so (set frida 1 启用)"
 ui_print "- 配置/状态: /data/adb/parasite (升级模块不会重置)"
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
@@ -51,6 +52,9 @@ collect=1
 # layer_log_keep: prune each game's leftover RenderDoc_app_*.log session logs older than this many
 # days when you disarm (and once at boot); the newest log is always kept. 0 disables pruning.
 layer_log_keep=7
+# frida: also deploy the bundled Florida frida-gadget with the capture layer (1 = yes). A
+# pass-through bootstrap layer loads it in-process; connect via adb forward tcp:27042.
+frida=0
 EOF
 fi
 

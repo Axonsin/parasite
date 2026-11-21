@@ -3,6 +3,9 @@
 local/
 __pycache__/
 *.pyc
+# Florida frida-gadget binary: fetched and hash-pinned by scripts/fetch_frida_gadget.py
+# (license review pending for redistribution; the built bootstrap layer IS tracked)
+tools/frida/libfrida_gadget.so
 
 # Flutter / Gradle build outputs (the Flutter project has its own .gitignore, but the Gradle
 # reports land outside the paths it covers)

@@ -54,6 +54,17 @@ sha256sum "$STAGE/tools/libVkLayer_GLES_RenderDoc.so" | cut -d' ' -f1 > "$STAGE/
 "$PYTHON" "$REPO/scripts/stage_build_info.py" "$REPO/tools/BUILD_INFO.json" \
   "$STAGE/tools/libVkLayer_GLES_RenderDoc.so" "$STAGE/tools/BUILD_INFO.json"
 
+# Frida payload (optional, enabled on device with: rdoc.sh set frida 1). The gadget is
+# third-party and fetched by scripts/fetch_frida_gadget.py; the bootstrap layer is built
+# from module/src/frida_bootstrap.c. Staged flat: rdoc.sh reads $MODDIR/tools/<name>.
+if [ -f "$REPO/tools/frida/libVkLayer_ParasiteFrida.so" ] && [ -f "$REPO/tools/frida/libfrida_gadget.so" ]; then
+  cp "$REPO/tools/frida/libVkLayer_ParasiteFrida.so" "$REPO/tools/frida/libfrida_gadget.so" "$STAGE/tools/"
+  sha256sum "$STAGE/tools/libfrida_gadget.so" | cut -d' ' -f1 > "$STAGE/tools/FRIDA_SHA256"
+  echo "frida payload staged (bootstrap + gadget)"
+else
+  echo "frida payload NOT staged; rdoc.sh set frida 1 will fail on device until it is" >&2
+fi
+
 # LF everywhere: a CRLF shell script/heredoc fails on device in confusing ways
 "$PYTHON" - "$STAGE" <<'PY'
 from pathlib import Path

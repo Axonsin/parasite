@@ -16,6 +16,11 @@ if(ANDROID)
   target_link_options(rdoc-control PRIVATE -static)
   add_executable(rdoc-trigger rdoc_trigger.c)
   target_link_options(rdoc-trigger PRIVATE -static)
+  # Pass-through GLES/Vulkan layer whose constructor dlopens the bundled frida
+  # gadget from the target's lib dir; copy the result to tools/frida/.
+  add_library(frida-bootstrap SHARED frida_bootstrap.c)
+  target_link_libraries(frida-bootstrap PRIVATE dl log)
+  set_target_properties(frida-bootstrap PROPERTIES PREFIX "lib" OUTPUT_NAME "VkLayer_ParasiteFrida")
   set(RENDERDOC_SOURCE "" CACHE PATH "Matching RenderDoc source checkout")
   set(RENDERDOC_LIBRARY "" CACHE FILEPATH "Matching Android capture/replay library")
   if(RENDERDOC_SOURCE AND RENDERDOC_LIBRARY)

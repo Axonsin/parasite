@@ -47,6 +47,7 @@ cmd_arm() {
   # a running reinstall replaces the app dir; a layer deployed into it now would be wiped
   repair_active && { echo 'ERROR: repair_busy: 安装修复进行中，请等待完成后再附加'; return 1; }
   layer_prepare || return 1
+  frida_prepare || return 1
   _arm_tx=$DATADIR/deployment-transaction
   recover_deployment || return 1
   mkdir -p "$_arm_tx/targets" || return 1
@@ -60,7 +61,8 @@ cmd_arm() {
     mkdir -p "$_arm_backup/files" || return 1
     printf '%s\n' "$_arm_lib" > "$_arm_backup/libdir"
     _arm_existing=$(deployed_layer "$_arm_lib")
-    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" "$_arm_lib/libVkLayer_GLES_RenderDoc.so" "$_arm_lib/libVkLayer_Parasite.so"; do
+    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" "$_arm_lib/libVkLayer_GLES_RenderDoc.so" "$_arm_lib/libVkLayer_Parasite.so" \
+      "$_arm_lib/$FRIDA_BOOTSTRAP" "$_arm_lib/$FRIDA_GADGET" "$_arm_lib/$FRIDA_GADGET_CONFIG" "$_arm_lib/$FRIDA_CONF"; do
       [ ! -f "$_arm_file" ] || cp -p "$_arm_file" "$_arm_backup/files/" || return 1
     done
   done
@@ -74,6 +76,9 @@ cmd_arm() {
     # The old implementation treated partial success as success; every target must exist.
     _arm_success=1
     for _arm_pkg in $_arm_pkgs; do deployed_layer "$(app_libdir "$_arm_pkg")" >/dev/null || _arm_success=0; done
+    if [ "$FRIDA" = 1 ]; then
+      for _arm_pkg in $_arm_pkgs; do frida_deployed "$(app_libdir "$_arm_pkg")" >/dev/null || _arm_success=0; done
+    fi
     if [ "$_arm_success" = 1 ]; then rm -rf "$_arm_tx"; return 0; fi
   fi
   deployment_rollback "$_arm_tx" && rm -rf "$_arm_tx"

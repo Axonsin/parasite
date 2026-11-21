@@ -178,6 +178,25 @@ bash scripts/build_module_zip.sh local/parasite_test.zip
 
 注意：脚本的检查列表漏了 `rdoc-layer`，但复制阶段会带上它。打包前请手工确认四个工具都在，否则可能得到一个缺少 `rdoc-layer` 的 ZIP。
 
+### 5.2.1 Frida 载荷（可选，`set frida 1` 使用）
+
+`build_module_zip.sh` 检测到 `tools/frida/` 下两个文件齐全时会把 Frida 载荷一并打进 ZIP，否则打印警告继续打包（设备上 `set frida 1` 后 `arm` 会明确报错）：
+
+- `tools/frida/libfrida_gadget.so` — Florida 17.6.0（反检测补丁版 frida-gadget，arm64）。第三方二进制，**不入 git**，先执行：
+
+  ```sh
+  python scripts/fetch_frida_gadget.py   # 下载 + 解压 + sha256 固定校验
+  ```
+
+- `tools/frida/libVkLayer_ParasiteFrida.so` — bootstrap 层，**入库**（约 7KB）。源码 `module/src/frida_bootstrap.c`，重编：
+
+  ```sh
+  clang --target=aarch64-linux-android23 -shared -fPIC -O2 -s \
+    -o tools/frida/libVkLayer_ParasiteFrida.so module/src/frida_bootstrap.c -ldl -llog
+  ```
+
+  （CMake 用户：`module/src/CMakeLists.txt` 里有同名 `frida-bootstrap` target，NDK 工具链构建后拷贝即可。）
+
 ### 5.3 ZIP 内容
 
 ```text
