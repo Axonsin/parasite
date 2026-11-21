@@ -167,17 +167,22 @@ Settable keys: `targets`, `active_target`, `settings_gate`, `force_debuggable`, 
 
 `set frida 1` makes every `arm` deploy, alongside the capture layer:
 
-- `libVkLayer_ParasiteFrida.so` — a pass-through GLES/Vulkan bootstrap layer whose constructor dlopens the gadget
-- `libfrida_gadget.so` — the bundled Florida (anti-detection patched) frida-gadget 17.6.0, arm64
-- `libfrida_gadget.config.so` — listen mode on `127.0.0.1:27042`, `on_load: resume` (does not block capture)
+- a pass-through GLES/Vulkan bootstrap layer whose constructor dlopens the gadget
+- the bundled Florida (anti-detection patched) frida-gadget 17.6.0, arm64
+- a generated listen config (`on_load: resume`, never blocks capture)
 
-`disarm` removes all of them. The payload needs the module to be packaged with `tools/frida/` populated (`python scripts/fetch_frida_gadget.py` first); `arm` fails fast with a clear error otherwise. Connect from the PC with a version-matched client:
+Every arm **rolls fresh aliases** for all three files (one hex per arm: `libVkLayer_P<hex>.so` / `librs<hex>.so`, recorded in `parasite-frida.conf`), so the target's lib dir and `/proc/<pid>/maps` never carry a fixed fingerprint. The listen port rolls too by default (`set frida_port_roll 0` pins 27042). `disarm` removes everything, including legacy fixed names from v0.14 deployments.
+
+The payload needs the module packaged with `tools/frida/` populated (`python scripts/fetch_frida_gadget.py` first); `arm` fails fast otherwise. `set frida_source` currently accepts only `bundled` — `extended`/`official` are reserved (TODO) for an external gadget .so and the unpatched upstream build.
+
+Read the live port from status before connecting; the frida keys are rejected while armed:
 
 ```sh
-adb forward tcp:27042 tcp:27042
+sh $SH status | grep -A3 '"frida"'      # "port": e.g. 27481
+adb forward tcp:27481 tcp:27481
 pip install frida==17.6.0 frida-tools
-frida-ps -H 127.0.0.1:27042        # the target shows up as "Gadget"
-frida -H 127.0.0.1:27042 -l script.js Gadget
+frida-ps -H 127.0.0.1:27481            # the target shows up as "Gadget"
+frida -H 127.0.0.1:27481 -l script.js Gadget
 ```
 
 The gadget rides the same loader path as the capture layer (GLES via `gpu_debug_layers_gles`, Vulkan via `gpu_debug_layers`), so Vulkan-first games and GLES games are both covered; the two lists use different separators (`:` for GLES, `,` for Vulkan) — the pipeline handles this internally.

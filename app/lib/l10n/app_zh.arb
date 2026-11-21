@@ -334,6 +334,11 @@
   "settingsAboutDescription": "应用、模块信息与诊断",
   "settingsAgent": "开机启动 root 代理",
   "settingsAgentDescription": "后续开机时自动启动；关闭不会停止当前正在运行的代理",
+  "settingsFrida": "附加时部署 Frida",
+  "settingsFridaDescription": "随捕获层一起部署反检测 Frida Gadget；文件名与端口每次附加随机轮换，实时端口见状态卡",
+  "settingsFridaMissingPayload": "当前模块包体未打包 Frida 载荷（请先运行 scripts/fetch_frida_gadget.py 重新打包）",
+  "settingsFridaPortRoll": "每次附加随机 Frida 端口",
+  "settingsFridaPortRollDescription": "每次附加在 27000-27999 中随机选端口；关闭则固定 27042",
   "settingsAppInfoSection": "应用信息",
   "settingsAppearance": "外观",
   "settingsAttachBehavior": "附加行为",
@@ -459,6 +464,14 @@
   "controlCaptureFrames": "截帧 {frames} 帧",
   "controlChipCaptures": "产物 {count}",
   "controlChipModule": "模块 {version}",
+  "controlChipFrida": "Frida {port}",
+  "@controlChipFrida": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
   "controlChipTrigger": "触发 {mode}",
   "controlDisarm": "解除",
   "controlDisarming": "正在解除…",

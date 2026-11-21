@@ -1927,6 +1927,40 @@ class SettingsPage extends StatelessWidget {
                         ),
                       ),
               ),
+              SettingsToggle(
+                key: const ValueKey('frida'),
+                label: l10n.settingsFrida,
+                description: s.fridaPayload
+                    ? l10n.settingsFridaDescription
+                    : l10n.settingsFridaMissingPayload,
+                value: s.fridaEnabled,
+                // the module rejects set frida while armed; grey out instead of erroring
+                onChanged: appState.busy || s.armed
+                    ? null
+                    : (enabled) => appState.run(
+                        'frida = ${enabled ? 1 : 0}',
+                        () => Parasite.setKey(
+                          'frida',
+                          enabled ? '1' : '0',
+                        ),
+                      ),
+              ),
+              SettingsToggle(
+                key: const ValueKey('frida_port_roll'),
+                label: l10n.settingsFridaPortRoll,
+                description: l10n.settingsFridaPortRollDescription,
+                value: s.fridaPortRoll,
+                // mirrors the frida switch: armed deployments carry a fixed port
+                onChanged: appState.busy || (s.armed && s.fridaEnabled)
+                    ? null
+                    : (enabled) => appState.run(
+                        'frida_port_roll = ${enabled ? 1 : 0}',
+                        () => Parasite.setKey(
+                          'frida_port_roll',
+                          enabled ? '1' : '0',
+                        ),
+                      ),
+              ),
             ],
           ),
           SettingsSection(

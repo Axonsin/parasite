@@ -2104,6 +2104,36 @@ abstract class AppLocalizations {
   /// **'Starts automatically on later boots; turning this off does not stop the running agent'**
   String get settingsAgentDescription;
 
+  /// No description provided for @settingsFrida.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy Frida on attach'**
+  String get settingsFrida;
+
+  /// No description provided for @settingsFridaDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Also deploys the anti-detection Frida gadget with the capture layer; file names and port re-roll on every attach (read the live port from the status card)'**
+  String get settingsFridaDescription;
+
+  /// No description provided for @settingsFridaMissingPayload.
+  ///
+  /// In en, this message translates to:
+  /// **'Frida payload not packaged in this module build (run scripts/fetch_frida_gadget.py and repack)'**
+  String get settingsFridaMissingPayload;
+
+  /// No description provided for @settingsFridaPortRoll.
+  ///
+  /// In en, this message translates to:
+  /// **'Random Frida port on each attach'**
+  String get settingsFridaPortRoll;
+
+  /// No description provided for @settingsFridaPortRollDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Picks a port in 27000-27999 on every attach; off pins 27042'**
+  String get settingsFridaPortRollDescription;
+
   /// No description provided for @settingsAppInfoSection.
   ///
   /// In en, this message translates to:
@@ -2853,6 +2883,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Module {version}'**
   String controlChipModule(String version);
+
+  /// No description provided for @controlChipFrida.
+  ///
+  /// In en, this message translates to:
+  /// **'Frida {port}'**
+  String controlChipFrida(String port);
 
   /// No description provided for @controlChipTrigger.
   ///

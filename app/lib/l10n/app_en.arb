@@ -684,6 +684,11 @@
   "settingsAboutDescription": "App and module info, diagnostics",
   "settingsAgent": "Start root agent on boot",
   "settingsAgentDescription": "Starts automatically on later boots; turning this off does not stop the running agent",
+  "settingsFrida": "Deploy Frida on attach",
+  "settingsFridaDescription": "Also deploys the anti-detection Frida gadget with the capture layer; file names and port re-roll on every attach (read the live port from the status card)",
+  "settingsFridaMissingPayload": "Frida payload not packaged in this module build (run scripts/fetch_frida_gadget.py and repack)",
+  "settingsFridaPortRoll": "Random Frida port on each attach",
+  "settingsFridaPortRollDescription": "Picks a port in 27000-27999 on every attach; off pins 27042",
   "settingsAppInfoSection": "App info",
   "settingsAppearance": "Appearance",
   "settingsAttachBehavior": "Attach behavior",
@@ -924,6 +929,14 @@
     }
   },
   "controlChipModule": "Module {version}",
+  "controlChipFrida": "Frida {port}",
+  "@controlChipFrida": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
   "@controlChipModule": {
     "placeholders": {
       "version": {

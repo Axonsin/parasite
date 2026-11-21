@@ -334,6 +334,11 @@
   "settingsAboutDescription": "アプリ・モジュール情報と診断",
   "settingsAgent": "起動時に root エージェントを開始",
   "settingsAgentDescription": "次回以降の起動時に自動で開始します。オフにしても実行中のエージェントは停止しません",
+  "settingsFrida": "アタッチ時に Frida を展開",
+  "settingsFridaDescription": "キャプチャレイヤーと一緒に検出回避版 Frida Gadget を展開します。ファイル名とポートはアタッチごとに変更されます（ポートはステータスカードを参照）",
+  "settingsFridaMissingPayload": "このモジュールビルドには Frida ペイロードが同梱されていません（scripts/fetch_frida_gadget.py 実行後に再パッケージしてください）",
+  "settingsFridaPortRoll": "アタッチごとにランダムポート",
+  "settingsFridaPortRollDescription": "アタッチごとに 27000-27999 からポートを選択します。オフなら 27042 固定",
   "settingsAppInfoSection": "アプリ情報",
   "settingsAppearance": "外観",
   "settingsAttachBehavior": "アタッチ時の動作",
@@ -459,6 +464,14 @@
   "controlCaptureFrames": "{frames} フレームをキャプチャ",
   "controlChipCaptures": "キャプチャ {count}",
   "controlChipModule": "モジュール {version}",
+  "controlChipFrida": "Frida {port}",
+  "@controlChipFrida": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
   "controlChipTrigger": "トリガー {mode}",
   "controlDisarm": "解除",
   "controlDisarming": "解除中…",

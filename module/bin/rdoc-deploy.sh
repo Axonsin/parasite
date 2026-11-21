@@ -61,8 +61,11 @@ cmd_arm() {
     mkdir -p "$_arm_backup/files" || return 1
     printf '%s\n' "$_arm_lib" > "$_arm_backup/libdir"
     _arm_existing=$(deployed_layer "$_arm_lib")
-    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" "$_arm_lib/libVkLayer_GLES_RenderDoc.so" "$_arm_lib/libVkLayer_Parasite.so" \
-      "$_arm_lib/$FRIDA_BOOTSTRAP" "$_arm_lib/$FRIDA_GADGET" "$_arm_lib/$FRIDA_GADGET_CONFIG" "$_arm_lib/$FRIDA_CONF"; do
+    # frida files: whatever the previous deployment recorded (rolled aliases), plus confs;
+    # the record must be read BEFORE _cmd_arm_impl removes and re-rolls the deployment
+    for _arm_file in "$_arm_existing" "$_arm_lib/parasite-layer.conf" "$_arm_lib/parasite-compat.conf" \
+      "$_arm_lib/libVkLayer_GLES_RenderDoc.so" "$_arm_lib/libVkLayer_Parasite.so" "$_arm_lib/$FRIDA_CONF" \
+      $(frida_deployed_files "$_arm_lib" | sed "s|^|$_arm_lib/|"); do
       [ ! -f "$_arm_file" ] || cp -p "$_arm_file" "$_arm_backup/files/" || return 1
     done
   done

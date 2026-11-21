@@ -75,7 +75,9 @@ target: com.Sunborn.SnqxExilium
 | `overlay` | `unset` | 1 / 0 / unset，层内文字开关 |
 | `launch_activity` | 空 | status 中返回当前应用的覆盖值，`set` 写当前应用独立配置 |
 | `agent` | `1` | 开机启动代理；当前运行状态另由 agent start/stop 控制 |
-| `frida` | `0` | `1` 时 arm 额外部署 Frida 载荷（bootstrap 层 + Florida gadget 17.6.0，listen 127.0.0.1:27042）；disarm 一并移除。详见 [CLI.md](CLI.md) 的「Frida payload」 |
+| `frida` | `0` | `1` 时 arm 额外部署 Frida 载荷;每次附加掷随机文件名（libVkLayer_P\<hex\>.so / librs\<hex\>.so），disarm 一并移除。详见 [CLI.md](CLI.md) 的「Frida payload」 |
+| `frida_port_roll` | `1` | 每次附加在 27000-27999 随机选 gadget 监听端口；`0` 固定 27042。实时端口见 status/overview 的 `frida.port` |
+| `frida_source` | `bundled` | gadget 来源；当前仅 bundled（Florida 17.6.0），extended/official 为预留（TODO）。附加状态以上三个键均拒绝修改 |
 | `layer_log_keep` | `7` | 层会话日志保留天数，0–365；`0` = 不清理。清理在解除附加与开机时执行，每个游戏目录始终保留最新一份 |
 
 `prop` 使用层的 `debug.rdoc.capturenow`；`socket` 连接抽象 Unix socket `@renderdoc_<port>`（协议 9）。流协议 chunk 64 字节对齐，握手与触发必须分开写入；详见 `src/rdoc_trigger.c`。auto 优先 socket（与悬浮窗实时路径同口径），socket 未产出且层支持属性时才回退；属性模式主要供 adb 手动截帧调试。游戏必须持续出帧。

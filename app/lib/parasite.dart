@@ -372,6 +372,11 @@ class ParasiteState {
   final String configuredOverlay;
   final String launchActivity;
   final bool agentEnabled;
+  final bool fridaEnabled;
+  final bool fridaPayload;
+  final bool fridaDeployed;
+  final int fridaPort;
+  final bool fridaPortRoll;
   final Map<String, dynamic> snapshot;
 
   const ParasiteState({
@@ -401,6 +406,11 @@ class ParasiteState {
     this.configuredOverlay = 'unset',
     this.launchActivity = '',
     this.agentEnabled = true,
+    this.fridaEnabled = false,
+    this.fridaPayload = false,
+    this.fridaDeployed = false,
+    this.fridaPort = 27042,
+    this.fridaPortRoll = true,
     this.layerLogKeep = 7,
     this.snapshot = const {},
   });
@@ -414,6 +424,7 @@ class ParasiteState {
       ...snapshot,
       'armed': control['armed'],
       'targets': control['targets'],
+      if (control['frida'] is Map) 'frida': control['frida'],
       if (control['layer_selection'] is Map) 'layer_selection': control['layer_selection'],
       if (control['compatibility'] is Map)
         'compatibility': control['compatibility'],
@@ -448,6 +459,7 @@ class ParasiteState {
     final layer = (j['layer'] as Map?)?.cast<String, dynamic>() ?? {};
     final mod = (j['module'] as Map?)?.cast<String, dynamic>() ?? {};
     final props = (j['props'] as Map?)?.cast<String, dynamic>() ?? {};
+    final frida = (j['frida'] as Map?)?.cast<String, dynamic>() ?? {};
     int asInt(dynamic v) =>
         v == null ? 0 : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
     String asStr(dynamic v) => v == null ? '' : '$v';
@@ -463,6 +475,11 @@ class ParasiteState {
       configuredOverlay: cfg['overlay'] as String? ?? 'unset',
       launchActivity: asStr(cfg['launch_activity']),
       agentEnabled: asInt(cfg['agent'] ?? 1) == 1,
+      fridaEnabled: asInt(cfg['frida'] ?? frida['enabled'] ?? 0) == 1,
+      fridaPayload: (frida['payload'] as bool?) ?? false,
+      fridaDeployed: (frida['deployed'] as bool?) ?? false,
+      fridaPort: asInt(frida['port'] ?? 27042) == 0 ? 27042 : asInt(frida['port']),
+      fridaPortRoll: asInt(cfg['frida_port_roll'] ?? 1) == 1,
       settingsGate: asInt(cfg['settings_gate']),
       forceDebuggable: asInt(cfg['force_debuggable']),
       triggerMode: asStr(cfg['trigger_mode']),

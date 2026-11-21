@@ -1,8 +1,9 @@
-"""Exercise the frida payload option through the real shell control API."""
+"""Exercise the frida payload (rolled aliases + port) through the real shell control API."""
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -13,7 +14,6 @@ SOURCE = 'libVkLayer_GLES_RenderDoc.so'
 DEPLOYED = 'libVkLayer_Parasite.so'
 BOOTSTRAP = 'libVkLayer_ParasiteFrida.so'
 GADGET = 'libfrida_gadget.so'
-GADGET_CONFIG = 'libfrida_gadget.config.so'
 FRIDA_CONF = 'parasite-frida.conf'
 
 
@@ -78,43 +78,110 @@ printf '{"valid":true,"size":21}\\n'
     def control(self, command):
         return json.loads(self.run_script('control', command).stdout)
 
+    def frida_conf(self):
+        lines = (self.lib / FRIDA_CONF).read_text().splitlines()
+        return dict(l.split('=', 1) for l in lines if '=' in l)
+
+    def arm_frida(self):
+        self.run_script('set', 'frida', '1')
+        return self.control('arm')['state']
+
     def test_disabled_frida_keeps_plain_deployment(self):
-        state = self.control('arm')
-        self.assertTrue(state['state']['armed'])
-        self.assertFalse(state['state']['frida']['deployed'])
-        for name in (BOOTSTRAP, GADGET, GADGET_CONFIG, FRIDA_CONF):
+        state = self.control('arm')['state']
+        self.assertTrue(state['armed'])
+        self.assertFalse(state['frida']['deployed'])
+        for name in (BOOTSTRAP, GADGET, FRIDA_CONF):
             self.assertFalse((self.lib / name).exists(), name)
+        self.assertEqual([p.name for p in self.lib.iterdir() if 'rs' in p.name or 'P' in p.name],
+                         [DEPLOYED])
         settings = (self.root / 'settings.log').read_text()
         self.assertIn('put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture', settings)
-        self.assertNotIn('ParasiteFrida', settings)
+        self.assertNotIn('VK_LAYER_P', settings)
 
-    def test_arm_deploys_payload_and_extends_layer_lists(self):
-        self.run_script('set', 'frida', '1')
-        state = self.control('arm')
-        self.assertTrue(state['state']['armed'])
-        self.assertTrue(state['state']['frida']['deployed'])
-        self.assertEqual((self.lib / BOOTSTRAP).read_bytes(), (self.tools / BOOTSTRAP).read_bytes())
-        self.assertEqual((self.lib / GADGET).read_bytes(), self.gadget_bytes)
-        config = (self.lib / GADGET_CONFIG).read_text()
-        self.assertIn('"port":27042', config)
-        self.assertIn('"on_load":"resume"', config)
-        record = (self.lib / FRIDA_CONF).read_text()
-        self.assertIn('bootstrap=' + BOOTSTRAP, record)
-        self.assertIn('sha256=' + hashlib.sha256(self.gadget_bytes).hexdigest(), record)
+    def test_arm_deploys_rolled_aliases_and_lists(self):
+        state = self.arm_frida()
+        self.assertTrue(state['armed'])
+        self.assertTrue(state['frida']['deployed'])
+        conf = self.frida_conf()
+        boot, gadget, config = conf['bootstrap'], conf['gadget'], conf['config']
+        self.assertRegex(boot, r'^libVkLayer_P[0-9a-f]{6}\.so$')
+        self.assertRegex(gadget, r'^librs[0-9a-f]{6}\.so$')
+        self.assertRegex(config, r'^librs[0-9a-f]{6}\.config\.so$')
+        # the shared hex ties gadget to bootstrap so the C side can derive it
+        self.assertEqual(boot[12:-3], gadget[5:-3])
+        self.assertEqual((self.lib / boot).read_bytes(), (self.tools / BOOTSTRAP).read_bytes())
+        self.assertEqual((self.lib / gadget).read_bytes(), self.gadget_bytes)
+        self.assertFalse((self.lib / BOOTSTRAP).exists())
+        self.assertFalse((self.lib / GADGET).exists())
+        port = int(conf['port'])
+        self.assertTrue(27000 <= port <= 27999, port)
+        self.assertEqual(conf['port_roll'], '1')
+        self.assertEqual(conf['sha256'], hashlib.sha256(self.gadget_bytes).hexdigest())
+        config_text = (self.lib / config).read_text()
+        self.assertIn(f'"port":{port}', config_text)
+        self.assertIn('"on_load":"resume"', config_text)
         settings = (self.root / 'settings.log').read_text()
-        self.assertIn('put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture,VK_LAYER_ParasiteFrida', settings)
-        gles = BOOTSTRAP
-        self.assertIn('put global gpu_debug_layers_gles ' + DEPLOYED + ':' + gles, settings)
+        self.assertIn('put global gpu_debug_layers VK_LAYER_RENDERDOC_Capture,VK_LAYER_P' + boot[12:-3], settings)
+        self.assertIn('put global gpu_debug_layers_gles ' + DEPLOYED + ':' + boot, settings)
         props = (self.root / 'props.log').read_text()
-        self.assertIn('debug.gles.layers ' + DEPLOYED + ':' + gles, props)
+        self.assertIn('debug.gles.layers ' + DEPLOYED + ':' + boot, props)
         status = json.loads(self.run_script('status').stdout)
         self.assertEqual(status['config']['frida'], 1)
+        self.assertEqual(status['config']['frida_port_roll'], 1)
+        self.assertEqual(status['config']['frida_source'], 'bundled')
         self.assertTrue(status['frida']['deployed'])
+        self.assertEqual(status['frida']['port'], port)
+
+    def test_second_arm_rolls_fresh_names(self):
+        self.arm_frida()
+        first = self.frida_conf()
+        self.control('disarm')
+        self.arm_frida()
+        second = self.frida_conf()
+        self.assertNotEqual(first['bootstrap'], second['bootstrap'])
+        self.assertNotEqual(first['gadget'], second['gadget'])
+        self.assertFalse((self.lib / first['bootstrap']).exists())
+        self.assertFalse((self.lib / first['gadget']).exists())
+
+    def test_port_roll_disabled_pins_default(self):
+        self.run_script('set', 'frida', '1')
+        self.run_script('set', 'frida_port_roll', '0')
+        self.control('arm')
+        conf = self.frida_conf()
+        self.assertEqual(conf['port'], '27042')
+        self.assertEqual(conf['port_roll'], '0')
+        self.assertIn('"port":27042', (self.lib / conf['config']).read_text())
+        status = json.loads(self.run_script('status').stdout)
         self.assertEqual(status['frida']['port'], 27042)
-        # disarm must leave the lib dir exactly as empty as the plain capture flow
-        self.assertTrue(self.control('disarm')['state']['frida']['enabled'])
-        self.assertFalse(state is None)
-        self.assertEqual(list(self.lib.iterdir()), [])
+
+    def test_legacy_fixed_names_are_cleaned(self):
+        (self.lib / BOOTSTRAP).write_bytes(b'legacy bootstrap')
+        (self.lib / GADGET).write_bytes(b'legacy gadget')
+        (self.lib / 'libfrida_gadget.config.so').write_bytes(b'{}')
+        self.arm_frida()
+        conf = self.frida_conf()
+        self.assertFalse((self.lib / BOOTSTRAP).exists())
+        self.assertFalse((self.lib / GADGET).exists())
+        self.assertFalse((self.lib / 'libfrida_gadget.config.so').exists())
+        self.assertTrue((self.lib / conf['bootstrap']).exists())
+
+    def test_armed_state_rejects_frida_config_changes(self):
+        self.arm_frida()
+        before = self.config.read_bytes()
+        for key, value in [('frida', '0'), ('frida_port_roll', '0'), ('frida_source', 'bundled')]:
+            result = self.run_script('set', key, value, check=False)
+            self.assertNotEqual(result.returncode, 0, key)
+            self.assertIn('请先解除附加', result.stdout)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.control('disarm')
+        self.assertIn('frida_port_roll=0', self.run_script('set', 'frida_port_roll', '0').stdout)
+
+    def test_set_validations(self):
+        before = self.config.read_bytes()
+        for key, value in [('frida', '2'), ('frida_port_roll', '2'), ('frida_source', 'official'), ('frida_source', 'extended')]:
+            self.assertNotEqual(self.run_script('set', key, value, check=False).returncode, 0, key)
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertIn('frida_source=bundled', self.run_script('set', 'frida_source', 'bundled').stdout)
 
     def test_missing_payload_fails_arm_and_rolls_back(self):
         (self.tools / GADGET).unlink()
@@ -132,18 +199,13 @@ printf '{"valid":true,"size":21}\\n'
         self.assertIn('sha256', result.stdout)
         self.assertEqual(list(self.lib.iterdir()), [])
 
-    def test_set_frida_validates_value(self):
-        before = self.config.read_bytes()
-        self.assertNotEqual(self.run_script('set', 'frida', '2', check=False).returncode, 0)
-        self.assertEqual(self.config.read_bytes(), before)
-        self.assertIn('frida=1', self.run_script('set', 'frida', '1').stdout)
-        self.assertIn("frida='1'", self.config.read_text())
+    def test_disarm_removes_everything(self):
+        self.arm_frida()
+        self.control('disarm')
+        self.assertEqual(list(self.lib.iterdir()), [])
 
     def test_uninstall_removes_frida_files(self):
-        self.run_script('set', 'frida', '1')
-        self.control('arm')
-        self.run_script('disarm')
-        self.control('arm')
+        self.arm_frida()
         self.run_script(script='uninstall.sh')
         self.assertEqual(list(self.lib.iterdir()), [])
 

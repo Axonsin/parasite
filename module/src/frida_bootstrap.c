@@ -24,19 +24,41 @@
 static void load_gadget(void) {
   Dl_info info;
   char path[4096];
-  const char *base = GADGET_SONAME;
+  char derived[64];
+  const char *base = GADGET_SONAME;  // dev fallback: legacy fixed name
+  int base_is_fallback = 1;
 
   // Absolute path preferred: resolve this layer's own directory via dladdr.
   if (dladdr((void *)&load_gadget, &info) != 0 && info.dli_fname != NULL) {
     size_t n = strlen(info.dli_fname);
-    size_t base_len = strlen("/") + strlen(GADGET_SONAME);
-    if (n + base_len < sizeof(path)) {
+    if (n < sizeof(path)) {
       memcpy(path, info.dli_fname, n + 1);
       char *slash = strrchr(path, '/');
-      if (slash != NULL) {
+      const char *fname = slash != NULL ? slash + 1 : path;
+      size_t fl = strlen(fname);
+      if (strncmp(fname, "libVkLayer_P", 12) == 0 && fl > 12 + 3 + 1) {
+        // The arm pipeline deploys this layer as libVkLayer_P<hex>.so with the gadget
+        // at librs<hex>.so beside it: derive the payload name from our own basename so
+        // no fixed name ever appears in the target's directory.
+        size_t hex_len = fl - 12 - 3;  // strip "libVkLayer_P" and ".so"
+        if (hex_len < sizeof(derived) - sizeof("librs.so")) {
+          memcpy(derived, "librs", 5);
+          memcpy(derived + 5, fname + 12, hex_len);
+          memcpy(derived + 5 + hex_len, ".so", 4);
+          if (slash != NULL) {
+            slash[1] = '\0';
+            strcat(path, derived);
+            base = path;
+          } else {
+            base = derived;
+          }
+          base_is_fallback = 0;
+        }
+      } else if (slash != NULL) {
         slash[1] = '\0';
         strcat(path, GADGET_SONAME);
         base = path;
+        base_is_fallback = 0;
       }
     }
   }
@@ -47,8 +69,8 @@ static void load_gadget(void) {
     LOGI("gadget loaded via %s", base);
   } else {
     // A plain name still resolves when the app lib dir is in the namespace
-    // search path; only worth trying after an absolute-path failure.
-    if (base != path || strcmp(base, GADGET_SONAME) == 0) {
+    // search path; only worth trying after a derived/absolute-path failure.
+    if (base_is_fallback) {
       LOGE("dlopen(%s) failed: %s", base, dlerror());
     } else {
       handle = dlopen(GADGET_SONAME, RTLD_NOW | RTLD_LOCAL);

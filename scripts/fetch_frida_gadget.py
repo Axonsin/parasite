@@ -5,6 +5,11 @@ Florida (github.com/Ylarod/Florida) rebuilds frida upstream with anti-detection
 patches. Release binaries stopped at 17.6.0 (the CI pipeline broke against the
 frida 17.7+ source restructure), so that release is the pinned source of truth.
 
+This is the "bundled" source of rdoc.sh's frida_source config. TODO(frida_source):
+extended - adopt an external gadget .so like the capture layer's extended source;
+official - fetch the unpatched upstream gadget (latest, no anti-detection patches).
+Both need a scan/record flow before frida_prepare accepts them.
+
 The artifact is third-party and deliberately not committed to git; this script
 materialises it before scripts/build_module_zip.sh runs. The sha256 below is
 pinned from the first verified download; a mismatch aborts.

@@ -76,6 +76,8 @@ TRIGGER_MODE=auto
 OVERLAY=unset
 AGENT=1
 FRIDA=0
+FRIDA_PORT_ROLL=1
+FRIDA_SOURCE=bundled
 ACTIVE_TARGET=""
 COLLECT=1
 COLLECT_WAIT=30
@@ -89,6 +91,8 @@ LAYER_LOG_KEEP=7
 [ -n "$overlay" ] && OVERLAY=$overlay
 [ -n "$agent" ] && AGENT=$agent
 [ -n "$frida" ] && FRIDA=$frida
+[ -n "$frida_port_roll" ] && FRIDA_PORT_ROLL=$frida_port_roll
+[ -n "$frida_source" ] && FRIDA_SOURCE=$frida_source
 [ -n "$active_target" ] && ACTIVE_TARGET=$active_target
 [ -n "$collect" ] && COLLECT=$collect
 [ -n "$layer_log_keep" ] && LAYER_LOG_KEEP=$(canon_number "$layer_log_keep")
@@ -155,10 +159,12 @@ ALIAS_KHRONOS=libVkLayer_khronos_validation.so
 
 # Frida payload (set frida 1): a pass-through bootstrap layer plus the Florida gadget are
 # deployed beside the capture layer; the bootstrap dlopens the gadget once the OS loader
-# maps it. The bootstrap's Vulkan layer name must match module/src/frida_bootstrap.c.
+# maps it. FRIDA_BOOTSTRAP/FRIDA_GADGET are the module tools/ artifact names; every arm
+# deploys them under rolled aliases (libVkLayer_P<hex>.so / librs<hex>.so) recorded in
+# parasite-frida.conf, so maps never carry a fixed fingerprint. The fixed names survive
+# only as the legacy v0.14 cleanup list and the C-side dev fallback.
 FRIDA_BOOTSTRAP=libVkLayer_ParasiteFrida.so
 FRIDA_GADGET=libfrida_gadget.so
-FRIDA_GADGET_CONFIG=libfrida_gadget.config.so
 FRIDA_CONF=parasite-frida.conf
 FRIDA_PORT=27042
 
@@ -186,8 +192,11 @@ deployed_layer() {
 remove_deployed_layer() {
   [ -n "$1" ] || return 1
   _dn=$(sed -n 's/^deployed_name=//p' "$1/parasite-compat.conf" 2>/dev/null | tail -1)
+  # collect the recorded frida names BEFORE the conf itself is removed below
+  _rdf_list=$(frida_deployed_files "$1")
   rm -f "$1/libVkLayer_Parasite.so" "$1/libVkLayer_GLES_RenderDoc.so" "$1/parasite-compat.conf" "$1/parasite-layer.conf" \
-    "$1/$FRIDA_BOOTSTRAP" "$1/$FRIDA_GADGET" "$1/$FRIDA_GADGET_CONFIG" "$1/$FRIDA_CONF" || return 1
+    "$1/libVkLayer_ParasiteFrida.so" "$1/libfrida_gadget.so" "$1/libfrida_gadget.config.so" "$1/$FRIDA_CONF" || return 1
+  for _rdf_name in $_rdf_list; do rm -f "$1/$_rdf_name" || return 1; done
   if [ -n "$_dn" ]; then rm -f "$1/$_dn"; fi
 }
 
@@ -202,13 +211,56 @@ frida_payload_hash_ok() {
 }
 frida_prepare() {
   [ "$FRIDA" = 1 ] || return 0
+  case "$FRIDA_SOURCE" in
+    bundled) ;;
+    # TODO(frida_source): extended - adopt an external gadget .so the way layer_source=extended
+    # adopts RenderDocCmd; official - fetch the unpatched upstream gadget. Both need a
+    # scan/record flow mirroring rdoc-layer.sh layer_resolve before arming off-module.
+    *) echo 'ERROR: frida_source 暂仅支持 bundled(TODO: extended/official)'; return 1 ;;
+  esac
   frida_payload_present || { echo "ERROR: frida payload missing in module tools/ (run scripts/fetch_frida_gadget.py, rebuild libVkLayer_ParasiteFrida.so, repack)"; return 1; }
   frida_payload_hash_ok || { echo 'ERROR: frida gadget sha256 与打包清单不匹配'; return 1; }
 }
+# One hex per arm, shared by bootstrap/gadget/config so frida_bootstrap.c can derive the
+# gadget path from its own filename; the listen port rolls with it unless pinned.
+frida_roll() {
+  _fr_hex=$(od -An -N3 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+  case "$_fr_hex" in ''|*[!0-9a-f]*) _fr_hex=fa11ed ;; esac
+  FRIDA_ALIAS_BOOTSTRAP=libVkLayer_P$_fr_hex.so
+  FRIDA_ALIAS_GADGET=librs$_fr_hex.so
+  FRIDA_ALIAS_CONFIG=librs$_fr_hex.config.so
+  if [ "$FRIDA_PORT_ROLL" = 1 ]; then
+    FRIDA_ALIAS_PORT=$((27000 + 0x$_fr_hex % 1000))
+  else
+    FRIDA_ALIAS_PORT=$FRIDA_PORT
+  fi
+}
+frida_record_value() { sed -n "s/^$2=//p" "$1/$FRIDA_CONF" 2>/dev/null | tail -1; }
+# Recorded names win; fixed names cover legacy v0.14 deployments left across upgrades.
+frida_deployed_files() {
+  [ -n "$1" ] || return 0
+  for _fdf_name in "$(frida_record_value "$1" bootstrap)" "$(frida_record_value "$1" gadget)" \
+      "$(frida_record_value "$1" config)" \
+      libVkLayer_ParasiteFrida.so libfrida_gadget.so libfrida_gadget.config.so; do
+    [ -n "$_fdf_name" ] || continue
+    [ -f "$1/$_fdf_name" ] && printf '%s\n' "$_fdf_name"
+  done
+  return 0
+}
 frida_deployed() {
   [ -n "$1" ] || return 1
-  [ -f "$1/$FRIDA_BOOTSTRAP" ] && [ -f "$1/$FRIDA_GADGET" ] || return 1
-  echo "$1/$FRIDA_BOOTSTRAP"
+  _fd_boot=$(frida_record_value "$1" bootstrap)
+  _fd_gadget=$(frida_record_value "$1" gadget)
+  if [ -n "$_fd_boot" ] && [ -f "$1/$_fd_boot" ] && [ -n "$_fd_gadget" ] && [ -f "$1/$_fd_gadget" ]; then
+    echo "$1/$_fd_boot"; return 0
+  fi
+  [ -f "$1/libVkLayer_ParasiteFrida.so" ] && [ -f "$1/libfrida_gadget.so" ] && { echo "$1/libVkLayer_ParasiteFrida.so"; return 0; }
+  return 1
+}
+# Port for status/overview: the deployed record's port while armed, else the configured default.
+frida_port_current() {
+  _fpc=$(frida_record_value "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" port)
+  printf '%s' "${_fpc:-$FRIDA_PORT}"
 }
 
 file_sha() { [ -f "$1" ] && sha256sum "$1" 2>/dev/null | cut -d' ' -f1 || echo ""; }
@@ -373,12 +425,13 @@ cmd_overview() {
   _ov_app=false
   [ -z "$(pm path com.rdcparasite.console 2>/dev/null)" ] || _ov_app=true
   cat <<EOF
-{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE"},
+{"api":$API_VERSION,"config":{"trigger_wait":$TRIGGER_WAIT,"trigger_mode":"$TRIGGER_MODE","frida":$FRIDA,"frida_port_roll":$FRIDA_PORT_ROLL},
 "module":{"version":"$(json_escape "$(sed -n 's/^version=//p' "$MODDIR/module.prop" | head -1)")","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
 "active_target":"$(json_escape "$ACTIVE_TARGET")","armed":$_ov_armed,
 "target":{"package":"$(json_escape "$ACTIVE_TARGET")","installed":$_ov_installed,"deployed":$_ov_deployed,"pid":"$_ov_pid"},
 "install":$(install_probe_json "$ACTIVE_TARGET" "$_ov_lib_active"),
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
+"frida":{"enabled":$FRIDA,"payload":$(frida_payload_present && echo true || echo false),"deployed":$(frida_deployed "$_ov_lib_active" >/dev/null && echo true || echo false),"port":$(frida_port_current)},
 "target_control":$(target_status),
 "layer_selection":$(layer_overview),
 "app":{"installed":$_ov_app}}
@@ -418,14 +471,14 @@ cmd_status() {
   cat <<EOF
 {"api":$API_VERSION,
 "module":{"dir":"$(json_escape "$MODDIR")","version":"$(grep -a '^version=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)","log_dir":"$(json_escape "$LOG_DIR_VIEW")"},
-"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"frida":$FRIDA,"settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT,"layer_log_keep":$LAYER_LOG_KEEP},
+"config":{"targets":"$(json_escape "$TARGETS")","active_target":"$(json_escape "$ACTIVE_TARGET")","overlay":"$(json_escape "$OVERLAY")","launch_activity":"$(json_escape "$(launch_override "$ACTIVE_TARGET")")","agent":$AGENT,"frida":$FRIDA,"frida_port_roll":$FRIDA_PORT_ROLL,"frida_source":"$(json_escape "$FRIDA_SOURCE")","settings_gate":$SETTINGS_GATE,"force_debuggable":$FORCE_DEBUGGABLE,"trigger_mode":"$(json_escape "$TRIGGER_MODE")","trigger_wait":$TRIGGER_WAIT,"collect":$COLLECT,"layer_log_keep":$LAYER_LOG_KEEP},
 "layer_selection":$(layer_status),
 "compatibility":$(compat_status),
 "layer":{"path":"$(json_escape "$_so")","size":${_sosize:-0},"sha256":"$_sosha","prop_trigger":$(layer_supports_prop && echo true || echo false)},
 "armed":$([ "$_armed" = 1 ] && echo true || echo false),
 "props":{"force_debuggable":"$(json_escape "$(getprop ro.force.debuggable | tr -d '\r')")","enable_gpu_debug_layers":"$(json_escape "$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')")","gpu_debug_app":"$(json_escape "$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')")","rdoc_capturenow":"$(json_escape "$(getprop debug.rdoc.capturenow | tr -d '\r')")","rdoc_overlay":"$(json_escape "$(getprop debug.rdoc.overlay | tr -d '\r')")","gles_layers":"$(json_escape "$(getprop debug.gles.layers | tr -d '\r')")"},
 "agent":{"enabled":$AGENT,"running":$(agent_running && echo true || echo false),"pid":"$(agent_pid)"},
-"frida":{"enabled":$FRIDA,"payload":$(frida_payload_present && echo true || echo false),"deployed":$(frida_deployed "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" >/dev/null && echo true || echo false),"port":$FRIDA_PORT},
+"frida":{"enabled":$FRIDA,"payload":$(frida_payload_present && echo true || echo false),"deployed":$(frida_deployed "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" >/dev/null && echo true || echo false),"port":$(frida_port_current)},
 "health":$_status_health,
 "port":$(find_port),
 "targets":[$_targets_json],
@@ -450,7 +503,7 @@ cmd_control_state() {
     _control_targets="$_control_targets{\"package\":\"$pkg\",\"installed\":$_control_installed,\"libdir\":\"$(json_escape "$_control_lib")\",\"deployed\":$_control_deployed,\"pid\":\"$(pidof "$pkg" 2>/dev/null | tr -d '\r')\"}"
   done
   cat <<EOF
-{"armed":$_control_armed,"frida":{"enabled":$FRIDA,"deployed":$(frida_deployed "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" >/dev/null && echo true || echo false)},"targets":[$_control_targets],"layer_selection":$(layer_status),
+{"armed":$_control_armed,"frida":{"enabled":$FRIDA,"deployed":$(frida_deployed "$(app_libdir "$ACTIVE_TARGET" 2>/dev/null)" >/dev/null && echo true || echo false),"port":$(frida_port_current)},"targets":[$_control_targets],"layer_selection":$(layer_status),
 "compatibility":$(compat_status),
 "props":{"force_debuggable":"$(json_escape "$(getprop ro.force.debuggable | tr -d '\r')")","enable_gpu_debug_layers":"$(json_escape "$(settings get global enable_gpu_debug_layers 2>/dev/null | tr -d '\r')")","gpu_debug_app":"$(json_escape "$(settings get global gpu_debug_app 2>/dev/null | tr -d '\r')")","rdoc_capturenow":"$(json_escape "$(getprop debug.rdoc.capturenow | tr -d '\r')")","rdoc_overlay":"$(json_escape "$(getprop debug.rdoc.overlay | tr -d '\r')")","gles_layers":"$(json_escape "$(getprop debug.gles.layers | tr -d '\r')")"}}
 EOF
@@ -521,6 +574,8 @@ _cmd_arm_impl() {
     echo "ERROR: layer not prepared: ${_so:-<empty>}"; return 1
   fi
 
+  # roll the shared frida aliases (one hex per arm) alongside the per-target layer names
+  [ "$FRIDA" = 1 ] && frida_roll
   # roll every target's deployment name once per arm so the deployed file, the GLES
   # layer property and the recorded deployed_name all agree (random rolls fresh here)
   _roll=
@@ -574,22 +629,24 @@ _cmd_arm_impl() {
     chmod 644 "$_libdir/parasite-compat.conf"
     chcon u:object_r:apk_data_file:s0 "$_libdir/parasite-compat.conf" 2>/dev/null
     if [ "$FRIDA" = 1 ]; then
-      # bootstrap + gadget come from the module tools; the config is generated here because
-      # the gadget derives its config path from its own deployed name
-      for _fr_src in "$MODDIR/tools/$FRIDA_BOOTSTRAP" "$MODDIR/tools/$FRIDA_GADGET"; do
-        _fr_dst=$_libdir/${_fr_src##*/}
-        cp -f "$_fr_src" "$_fr_dst" || { echo "  $pkg: frida copy failed"; return 1; }
-        cmp -s "$_fr_src" "$_fr_dst" || { echo "  $pkg: frida copied bytes differ"; return 1; }
+      # bootstrap + gadget come from the module tools under rolled aliases (one hex per
+      # arm shared by all names); the config is generated here because the gadget derives
+      # its config path from its own deployed name
+      for _fr_src in "$FRIDA_BOOTSTRAP:$FRIDA_ALIAS_BOOTSTRAP" "$FRIDA_GADGET:$FRIDA_ALIAS_GADGET"; do
+        _fr_from=${_fr_src%%:*}; _fr_dst=$_libdir/${_fr_src#*:}
+        cp -f "$MODDIR/tools/$_fr_from" "$_fr_dst" || { echo "  $pkg: frida copy failed"; return 1; }
+        cmp -s "$MODDIR/tools/$_fr_from" "$_fr_dst" || { echo "  $pkg: frida copied bytes differ"; return 1; }
         chown system:system "$_fr_dst" 2>/dev/null
         chmod 644 "$_fr_dst" 2>/dev/null
         chcon u:object_r:apk_data_file:s0 "$_fr_dst" 2>/dev/null
       done
       printf '{"interaction":{"type":"listen","address":"127.0.0.1","port":%s,"on_port_conflict":"pick-next","on_load":"resume"},"runtime":"qjs"}\n' \
-        "$FRIDA_PORT" > "$_libdir/$FRIDA_GADGET_CONFIG" || return 1
-      printf 'bootstrap=%s\ngadget=%s\nsha256=%s\nport=%s\n' \
-        "$FRIDA_BOOTSTRAP" "$FRIDA_GADGET" "$(file_sha "$MODDIR/tools/$FRIDA_GADGET")" "$FRIDA_PORT" > "$_libdir/$FRIDA_CONF" || return 1
-      chmod 644 "$_libdir/$FRIDA_GADGET_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
-      chcon u:object_r:apk_data_file:s0 "$_libdir/$FRIDA_GADGET_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
+        "$FRIDA_ALIAS_PORT" > "$_libdir/$FRIDA_ALIAS_CONFIG" || return 1
+      printf 'bootstrap=%s\ngadget=%s\nconfig=%s\nsha256=%s\nport=%s\nport_roll=%s\n' \
+        "$FRIDA_ALIAS_BOOTSTRAP" "$FRIDA_ALIAS_GADGET" "$FRIDA_ALIAS_CONFIG" \
+        "$(file_sha "$MODDIR/tools/$FRIDA_GADGET")" "$FRIDA_ALIAS_PORT" "$FRIDA_PORT_ROLL" > "$_libdir/$FRIDA_CONF" || return 1
+      chmod 644 "$_libdir/$FRIDA_ALIAS_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
+      chcon u:object_r:apk_data_file:s0 "$_libdir/$FRIDA_ALIAS_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
     fi
     _state=$(ls -laZ "$_libdir/$_deploy_file" 2>/dev/null)
     case "$_state" in
@@ -610,9 +667,8 @@ _cmd_arm_impl() {
     settings put global gpu_debug_layer_app "$_list" || return 1
     _vk=VK_LAYER_RENDERDOC_Capture
     if [ "$FRIDA" = 1 ]; then
-      # the loader derives libVkLayer_<name>.so from this list; keep it in sync with
-      # FRIDA_BOOTSTRAP and LAYER_NAME in module/src/frida_bootstrap.c
-      _vk="$_vk,VK_LAYER_$(printf '%s' "$FRIDA_BOOTSTRAP" | sed 's/^libVkLayer_//; s/\.so$//')"
+      # the loader derives libVkLayer_<name>.so from this list entry
+      _vk="$_vk,VK_LAYER_$(printf '%s' "$FRIDA_ALIAS_BOOTSTRAP" | sed 's/^libVkLayer_//; s/\.so$//')"
     fi
     settings put global gpu_debug_layers "$_vk" || return 1
     # The settings above only gate GLES layering; the EGL loader reads the library
@@ -628,7 +684,7 @@ _cmd_arm_impl() {
       case ":$_gles:" in *":$_n:"*) ;; *) _gles="${_gles:+$_gles:}$_n" ;; esac
     done
     if [ "$FRIDA" = 1 ]; then
-      case ":$_gles:" in *":$FRIDA_BOOTSTRAP:"*) ;; *) _gles="${_gles:+$_gles:}$FRIDA_BOOTSTRAP" ;; esac
+      case ":$_gles:" in *":$FRIDA_ALIAS_BOOTSTRAP:"*) ;; *) _gles="${_gles:+$_gles:}$FRIDA_ALIAS_BOOTSTRAP" ;; esac
     fi
     settings put global gpu_debug_layers_gles "$_gles" || return 1
     prop_set debug.gles.layers "$_gles" || return 1
@@ -897,7 +953,7 @@ cmd_set() {
   if [ "$_k" = launch_activity ]; then cmd_launch_set "$ACTIVE_TARGET" "$_v"; return $?; fi
   case "$_v" in *"'"*|*'`'*|*'$'*|*';'*|*'"'*|*'\\'*|*'\n'*) echo 'invalid config value'; return 1 ;; esac
   case "$_k" in
-    targets|active_target) armed_any && { echo '请先解除附加'; return 1; } ;;
+    targets|active_target|frida|frida_port_roll|frida_source) armed_any && { echo '请先解除附加'; return 1; } ;;
   esac
   case "$_k" in
     targets)
@@ -931,6 +987,19 @@ cmd_set() {
       case "$_v" in
         0|1) FRIDA=$_v ;;
         *) echo "frida must be 0|1"; return 1 ;;
+      esac
+      ;;
+    frida_port_roll)
+      case "$_v" in
+        0|1) FRIDA_PORT_ROLL=$_v ;;
+        *) echo "frida_port_roll must be 0|1"; return 1 ;;
+      esac
+      ;;
+    frida_source)
+      # TODO(frida_source): accept extended|official once a source scan/record flow exists
+      case "$_v" in
+        bundled) FRIDA_SOURCE=$_v ;;
+        *) echo "frida_source must be bundled (TODO: extended|official)"; return 1 ;;
       esac
       ;;
     collect)
@@ -1010,7 +1079,9 @@ usage: rdoc.sh COMMAND [ARGS]
   layer scan|status|select           manage the capture layer source
   compat-set PKG KEY VALUE           set per-target compatibility
   packages|overlay|agent|set         discovery and module settings
-  set frida 0|1                      also deploy the frida gadget on arm
+  set frida 0|1                      also deploy the frida gadget on arm (rolled names)
+  set frida_port_roll 0|1            randomize the gadget port each arm (default 1)
+  set frida_source bundled           gadget source (TODO: extended|official)
   log [N]|layer-logs|diagnostics     logs and diagnostics
   repair start|status|cancel|cleanup repair streamed installations
   card|action|control                manager and frontend integration

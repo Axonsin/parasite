@@ -53,8 +53,14 @@ collect=1
 # days when you disarm (and once at boot); the newest log is always kept. 0 disables pruning.
 layer_log_keep=7
 # frida: also deploy the bundled Florida frida-gadget with the capture layer (1 = yes). A
-# pass-through bootstrap layer loads it in-process; connect via adb forward tcp:27042.
+# pass-through bootstrap layer loads it in-process; each arm rolls random file names, so
+# read the listen port from rdoc.sh status before adb forward.
 frida=0
+# frida_port_roll: randomize the gadget listen port on every arm, 27000-27999 (1 = yes)
+frida_port_roll=1
+# frida_source: where the gadget comes from; only bundled (Florida 17.6.0) is built today
+# (TODO: extended - external gadget so; official - unpatched upstream gadget)
+frida_source=bundled
 EOF
 fi
 

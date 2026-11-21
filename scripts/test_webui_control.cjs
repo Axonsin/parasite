@@ -7,10 +7,11 @@ const path = require('node:path');
 const html = fs.readFileSync(path.join(__dirname, '../module/webroot/index.html'), 'utf8');
 const source = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const tick = async () => { for (let i=0;i<4;i++) await new Promise(setImmediate); };
-const snapshot = (armed=false) => ({api:4, capabilities:{overview:true,fast_control:true},
+const snapshot = (armed=false, frida) => ({api:4, capabilities:{overview:true,fast_control:true},
   module:{version:'v0.5.0'}, active_target:'com.example.game', armed,
   target:{package:'com.example.game', installed:true, deployed:armed, pid:''},
-  agent:{running:true, enabled:1, pid:'123'}, app:{installed:true}});
+  agent:{running:true, enabled:1, pid:'123'}, app:{installed:true},
+  ...(frida ? {frida, config:{frida:frida.enabled, frida_port_roll:1}} : {})});
 async function app(initial=snapshot()) {
   const nodes=new Map(), requests=[], timers=new Map(), historyEntries=[];
   let timerId=0;
@@ -182,4 +183,40 @@ test('source mutation is never replayed on timeout', async()=>{
   assert.equal(a.requests.length,1);assert(a.requests[0].command.endsWith("'overview'"));
   a.respond(a.requests.shift(),state);await op;
   assert(a.element('output').textContent.includes('请求超时'));
+});
+
+test('frida badge reflects snapshot and stays unknown on old modules', async()=>{
+  const a=await app(snapshot(false,{enabled:1,payload:true,deployed:true,port:27321}));
+  assert(a.element('frida').innerHTML.includes('已部署 · 27321'));
+  const b=await app(snapshot(false,{enabled:1,payload:true,deployed:false,port:27042}));
+  assert(b.element('frida').innerHTML.includes('已启用 · 27042'));
+  const c=await app(snapshot(false,{enabled:0,payload:false,deployed:false,port:27042}));
+  assert(c.element('frida').innerHTML.includes('未启用'));
+  const d=await app((()=>{const s=snapshot();delete s.frida;return s;})());
+  assert(d.element('frida').innerHTML.includes('未知'));
+  assert(!d.element('fridaBoot').disabled);
+});
+
+test('frida toggles send set commands and refresh overview', async()=>{
+  const a=await app(snapshot(false,{enabled:0,payload:true,deployed:false,port:27042}));
+  a.element('fridaBoot').checked=true;
+  const op=a.element('fridaBoot').onchange(); await tick();
+  assert(a.requests[0].command.includes("'set' 'frida' '1'"));
+  a.respond(a.requests.shift(),{code:0,output:'frida=1'}); await tick();
+  assert(a.requests[0].command.endsWith("'overview'"));
+  a.respond(a.requests.shift(),snapshot(false,{enabled:1,payload:true,deployed:false,port:27042})); await op;
+  assert(a.element('fridaBoot').checked);
+  a.element('fridaPortRoll').checked=false;
+  const op2=a.element('fridaPortRoll').onchange(); await tick();
+  assert(a.requests[0].command.includes("'set' 'frida_port_roll' '0'"));
+  a.respond(a.requests.shift(),{code:0,output:'frida_port_roll=0'}); await tick();
+  a.respond(a.requests.shift(),snapshot(false,{enabled:1,payload:true,deployed:false,port:27042})); await op2;
+});
+
+test('frida toggles are locked while armed', async()=>{
+  const a=await app(snapshot(true,{enabled:1,payload:true,deployed:true,port:27555}));
+  assert(a.element('fridaBoot').disabled);
+  assert(a.element('fridaPortRoll').disabled);
+  assert(!a.element('fridaHint').hidden);
+  assert(a.element('frida').innerHTML.includes('已部署 · 27555'));
 });

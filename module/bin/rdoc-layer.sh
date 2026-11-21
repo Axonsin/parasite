@@ -63,7 +63,7 @@ layer_busy() {
   pid_record_alive "$TARGETDIR/worker.pid" rdoc-control && return 0
   for _lb_pkg in $TARGETS; do
     for _lb_pid in $(package_pids "$_lb_pkg"); do
-      grep -qE 'libVkLayer_(Parasite|ParasiteFrida|GLES_RenderDoc|khronos_validation|GLES_[0-9a-f]+)\.so|libfrida_gadget\.so' "/proc/$_lb_pid/maps" 2>/dev/null && return 0
+      grep -qE 'libVkLayer_(Parasite|ParasiteFrida|P[0-9a-f]+|GLES_RenderDoc|khronos_validation|GLES_[0-9a-f]+)\.so|librs[0-9a-f]+\.so|libfrida_gadget\.so' "/proc/$_lb_pid/maps" 2>/dev/null && return 0
     done
   done
   return 1

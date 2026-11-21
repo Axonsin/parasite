@@ -60,8 +60,17 @@ for pkg in $TARGETS; do
   libdir="$(dirname "$apk")/lib/arm64"
   dn=$(sed -n 's/^deployed_name=//p' "$libdir/parasite-compat.conf" 2>/dev/null | tail -1)
   case "$dn" in ''|libVkLayer_*.so) ;; *) echo 'Invalid deployment alias; recovery state retained'; failed=1; continue ;; esac
+  # frida payload: rolled aliases recorded in parasite-frida.conf; fixed names cover v0.14
+  fb=$(sed -n 's/^bootstrap=//p' "$libdir/parasite-frida.conf" 2>/dev/null | tail -1)
+  fg=$(sed -n 's/^gadget=//p' "$libdir/parasite-frida.conf" 2>/dev/null | tail -1)
+  fc=$(sed -n 's/^config=//p' "$libdir/parasite-frida.conf" 2>/dev/null | tail -1)
+  for fname in "$fb" "$fg" "$fc"; do
+    case "$fname" in ''|libVkLayer_*.so|librs*.so|librs*.config.so) ;;
+      *) echo 'Invalid frida alias; recovery state retained'; failed=1; continue 2 ;;
+    esac
+  done
   for name in libVkLayer_Parasite.so libVkLayer_GLES_RenderDoc.so "$dn" parasite-compat.conf parasite-layer.conf \
-    libVkLayer_ParasiteFrida.so libfrida_gadget.so libfrida_gadget.config.so parasite-frida.conf; do
+    libVkLayer_ParasiteFrida.so libfrida_gadget.so libfrida_gadget.config.so parasite-frida.conf "$fb" "$fg" "$fc"; do
     [ -n "$name" ] || continue
     rm -f "$libdir/$name" && [ ! -e "$libdir/$name" ] || failed=1
   done

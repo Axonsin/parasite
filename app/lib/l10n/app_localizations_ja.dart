@@ -1120,6 +1120,24 @@ class AppLocalizationsJa extends AppLocalizations {
       '次回以降の起動時に自動で開始します。オフにしても実行中のエージェントは停止しません';
 
   @override
+  String get settingsFrida => 'アタッチ時に Frida を展開';
+
+  @override
+  String get settingsFridaDescription =>
+      'キャプチャレイヤーと一緒に検出回避版 Frida Gadget を展開します。ファイル名とポートはアタッチごとに変更されます（ポートはステータスカードを参照）';
+
+  @override
+  String get settingsFridaMissingPayload =>
+      'このモジュールビルドには Frida ペイロードが同梱されていません（scripts/fetch_frida_gadget.py 実行後に再パッケージしてください）';
+
+  @override
+  String get settingsFridaPortRoll => 'アタッチごとにランダムポート';
+
+  @override
+  String get settingsFridaPortRollDescription =>
+      'アタッチごとに 27000-27999 からポートを選択します。オフなら 27042 固定';
+
+  @override
   String get settingsAppInfoSection => 'アプリ情報';
 
   @override
@@ -1535,6 +1553,11 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String controlChipModule(String version) {
     return 'モジュール $version';
+  }
+
+  @override
+  String controlChipFrida(String port) {
+    return 'Frida $port';
   }
 
   @override

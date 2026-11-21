@@ -859,6 +859,8 @@ class _StatusHeader extends StatelessWidget {
       if (s != null) (Icons.bolt_outlined, l10n.controlChipTrigger(s.triggerMode)),
       if (s != null)
         (Icons.extension_outlined, l10n.controlChipModule(s.moduleVersion)),
+      if (s != null && s.fridaEnabled && s.fridaDeployed)
+        (Icons.bug_report_outlined, l10n.controlChipFrida('${s.fridaPort}')),
       if (s != null) (Icons.api, 'API ${s.api}'),
       if (s != null)
         (

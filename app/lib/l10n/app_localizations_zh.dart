@@ -1104,6 +1104,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAgentDescription => '后续开机时自动启动；关闭不会停止当前正在运行的代理';
 
   @override
+  String get settingsFrida => '附加时部署 Frida';
+
+  @override
+  String get settingsFridaDescription =>
+      '随捕获层一起部署反检测 Frida Gadget；文件名与端口每次附加随机轮换，实时端口见状态卡';
+
+  @override
+  String get settingsFridaMissingPayload =>
+      '当前模块包体未打包 Frida 载荷（请先运行 scripts/fetch_frida_gadget.py 重新打包）';
+
+  @override
+  String get settingsFridaPortRoll => '每次附加随机 Frida 端口';
+
+  @override
+  String get settingsFridaPortRollDescription =>
+      '每次附加在 27000-27999 中随机选端口；关闭则固定 27042';
+
+  @override
   String get settingsAppInfoSection => '应用信息';
 
   @override
@@ -1516,6 +1534,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String controlChipModule(String version) {
     return '模块 $version';
+  }
+
+  @override
+  String controlChipFrida(String port) {
+    return 'Frida $port';
   }
 
   @override

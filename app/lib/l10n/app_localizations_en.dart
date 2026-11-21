@@ -1153,6 +1153,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Starts automatically on later boots; turning this off does not stop the running agent';
 
   @override
+  String get settingsFrida => 'Deploy Frida on attach';
+
+  @override
+  String get settingsFridaDescription =>
+      'Also deploys the anti-detection Frida gadget with the capture layer; file names and port re-roll on every attach (read the live port from the status card)';
+
+  @override
+  String get settingsFridaMissingPayload =>
+      'Frida payload not packaged in this module build (run scripts/fetch_frida_gadget.py and repack)';
+
+  @override
+  String get settingsFridaPortRoll => 'Random Frida port on each attach';
+
+  @override
+  String get settingsFridaPortRollDescription =>
+      'Picks a port in 27000-27999 on every attach; off pins 27042';
+
+  @override
   String get settingsAppInfoSection => 'App info';
 
   @override
@@ -1580,6 +1598,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String controlChipModule(String version) {
     return 'Module $version';
+  }
+
+  @override
+  String controlChipFrida(String port) {
+    return 'Frida $port';
   }
 
   @override
