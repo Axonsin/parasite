@@ -642,9 +642,10 @@ _cmd_arm_impl() {
       done
       printf '{"interaction":{"type":"listen","address":"127.0.0.1","port":%s,"on_port_conflict":"pick-next","on_load":"resume"},"runtime":"qjs"}\n' \
         "$FRIDA_ALIAS_PORT" > "$_libdir/$FRIDA_ALIAS_CONFIG" || return 1
-      printf 'bootstrap=%s\ngadget=%s\nconfig=%s\nsha256=%s\nport=%s\nport_roll=%s\n' \
+      printf 'bootstrap=%s\ngadget=%s\nconfig=%s\nsha256=%s\nport=%s\nport_roll=%s\npreload=%s\n' \
         "$FRIDA_ALIAS_BOOTSTRAP" "$FRIDA_ALIAS_GADGET" "$FRIDA_ALIAS_CONFIG" \
-        "$(file_sha "$MODDIR/tools/$FRIDA_GADGET")" "$FRIDA_ALIAS_PORT" "$FRIDA_PORT_ROLL" > "$_libdir/$FRIDA_CONF" || return 1
+        "$(file_sha "$MODDIR/tools/$FRIDA_GADGET")" "$FRIDA_ALIAS_PORT" "$FRIDA_PORT_ROLL" \
+        "$(compat_value "$pkg" frida_preload)" > "$_libdir/$FRIDA_CONF" || return 1
       chmod 644 "$_libdir/$FRIDA_ALIAS_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
       chcon u:object_r:apk_data_file:s0 "$_libdir/$FRIDA_ALIAS_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
       daily_log frida "armed pkg=$pkg bootstrap=$FRIDA_ALIAS_BOOTSTRAP gadget=$FRIDA_ALIAS_GADGET port=$FRIDA_ALIAS_PORT roll=$FRIDA_PORT_ROLL sha256=$(file_sha "$MODDIR/tools/$FRIDA_GADGET")"

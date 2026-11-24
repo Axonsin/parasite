@@ -160,6 +160,7 @@ The app never calls `su` directly; every privileged operation goes through the a
 | `set frida 0\|1` | Also deploy the Frida gadget payload on `arm` (see below) |
 | `compat-set PKG hook_policy auto\|legacy` | Set the Hook policy for a target |
 | `compat-set PKG deployment_name parasite\|original\|khronos\|random` | Set the deployment name for a target |
+| `compat-set PKG frida_preload LIB.so` | Preload one target library before the Frida gadget (empty value clears it) |
 
 Settable keys: `targets`, `active_target`, `settings_gate`, `force_debuggable`, `trigger_wait`, `trigger_mode`, `agent`, `frida`, `collect`, `layer_log_keep`, `overlay`, `launch_activity`. Defaults and allowed ranges are in the configuration table of [MODULE.md](MODULE.md).
 
@@ -174,6 +175,8 @@ Settable keys: `targets`, `active_target`, `settings_gate`, `force_debuggable`, 
 Every arm **rolls fresh aliases** for all three files (one hex per arm: `libVkLayer_P<hex>.so` / `librs<hex>.so`, recorded in `parasite-frida.conf`), so the target's lib dir and `/proc/<pid>/maps` never carry a fixed fingerprint. The listen port rolls too by default (`set frida_port_roll 0` pins 27042). `disarm` removes everything, including legacy fixed names from v0.14 deployments.
 
 The payload needs the module packaged with `tools/frida/` populated (`python scripts/fetch_frida_gadget.py` first); `arm` fails fast otherwise. `set frida_source` currently accepts only `bundled` — `extended`/`official` are reserved (TODO) for an external gadget .so and the unpatched upstream build.
+
+`compat-set PKG frida_preload LIB.so` records a per-target library basename in `parasite-frida.conf`. The bootstrap loads that library from the target's native lib directory **before** loading the gadget. This is intended for protected apps whose own constructors assume only one `linker64` mapping exists (for example `libmsaoaidauth.so` in `com.manjuu.promilia`). An invalid or failed preload skips only the gadget and leaves RenderDoc available. Clear the setting with `compat-set PKG frida_preload ''`.
 
 Read the live port from status before connecting; the frida keys are rejected while armed:
 

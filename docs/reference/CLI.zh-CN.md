@@ -159,6 +159,7 @@ App 不直接调用 `su`，所有特权操作都通过 agent 的私有文件请�
 | `set launch_activity ''` | 恢复当前目标的自动启动入口 |
 | `compat-set PKG hook_policy auto\|legacy` | 按目标设置 Hook 策略 |
 | `compat-set PKG deployment_name parasite\|original\|khronos\|random` | 按目标设置投送名称 |
+| `compat-set PKG frida_preload LIB.so` | 在加载 Frida gadget 前预加载一个目标库（空值清除） |
 
 可设置的键：`targets`、`active_target`、`settings_gate`、`force_debuggable`、`trigger_wait`、`trigger_mode`、`agent`、`collect`、`layer_log_keep`、`overlay`、`launch_activity`。默认值和取值范围见 [MODULE.md](MODULE.md) 的配置表。
 

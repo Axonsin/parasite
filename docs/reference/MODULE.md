@@ -10,11 +10,13 @@
 
 Flutter「设置 → 高级兼容设置」按当前目标保存 `hook_policy=auto|legacy` 与
 `deployment_name=parasite|original`，默认 `auto` / `parasite`。修改前需要解除附加，重新附加并启动生效。
+CLI 另支持 `frida_preload=<库文件名>`：每次 arm 将该目标配置写入 `parasite-frida.conf`，bootstrap 先加载目标原生 lib 目录中的这个库，再加载 Frida gadget。它用于目标库构造函数依赖单一 `linker64` 映射的兼容场景（例如 `com.manjuu.promilia` 的 `libmsaoaidauth.so`）；空值不预加载，失败时仅跳过 gadget，不影响 RenderDoc。
 传统方式跳过新增的短入口处理，仍使用原 interceptor 与 PLT/dlsym 回退，不等于禁用捕获。
 文件名策略只影响默认层；自定义 SO 保留原名。模块 tools 中的默认 SO 名称始终不变。
 
 CLI：`rdoc.sh compat-set PACKAGE hook_policy auto` 或
-`rdoc.sh compat-set PACKAGE deployment_name parasite`。配置存于
+`rdoc.sh compat-set PACKAGE deployment_name parasite`，预加载配置为
+`rdoc.sh compat-set PACKAGE frida_preload libmsaoaidauth.so`。配置存于
 `/data/adb/parasite/compat/PACKAGE`，不会作为 shell 脚本执行；更新模块保留配置。
 附加时生成应用 lib 目录中的 `parasite-compat.conf`，层在启动注册 hooks 时读取。
 

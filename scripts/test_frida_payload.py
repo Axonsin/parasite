@@ -108,6 +108,7 @@ printf '{"valid":true,"size":21}\\n'
         self.assertTrue(state['armed'])
         self.assertTrue(state['frida']['deployed'])
         conf = self.frida_conf()
+        self.assertEqual(conf['preload'], '')
         boot, gadget, config = conf['bootstrap'], conf['gadget'], conf['config']
         self.assertRegex(boot, r'^libVkLayer_P[0-9a-f]{6}\.so$')
         self.assertRegex(gadget, r'^librs[0-9a-f]{6}\.so$')
@@ -162,6 +163,23 @@ printf '{"valid":true,"size":21}\\n'
         self.assertIn('"port":27042', (self.lib / conf['config']).read_text())
         status = json.loads(self.run_script('status').stdout)
         self.assertEqual(status['frida']['port'], 27042)
+
+    def test_per_target_preload_is_recorded_and_validated(self):
+        self.run_script('compat-set', 'com.example.game', 'frida_preload', 'libmsaoaidauth.so')
+        self.arm_frida()
+        conf = self.frida_conf()
+        self.assertEqual(conf['preload'], 'libmsaoaidauth.so')
+        status = json.loads(self.run_script('status').stdout)
+        self.assertEqual(status['compatibility']['frida_preload'], 'libmsaoaidauth.so')
+        for invalid in ('../libbad.so', 'lib bad.so', 'libbad/so'):
+            result = self.run_script('compat-set', 'com.example.game', 'frida_preload', invalid,
+                                     check=False)
+            self.assertNotEqual(result.returncode, 0, invalid)
+        self.assertEqual(self.frida_conf()['preload'], 'libmsaoaidauth.so')
+        self.control('disarm')
+        self.run_script('compat-set', 'com.example.game', 'frida_preload', '')
+        self.arm_frida()
+        self.assertEqual(self.frida_conf()['preload'], '')
 
     def test_legacy_fixed_names_are_cleaned(self):
         (self.lib / BOOTSTRAP).write_bytes(b'legacy bootstrap')
