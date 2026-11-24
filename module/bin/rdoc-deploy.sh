@@ -100,6 +100,9 @@ cmd_disarm() {
     fi
     _disarm_lib=$(app_libdir "$_disarm_pkg")
     [ -n "$_disarm_lib" ] || continue
+    # audit before removal: the rolled frida names/port live only in the lib-dir conf
+    _dd_frida=$(frida_deployed_files "$_disarm_lib" 2>/dev/null | tr '\n' ' ')
+    [ -z "$_dd_frida" ] || daily_log frida "disarmed pkg=$_disarm_pkg removed=$(printf '%s' "$_dd_frida" | tr -s ' ' ' ')"
     if ! remove_deployed_layer "$_disarm_lib" || deployed_layer "$_disarm_lib" >/dev/null; then
       echo "ERROR: $_disarm_pkg removal failed"; _disarm_fail=1
     fi
