@@ -1171,6 +1171,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Picks a port in 27000-27999 on every attach; off pins 27042';
 
   @override
+  String get settingsFridaSection => 'Frida';
+
+  @override
   String get settingsAppInfoSection => 'App info';
 
   @override
@@ -1334,6 +1337,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPropTriggerSupport => 'Property trigger support';
+
+  @override
+  String get settingsRenderDocSection => 'RenderDoc';
 
   @override
   String get settingsRescanExternal => 'Rescan external source';

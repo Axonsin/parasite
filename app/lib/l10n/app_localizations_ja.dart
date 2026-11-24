@@ -1138,6 +1138,9 @@ class AppLocalizationsJa extends AppLocalizations {
       'アタッチごとに 27000-27999 からポートを選択します。オフなら 27042 固定';
 
   @override
+  String get settingsFridaSection => 'Frida';
+
+  @override
   String get settingsAppInfoSection => 'アプリ情報';
 
   @override
@@ -1295,6 +1298,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsPropTriggerSupport => 'プロパティトリガー対応';
+
+  @override
+  String get settingsRenderDocSection => 'RenderDoc';
 
   @override
   String get settingsRescanExternal => '外部提供元を再スキャン';

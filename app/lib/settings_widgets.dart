@@ -65,6 +65,43 @@ class SettingsSection extends StatelessWidget {
   }
 }
 
+/// A labelled group inside a [SettingsSection], without nesting another card.
+class SettingsSubsection extends StatelessWidget {
+  final String title;
+  final String? description;
+  final List<Widget> children;
+
+  const SettingsSubsection({
+    super.key,
+    required this.title,
+    this.description,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.md, bottom: Space.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleSmall),
+          if (description != null) ...[
+            const SizedBox(height: Space.xs),
+            Text(description!, style: theme.textTheme.bodySmall),
+          ],
+          const SizedBox(height: Space.sm),
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: Space.xs),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Let substantial controls move below their label on narrow/large-text views.
 class SettingsRow extends StatelessWidget {
   final String title;

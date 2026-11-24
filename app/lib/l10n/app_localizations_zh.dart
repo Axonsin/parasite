@@ -1122,6 +1122,9 @@ class AppLocalizationsZh extends AppLocalizations {
       '每次附加在 27000-27999 中随机选端口；关闭则固定 27042';
 
   @override
+  String get settingsFridaSection => 'Frida';
+
+  @override
   String get settingsAppInfoSection => '应用信息';
 
   @override
@@ -1276,6 +1279,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsPropTriggerSupport => '属性触发支持';
+
+  @override
+  String get settingsRenderDocSection => 'RenderDoc';
 
   @override
   String get settingsRescanExternal => '重新扫描外部来源';

@@ -2134,6 +2134,12 @@ abstract class AppLocalizations {
   /// **'Picks a port in 27000-27999 on every attach; off pins 27042'**
   String get settingsFridaPortRollDescription;
 
+  /// No description provided for @settingsFridaSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Frida'**
+  String get settingsFridaSection;
+
   /// No description provided for @settingsAppInfoSection.
   ///
   /// In en, this message translates to:
@@ -2415,6 +2421,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Property trigger support'**
   String get settingsPropTriggerSupport;
+
+  /// No description provided for @settingsRenderDocSection.
+  ///
+  /// In en, this message translates to:
+  /// **'RenderDoc'**
+  String get settingsRenderDocSection;
 
   /// No description provided for @settingsRescanExternal.
   ///

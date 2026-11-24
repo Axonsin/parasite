@@ -43,8 +43,11 @@ void main() {
         'layer_log_keep': 7,
         'force_debuggable': 1,
         'settings_gate': 1,
+        'frida': 1,
+        'frida_port_roll': 1,
         'agent': 1,
       },
+      'frida': {'payload': true},
       'compatibility': {
         'package': 'com.example.very_long_game_package_name',
         'hook_policy': 'auto',
@@ -149,10 +152,12 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await show(tester, scale: 2, dark: dark);
         for (final title in [
+          'RenderDoc',
           '截帧捕获',
           '目标应用兼容',
           '捕获层管理',
           '附加行为',
+          'Frida',
           '后台与通知',
           '应用信息',
         ]) {
@@ -172,11 +177,51 @@ void main() {
     );
   }
 
+  testWidgets('RenderDoc and Frida controls occupy separate flat sections', (
+    tester,
+  ) async {
+    await show(tester);
+    final renderDoc = find.byKey(const ValueKey('renderdoc_section'));
+    final frida = find.byKey(const ValueKey('frida_section'));
+    final renderDocControls = <Finder>[
+      find.byKey(const ValueKey('trigger_wait')),
+      find.byKey(const ValueKey('hook_policy')),
+      find.text('捕获层来源'),
+      find.byKey(const ValueKey('force_debuggable')),
+      find.byKey(const ValueKey('settings_gate')),
+    ];
+    for (final control in renderDocControls) {
+      await reach(tester, control);
+      expect(find.ancestor(of: control, matching: renderDoc), findsOneWidget);
+      expect(find.ancestor(of: control, matching: frida), findsNothing);
+      expect(
+        find.ancestor(of: control, matching: find.byType(SettingsSection)),
+        findsOneWidget,
+      );
+    }
+    for (final key in ['frida', 'frida_port_roll']) {
+      final control = find.byKey(ValueKey(key));
+      await reach(tester, control);
+      expect(find.ancestor(of: control, matching: renderDoc), findsNothing);
+      expect(find.ancestor(of: control, matching: frida), findsOneWidget);
+      expect(
+        find.ancestor(of: control, matching: find.byType(SettingsSection)),
+        findsOneWidget,
+      );
+    }
+  });
+
   testWidgets(
     'switches send the existing 0/1 configuration keys and retain state on failure',
     (tester) async {
       await show(tester);
-      for (final key in ['force_debuggable', 'settings_gate', 'agent']) {
+      for (final key in [
+        'force_debuggable',
+        'settings_gate',
+        'frida',
+        'frida_port_roll',
+        'agent',
+      ]) {
         final toggle = find.byKey(ValueKey(key));
         await reach(tester, toggle);
         final control = find.descendant(
@@ -198,20 +243,18 @@ void main() {
         expect(tester.widget<Switch>(control).value, isTrue);
       }
       failWrite = true;
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('agent')),
+      for (final key in ['frida', 'frida_port_roll', 'agent']) {
+        final toggle = find.byKey(ValueKey(key));
+        await reach(tester, toggle);
+        final control = find.descendant(
+          of: toggle,
           matching: find.byType(Switch),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<SettingsToggle>(find.byKey(const ValueKey('agent')))
-            .value,
-        isTrue,
-      );
-      expect(appState.output, contains('write rejected'));
+        );
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SettingsToggle>(toggle).value, isTrue);
+        expect(appState.output, contains('write rejected'));
+      }
     },
   );
 
@@ -353,15 +396,26 @@ void main() {
           .enabled,
       isFalse,
     );
-    await reach(tester, find.byKey(const ValueKey('force_debuggable')));
-    expect(
-      tester
-          .widget<SettingsToggle>(
-            find.byKey(const ValueKey('force_debuggable')),
-          )
-          .onChanged,
-      isNull,
-    );
+    for (final key in ['force_debuggable', 'frida', 'frida_port_roll']) {
+      final toggle = find.byKey(ValueKey(key));
+      await reach(tester, toggle);
+      expect(tester.widget<SettingsToggle>(toggle).onChanged, isNull);
+    }
+    expect(commands, isEmpty);
+  });
+
+  testWidgets('armed state locks Frida port policy even when Frida is off', (
+    tester,
+  ) async {
+    snapshot['armed'] = true;
+    (snapshot['config'] as Map)['frida'] = 0;
+    appState.state = ParasiteState.fromJson(snapshot);
+    await show(tester);
+    for (final key in ['frida', 'frida_port_roll']) {
+      final toggle = find.byKey(ValueKey(key));
+      await reach(tester, toggle);
+      expect(tester.widget<SettingsToggle>(toggle).onChanged, isNull);
+    }
     expect(commands, isEmpty);
   });
 

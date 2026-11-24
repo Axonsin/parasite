@@ -216,10 +216,10 @@ frida_prepare() {
     # TODO(frida_source): extended - adopt an external gadget .so the way layer_source=extended
     # adopts RenderDocCmd; official - fetch the unpatched upstream gadget. Both need a
     # scan/record flow mirroring rdoc-layer.sh layer_resolve before arming off-module.
-    *) echo 'ERROR: frida_source 暂仅支持 bundled(TODO: extended/official)'; return 1 ;;
+    *) echo 'ERROR: frida_source 暂仅支持 bundled(TODO: extended/official)'; daily_log frida "arm blocked reason=source-unsupported source=$FRIDA_SOURCE"; return 1 ;;
   esac
-  frida_payload_present || { echo "ERROR: frida payload missing in module tools/ (run scripts/fetch_frida_gadget.py, rebuild libVkLayer_ParasiteFrida.so, repack)"; return 1; }
-  frida_payload_hash_ok || { echo 'ERROR: frida gadget sha256 与打包清单不匹配'; return 1; }
+  frida_payload_present || { echo "ERROR: frida payload missing in module tools/ (run scripts/fetch_frida_gadget.py, rebuild libVkLayer_ParasiteFrida.so, repack)"; daily_log frida "arm blocked reason=payload-missing"; return 1; }
+  frida_payload_hash_ok || { echo 'ERROR: frida gadget sha256 与打包清单不匹配'; daily_log frida "arm blocked reason=sha-mismatch"; return 1; }
 }
 # One hex per arm, shared by bootstrap/gadget/config so frida_bootstrap.c can derive the
 # gadget path from its own filename; the listen port rolls with it unless pinned.
@@ -634,8 +634,8 @@ _cmd_arm_impl() {
       # its config path from its own deployed name
       for _fr_src in "$FRIDA_BOOTSTRAP:$FRIDA_ALIAS_BOOTSTRAP" "$FRIDA_GADGET:$FRIDA_ALIAS_GADGET"; do
         _fr_from=${_fr_src%%:*}; _fr_dst=$_libdir/${_fr_src#*:}
-        cp -f "$MODDIR/tools/$_fr_from" "$_fr_dst" || { echo "  $pkg: frida copy failed"; return 1; }
-        cmp -s "$MODDIR/tools/$_fr_from" "$_fr_dst" || { echo "  $pkg: frida copied bytes differ"; return 1; }
+        cp -f "$MODDIR/tools/$_fr_from" "$_fr_dst" || { echo "  $pkg: frida copy failed"; daily_log frida "arm failed pkg=$pkg stage=copy file=$_fr_dst"; return 1; }
+        cmp -s "$MODDIR/tools/$_fr_from" "$_fr_dst" || { echo "  $pkg: frida copied bytes differ"; daily_log frida "arm failed pkg=$pkg stage=verify file=$_fr_dst"; return 1; }
         chown system:system "$_fr_dst" 2>/dev/null
         chmod 644 "$_fr_dst" 2>/dev/null
         chcon u:object_r:apk_data_file:s0 "$_fr_dst" 2>/dev/null
@@ -647,6 +647,7 @@ _cmd_arm_impl() {
         "$(file_sha "$MODDIR/tools/$FRIDA_GADGET")" "$FRIDA_ALIAS_PORT" "$FRIDA_PORT_ROLL" > "$_libdir/$FRIDA_CONF" || return 1
       chmod 644 "$_libdir/$FRIDA_ALIAS_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
       chcon u:object_r:apk_data_file:s0 "$_libdir/$FRIDA_ALIAS_CONFIG" "$_libdir/$FRIDA_CONF" 2>/dev/null
+      daily_log frida "armed pkg=$pkg bootstrap=$FRIDA_ALIAS_BOOTSTRAP gadget=$FRIDA_ALIAS_GADGET port=$FRIDA_ALIAS_PORT roll=$FRIDA_PORT_ROLL sha256=$(file_sha "$MODDIR/tools/$FRIDA_GADGET")"
     fi
     _state=$(ls -laZ "$_libdir/$_deploy_file" 2>/dev/null)
     case "$_state" in

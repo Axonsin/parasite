@@ -82,6 +82,11 @@ printf '{"valid":true,"size":21}\\n'
         lines = (self.lib / FRIDA_CONF).read_text().splitlines()
         return dict(l.split('=', 1) for l in lines if '=' in l)
 
+    def frida_audit_log(self):
+        # the harness cannot write /data/media, so daily_log falls back to $DATADIR/logs
+        files = sorted((self.data / 'logs').glob('frida-*.log')) if (self.data / 'logs').exists() else []
+        return files[-1].read_text() if files else ''
+
     def arm_frida(self):
         self.run_script('set', 'frida', '1')
         return self.control('arm')['state']
@@ -125,6 +130,10 @@ printf '{"valid":true,"size":21}\\n'
         self.assertIn('put global gpu_debug_layers_gles ' + DEPLOYED + ':' + boot, settings)
         props = (self.root / 'props.log').read_text()
         self.assertIn('debug.gles.layers ' + DEPLOYED + ':' + boot, props)
+        audit = self.frida_audit_log()
+        self.assertIn(f'armed pkg=com.example.game bootstrap={boot}', audit)
+        self.assertIn(f'port={port}', audit)
+        self.assertIn(f'sha256={hashlib.sha256(self.gadget_bytes).hexdigest()}', audit)
         status = json.loads(self.run_script('status').stdout)
         self.assertEqual(status['config']['frida'], 1)
         self.assertEqual(status['config']['frida_port_roll'], 1)
@@ -189,6 +198,7 @@ printf '{"valid":true,"size":21}\\n'
         result = self.run_script('arm', check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('frida payload missing', result.stdout)
+        self.assertIn('arm blocked reason=payload-missing', self.frida_audit_log())
         self.assertEqual(list(self.lib.iterdir()), [])
 
     def test_hash_mismatch_fails_arm(self):
@@ -199,10 +209,15 @@ printf '{"valid":true,"size":21}\\n'
         self.assertIn('sha256', result.stdout)
         self.assertEqual(list(self.lib.iterdir()), [])
 
-    def test_disarm_removes_everything(self):
+    def test_disarm_removes_everything_and_audits(self):
         self.arm_frida()
+        conf_before = self.frida_conf()
         self.control('disarm')
         self.assertEqual(list(self.lib.iterdir()), [])
+        audit = self.frida_audit_log()
+        self.assertIn('disarmed pkg=com.example.game', audit)
+        self.assertIn(conf_before['bootstrap'], audit)
+        self.assertIn(conf_before['gadget'], audit)
 
     def test_uninstall_removes_frida_files(self):
         self.arm_frida()
