@@ -109,6 +109,9 @@ printf '{"valid":true,"size":21}\\n'
         self.assertTrue(state['frida']['deployed'])
         conf = self.frida_conf()
         self.assertEqual(conf['preload'], '')
+        # thread renaming is on unless a target opts out; code restoration is per target
+        self.assertEqual(conf['rename'], '1')
+        self.assertEqual(conf['unhook'], '0')
         boot, gadget, config = conf['bootstrap'], conf['gadget'], conf['config']
         self.assertRegex(boot, r'^libVkLayer_P[0-9a-f]{6}\.so$')
         self.assertRegex(gadget, r'^librs[0-9a-f]{6}\.so$')
@@ -180,6 +183,28 @@ printf '{"valid":true,"size":21}\\n'
         self.run_script('compat-set', 'com.example.game', 'frida_preload', '')
         self.arm_frida()
         self.assertEqual(self.frida_conf()['preload'], '')
+
+    def test_per_target_frida_trace_policy_is_recorded_and_validated(self):
+        self.run_script('compat-set', 'com.example.game', 'frida_rename', '0')
+        self.run_script('compat-set', 'com.example.game', 'frida_unhook', '20')
+        self.arm_frida()
+        conf = self.frida_conf()
+        self.assertEqual(conf['rename'], '0')
+        self.assertEqual(conf['unhook'], '20')
+        status = json.loads(self.run_script('status').stdout)
+        self.assertEqual(status['compatibility']['frida_rename'], '0')
+        self.assertEqual(status['compatibility']['frida_unhook'], '20')
+        self.control('disarm')
+        for key, invalid in (('frida_rename', '2'), ('frida_unhook', '601'), ('frida_unhook', '20s')):
+            result = self.run_script('compat-set', 'com.example.game', key, invalid, check=False)
+            self.assertNotEqual(result.returncode, 0, f'{key}={invalid}')
+        self.run_script('compat-set', 'com.example.game', 'frida_unhook', '600')
+        self.run_script('compat-set', 'com.example.game', 'frida_unhook', '')
+        self.arm_frida()
+        conf = self.frida_conf()
+        # an empty value clears the window and is recorded as 0
+        self.assertEqual(conf['unhook'], '0')
+        self.assertEqual(conf['rename'], '0')
 
     def test_legacy_fixed_names_are_cleaned(self):
         (self.lib / BOOTSTRAP).write_bytes(b'legacy bootstrap')

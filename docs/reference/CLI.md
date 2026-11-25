@@ -161,6 +161,8 @@ The app never calls `su` directly; every privileged operation goes through the a
 | `compat-set PKG hook_policy auto\|legacy` | Set the Hook policy for a target |
 | `compat-set PKG deployment_name parasite\|original\|khronos\|random` | Set the deployment name for a target |
 | `compat-set PKG frida_preload LIB.so` | Preload one target library before the Frida gadget (empty value clears it) |
+| `compat-set PKG frida_rename 0\|1` | Rename Frida's threads inside the target (default 1) |
+| `compat-set PKG frida_unhook SECONDS` | Keep Frida's hooks out of libc.so / linker64 for SECONDS after load, 0-600 (default 0) |
 
 Settable keys: `targets`, `active_target`, `settings_gate`, `force_debuggable`, `trigger_wait`, `trigger_mode`, `agent`, `frida`, `collect`, `layer_log_keep`, `overlay`, `launch_activity`. Defaults and allowed ranges are in the configuration table of [MODULE.md](MODULE.md).
 
@@ -177,6 +179,8 @@ Every arm **rolls fresh aliases** for all three files (one hex per arm: `libVkLa
 The payload needs the module packaged with `tools/frida/` populated (`python scripts/fetch_frida_gadget.py` first); `arm` fails fast otherwise. `set frida_source` currently accepts only `bundled` — `extended`/`official` are reserved (TODO) for an external gadget .so and the unpatched upstream build.
 
 `compat-set PKG frida_preload LIB.so` records a per-target library basename in `parasite-frida.conf`. The bootstrap loads that library from the target's native lib directory **before** loading the gadget. This is intended for protected apps whose own constructors assume only one `linker64` mapping exists (for example `libmsaoaidauth.so` in `com.manjuu.promilia`). An invalid or failed preload skips only the gadget and leaves RenderDoc available. Clear the setting with `compat-set PKG frida_preload ''`.
+
+Two more per-target settings cover what Frida leaves inside the process. `frida_rename` (default `1`) renames threads such as `frida-gadget`, `gmain`, `gdbus` and `gum-js-loop` to `Binder:<pid>_<n>`: security SDKs such as `libmsaoaidsec.so` read the thread names about four seconds after launch and exit the app when they find them. `frida_unhook SECONDS` (default `0`) restores the `libc.so` and `linker64` code pages that Frida patches at startup from the file on disk, for that many seconds after the gadget loads. Targets that check those files after login — `com.manjuu.promilia` needs `compat-set com.manjuu.promilia frida_unhook 20` — otherwise exit about 25 seconds in. Hooks written to those files during the window are removed as well, a script's own included.
 
 Read the live port from status before connecting; the frida keys are rejected while armed:
 

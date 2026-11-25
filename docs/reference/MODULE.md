@@ -11,6 +11,13 @@
 Flutter「设置 → 高级兼容设置」按当前目标保存 `hook_policy=auto|legacy` 与
 `deployment_name=parasite|original`，默认 `auto` / `parasite`。修改前需要解除附加，重新附加并启动生效。
 CLI 另支持 `frida_preload=<库文件名>`：每次 arm 将该目标配置写入 `parasite-frida.conf`，bootstrap 先加载目标原生 lib 目录中的这个库，再加载 Frida gadget。它用于目标库构造函数依赖单一 `linker64` 映射的兼容场景（例如 `com.manjuu.promilia` 的 `libmsaoaidauth.so`）；空值不预加载，失败时仅跳过 gadget，不影响 RenderDoc。
+
+另有两项 Frida 进程内痕迹设置，由 bootstrap 在 gadget 加载后启动的监视线程执行，同样存于 `compat/PACKAGE` 并写入 `parasite-frida.conf`：
+
+- `frida_rename=1`（默认）：把带 `frida`、`gmain`、`gdbus`、`gum-js`、`pool-ggbond` 等名字的线程改名为 `Binder:<pid>_<n>`。部分安全 SDK（如 `libmsaoaidsec.so`）在启动约 4 秒后读取各线程的 `comm`，出现这些名字即退出进程。
+- `frida_unhook=<秒>`（默认 `0`）：在 gadget 加载后的这段时间内，把 `libc.so`、`linker64` 中被改写成可写的代码页按磁盘文件还原并恢复 `r-x`。Frida 启动时会在这两个文件里留内联 hook，登录后做代码完整性检查的目标（如 `com.manjuu.promilia`）需要开启，建议 `20`。窗口期内写入这些文件的其它 hook 同样会被清除，脚本里 `Interceptor` 写入的也不例外。
+
+任一设置生效时，bootstrap 以 `RTLD_NODELETE` 把自己留在进程内：Vulkan loader 枚举完调试层即 `dlclose`，监视线程不能留在被卸载的层里。
 传统方式跳过新增的短入口处理，仍使用原 interceptor 与 PLT/dlsym 回退，不等于禁用捕获。
 文件名策略只影响默认层；自定义 SO 保留原名。模块 tools 中的默认 SO 名称始终不变。
 

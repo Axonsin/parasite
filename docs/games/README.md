@@ -9,6 +9,7 @@
 | GFL2 | `com.Sunborn.SnqxExilium` | Unity / Vulkan | 短入口与 lazy-memory 修复后场景捕获通过；同文也记录绝区零初期结论与终末地回归 | [GFL2_ZZZ_CAPTURE_COMPAT_2026-10-02.md](gfl2/GFL2_ZZZ_CAPTURE_COMPAT_2026-10-02.md) |
 | 碧蓝航线 | `com.bilibili.azurlane` | GLES | 补 `debug.gles.layers` 后 overlay 与截帧可用 | [AZURLANE_GLES_FIX_2026-10-04.md](azurlane/AZURLANE_GLES_FIX_2026-10-04.md) |
 | 异环 NTE | `com.hottagames.yh.laohu` | UE / Vulkan | 定位为 AFME SDK 构造未初始化，保留兼容守卫 | [NTE_HANDLE_AUDIT_2026-09-30.md](nte/NTE_HANDLE_AUDIT_2026-09-30.md) |
+| 蓝色星原：旅谣 | `com.manjuu.promilia` | Unity / Vulkan | Frida 线程名与 libc hook 触发两次退出，bootstrap 改名并还原后可与 RenderDoc 同时启用 | [PROMILIA_FRIDA_TRACE_CLEANUP_2026-11-25.md](promilia/PROMILIA_FRIDA_TRACE_CLEANUP_2026-11-25.md) |
 
 ## 约定
 

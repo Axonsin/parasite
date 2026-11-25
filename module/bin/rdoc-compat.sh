@@ -9,6 +9,10 @@ compat_value() {
     hook_policy:legacy|deployment_name:original|deployment_name:khronos|deployment_name:random) echo "$_cv" ;;
     hook_policy:*) echo auto ;;
     deployment_name:*) echo parasite ;;
+    frida_rename:0) echo 0 ;;
+    frida_rename:*) echo 1 ;;
+    frida_unhook:|frida_unhook:*[!0-9]*) echo 0 ;;
+    frida_unhook:*) echo "$_cv" ;;
   esac
 }
 
@@ -22,6 +26,11 @@ cmd_compat_set() {
     frida_preload:) ;;
     frida_preload:*[!A-Za-z0-9._-]*) echo 'frida_preload must be empty or a library basename'; return 1 ;;
     frida_preload:*) [ "${#_cv}" -le 128 ] || { echo 'frida_preload basename too long'; return 1; } ;;
+    frida_rename:0|frida_rename:1) ;;
+    frida_unhook:) ;;
+    frida_unhook:0|frida_unhook:00|frida_unhook:000) ;;
+    frida_unhook:[1-9]|frida_unhook:[1-9][0-9]|frida_unhook:[1-5][0-9][0-9]|frida_unhook:600) ;;
+    frida_unhook:*) echo 'frida_unhook must be 0-600 seconds'; return 1 ;;
     *) echo 'invalid compatibility policy'; return 1 ;;
   esac
   armed_any && { echo '请先解除附加，修改后重新附加并启动生效'; return 1; }
@@ -76,8 +85,9 @@ EOF
   fi
   _cs_effective=$(compat_value "$_cs_pkg" hook_policy)
   if ! layer_has short_hook; then _cs_effective=unsupported; _cs_policy=unsupported; _cs_hook=unsupported; fi
-  printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","frida_preload":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","graphics_api":"%s","pid":"%s","effective_hook_policy":"%s"}' \
+  printf '{"package":"%s","hook_policy":"%s","deployment_name":"%s","frida_preload":"%s","frida_rename":"%s","frida_unhook":"%s","deployed_file":"%s","runtime_policy":"%s","runtime_hook":"%s","engine_capture":"%s","graphics_api":"%s","pid":"%s","effective_hook_policy":"%s"}' \
     "$(json_escape "$_cs_pkg")" "$(compat_value "$_cs_pkg" hook_policy)" \
-    "$(compat_value "$_cs_pkg" deployment_name)" "$(json_escape "$(compat_value "$_cs_pkg" frida_preload)")" "$(json_escape "${_cs_path##*/}")" \
+    "$(compat_value "$_cs_pkg" deployment_name)" "$(json_escape "$(compat_value "$_cs_pkg" frida_preload)")" \
+    "$(compat_value "$_cs_pkg" frida_rename)" "$(compat_value "$_cs_pkg" frida_unhook)" "$(json_escape "${_cs_path##*/}")" \
     "$_cs_policy" "$_cs_hook" "$_cs_capture" "$_cs_api" "$_cs_pid" "$_cs_effective"
 }

@@ -4,11 +4,19 @@
 // lib dir and lists it in gpu_debug_layers / gpu_debug_layers_gles, so the OS
 // loaders dlopen it at the first vkCreateInstance / EGL context creation. Every
 // entrypoint is a pure pass-through: the layer exists only so its constructor
-// can dlopen the Florida frida-gadget living in the same directory.
+// can dlopen the Florida frida-gadget living in the same directory, after which
+// a watcher thread clears the traces Frida leaves inside the process.
+#include <dirent.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
 #include <vulkan/vk_layer.h>
 #include <vulkan/vulkan.h>
 
@@ -22,39 +30,60 @@
 
 // ---- gadget bootstrap -------------------------------------------------------
 
+// parasite-frida.conf as rdoc.sh writes it at arm time. A key the CLI did not write keeps
+// its default, so a record left by an older module version still loads.
+#define FRIDA_CONF_NAME "parasite-frida.conf"
+
+typedef struct parasite_frida_config {
+  char preload[129];
+  int rename;          // keep Frida's thread names out of /proc/self/task
+  int unhook_seconds;  // seconds to keep Frida's startup hooks out of libc.so / linker64
+} parasite_frida_config;
+
+static void load_config(const char *directory, parasite_frida_config *config) {
+  char path[4096];
+  char line[256];
+
+  config->preload[0] = '\0';
+  config->rename = 1;
+  config->unhook_seconds = 0;
+
+  int n = snprintf(path, sizeof(path), "%s" FRIDA_CONF_NAME, directory);
+  if (n < 0 || (size_t)n >= sizeof(path)) return;
+  FILE *file = fopen(path, "r");
+  if (file == NULL) return;  // No record: defaults apply.
+
+  while (fgets(line, sizeof(line), file) != NULL) {
+    if (strncmp(line, "preload=", 8) == 0) {
+      snprintf(config->preload, sizeof(config->preload), "%s", line + 8);
+    } else if (strncmp(line, "rename=", 7) == 0) {
+      config->rename = atoi(line + 7) != 0;
+    } else if (strncmp(line, "unhook=", 7) == 0) {
+      config->unhook_seconds = atoi(line + 7);
+    }
+  }
+  fclose(file);
+
+  size_t length = strlen(config->preload);
+  while (length > 0 && (config->preload[length - 1] == '\n' || config->preload[length - 1] == '\r')) {
+    config->preload[--length] = '\0';
+  }
+  if (config->unhook_seconds < 0 || config->unhook_seconds > 600) config->unhook_seconds = 0;
+}
+
 // Some protected apps inspect the linker while their own libraries construct.
 // Frida adds another linker64 mapping, so those libraries must finish first.
 // The per-target frida_preload compatibility setting names one such library.
-static int load_configured_preload(const char *directory) {
-  char config_path[4096];
-  char library_path[4096];
-  char line[256];
-  char name[129] = {0};
-
-  int n = snprintf(config_path, sizeof(config_path), "%sparasite-frida.conf", directory);
-  if (n < 0 || (size_t)n >= sizeof(config_path)) return 0;
-  FILE *config = fopen(config_path, "r");
-  if (config == NULL) return 1;  // No preload requested for this target.
-
-  while (fgets(line, sizeof(line), config) != NULL) {
-    if (strncmp(line, "preload=", 8) == 0) {
-      snprintf(name, sizeof(name), "%s", line + 8);
-      break;
-    }
-  }
-  fclose(config);
-
-  size_t length = strlen(name);
-  while (length > 0 && (name[length - 1] == '\n' || name[length - 1] == '\r')) {
-    name[--length] = '\0';
-  }
-  if (length == 0) return 1;
-  if (strchr(name, '/') != NULL || strlen(line + 8) > 128) {
+static int load_configured_preload(const parasite_frida_config *config, const char *directory) {
+  const char *name = config->preload;
+  if (name[0] == '\0') return 1;  // No preload requested for this target.
+  if (strchr(name, '/') != NULL || strlen(name) > 128) {
     LOGE("invalid frida preload library name");
     return 0;
   }
 
-  n = snprintf(library_path, sizeof(library_path), "%s%s", directory, name);
+  char library_path[4096];
+  int n = snprintf(library_path, sizeof(library_path), "%s%s", directory, name);
   if (n < 0 || (size_t)n >= sizeof(library_path)) return 0;
   void *handle = dlopen(library_path, RTLD_NOW | RTLD_LOCAL);
   if (handle == NULL) {
@@ -65,11 +94,181 @@ static int load_configured_preload(const char *directory) {
   return 1;
 }
 
+// ---- traces Frida leaves inside the process ---------------------------------
+
+// Security SDKs that recognise Frida by its thread names read /proc/self/task/*/comm a few
+// seconds after launch and exit the app. Frida names a thread once, when it creates it, and a
+// client session creates more, so a poll closes the gap without installing any hook.
+static const char *const FRIDA_THREAD_MARKERS[] = {
+    "frida", "gum-js", "gmain", "gdbus", "ggbond", "pool-g", "linjector"};
+
+static int name_exposes_frida(const char *name) {
+  char lowered[32];
+  size_t i;
+  for (i = 0; i < sizeof(lowered) - 1 && name[i] != '\0'; i++) {
+    char c = name[i];
+    lowered[i] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+  }
+  lowered[i] = '\0';
+  for (size_t m = 0; m < sizeof(FRIDA_THREAD_MARKERS) / sizeof(FRIDA_THREAD_MARKERS[0]); m++) {
+    if (strstr(lowered, FRIDA_THREAD_MARKERS[m]) != NULL) return 1;
+  }
+  return 0;
+}
+
+static int rename_exposed_threads(void) {
+  DIR *task = opendir("/proc/self/task");
+  if (task == NULL) return 0;
+  const int pid = getpid();
+  int renamed = 0;
+  struct dirent *entry;
+  while ((entry = readdir(task)) != NULL) {
+    char *end_of_digits;
+    long tid = strtol(entry->d_name, &end_of_digits, 10);
+    if (tid <= 0 || *end_of_digits != '\0') continue;
+
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/self/task/%ld/comm", tid);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) continue;  // The thread exited between readdir and open.
+    char name[32];
+    ssize_t n = read(fd, name, sizeof(name) - 1);
+    close(fd);
+    if (n <= 0) continue;
+    name[n] = '\0';
+    name[strcspn(name, "\n")] = '\0';
+    if (!name_exposes_frida(name)) continue;
+
+    fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) continue;
+    // The binder driver names its threads Binder:<pid>_<n>; comm holds 15 characters.
+    char disguise[32];
+    int length = snprintf(disguise, sizeof(disguise), "Binder:%d_%ld", pid, tid % 100);
+    ssize_t written = write(fd, disguise, (size_t)(length > 15 ? 15 : length));
+    close(fd);
+    if (written <= 0) continue;
+    renamed++;
+    if (renamed <= 8) LOGI("renamed thread %ld (%s)", tid, name);
+  }
+  closedir(task);
+  return renamed;
+}
+
+// Frida's agent patches a handful of libc.so and linker64 functions when it starts and
+// leaves those code pages writable. Protected apps compare that text with the file on disk
+// once the account login completes and take the app down as hooked. The gadget installs the
+// hooks once, during its own startup, so restoring the pages from the file for a while after
+// load removes them. The functions keep their original code, which costs only Frida's signal
+// and module-load notifications. Anything else that patches those files before the window
+// closes is removed as well, Frida's own Interceptor hooks included.
+static const char *const UNHOOK_FILES[] = {"libc.so", "linker64"};
+
+static size_t restore_hooked_pages(const char *basename) {
+  FILE *maps = fopen("/proc/self/maps", "r");
+  if (maps == NULL) return 0;
+  const long page_size = sysconf(_SC_PAGESIZE);
+  static unsigned char original[16384];  // Largest page size Android ships.
+  char line[4096 + 96];
+  unsigned long last_start = 0;
+  size_t restored = 0;
+  while (fgets(line, sizeof(line), maps) != NULL) {
+    unsigned long start, end, offset;
+    char perms[5];
+    int consumed = 0;
+    if (sscanf(line, "%lx-%lx %4s %lx %*s %*s %n", &start, &end, perms, &offset, &consumed) != 4) {
+      continue;
+    }
+    if (perms[1] != 'w' || perms[2] != 'x') continue;  // Only patched code is writable.
+    char *path = line + consumed;
+    size_t length = strlen(path);
+    while (length > 0 && (path[length - 1] == '\n' || path[length - 1] == '\r')) path[--length] = '\0';
+    const char *name = strrchr(path, '/');
+    if (name == NULL || strcmp(name + 1, basename) != 0) continue;
+    if (start == last_start) continue;  // A file mapped through two namespaces is listed twice.
+    last_start = start;
+
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) continue;
+    for (unsigned long at = start; at < end && page_size > 0 && page_size <= (long)sizeof(original);
+         at += (unsigned long)page_size) {
+      size_t size = end - at < (unsigned long)page_size ? (size_t)(end - at) : (size_t)page_size;
+      if (pread(fd, original, size, (off_t)(offset + (at - start))) != (ssize_t)size) break;
+      if (memcmp((const void *)at, original, size) == 0) continue;
+      if (mprotect((void *)at, size, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) break;
+      memcpy((void *)at, original, size);
+      __builtin___clear_cache((char *)at, (char *)at + size);
+      restored += size;
+    }
+    close(fd);
+    // Writable file-backed code is a signature of its own; text is read + execute.
+    mprotect((void *)start, end - start, PROT_READ | PROT_EXEC);
+  }
+  fclose(maps);
+  return restored;
+}
+
+static int64_t monotonic_milliseconds(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static void *parasite_frida_watch(void *argument) {
+  parasite_frida_config config = *(const parasite_frida_config *)argument;
+  // A new thread inherits its creator's name, which here is one of the app's own threads.
+  char name[16];
+  snprintf(name, sizeof(name), "Thread-%d", gettid() % 100000);
+  pthread_setname_np(pthread_self(), name);
+
+  const int64_t started = monotonic_milliseconds();
+  for (;;) {
+    int64_t elapsed = monotonic_milliseconds() - started;
+    int running = 0;
+    if (config.rename) {
+      running = 1;
+      rename_exposed_threads();
+    }
+    if (config.unhook_seconds > 0 && elapsed < (int64_t)config.unhook_seconds * 1000) {
+      running = 1;
+      size_t restored = 0;
+      for (size_t i = 0; i < sizeof(UNHOOK_FILES) / sizeof(UNHOOK_FILES[0]); i++) {
+        restored += restore_hooked_pages(UNHOOK_FILES[i]);
+      }
+      if (restored != 0) LOGI("restored %zu bytes of Frida-patched code", restored);
+    }
+    if (!running) break;
+    // New threads show up mostly during startup; afterwards a slow poll is enough.
+    struct timespec pause = {0, (elapsed < 30000 ? 200 : 2000) * 1000L * 1000L};
+    nanosleep(&pause, NULL);
+  }
+  return NULL;
+}
+
+// The Vulkan loader closes a debug layer once it has enumerated it, and the linker then
+// unmaps the library along with anything its constructor left running in it. A watcher that
+// outlives the constructor needs the layer to stay.
+static int pin_self(const char *path) {
+  void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE);
+  if (handle == NULL) {
+    LOGE("dlopen(%s, RTLD_NODELETE) failed: %s", path, dlerror());
+    return 0;
+  }
+  return 1;
+}
+
+static void start_watcher(const parasite_frida_config *config) {
+  static parasite_frida_config watched;  // The thread outlives this stack frame.
+  watched = *config;
+  pthread_t thread;
+  if (pthread_create(&thread, NULL, parasite_frida_watch, &watched) == 0) pthread_detach(thread);
+}
+
 static void load_gadget(void) {
   Dl_info info;
   char path[4096];
   char derived[64];
   const char *base = GADGET_SONAME;  // dev fallback: legacy fixed name
+  char self[4096] = "";  // This layer's own path, for pin_self().
   int base_is_fallback = 1;
 
   // Absolute path preferred: resolve this layer's own directory via dladdr.
@@ -77,6 +276,7 @@ static void load_gadget(void) {
     size_t n = strlen(info.dli_fname);
     if (n < sizeof(path)) {
       memcpy(path, info.dli_fname, n + 1);
+      memcpy(self, info.dli_fname, n + 1);
       char *slash = strrchr(path, '/');
       const char *fname = slash != NULL ? slash + 1 : path;
       size_t fl = strlen(fname);
@@ -107,6 +307,8 @@ static void load_gadget(void) {
     }
   }
 
+  parasite_frida_config config;
+  load_config("", &config);  // Defaults, unless a deployed directory is known below.
   // Preserve the protected library's constructor order before Frida adds its
   // own linker mapping. A preload failure skips only the gadget, not RenderDoc.
   if (!base_is_fallback) {
@@ -116,13 +318,15 @@ static void load_gadget(void) {
     char *slash = strrchr(directory, '/');
     if (slash != NULL) {
       slash[1] = '\0';
-      if (!load_configured_preload(directory)) return;
+      load_config(directory, &config);
+      if (!load_configured_preload(&config, directory)) return;
     }
   }
 
   // The gadget starts itself from its constructor; nothing else to do here.
   void *handle = dlopen(base, RTLD_NOW | RTLD_LOCAL);
-  if (handle != NULL) {
+  int loaded = handle != NULL;
+  if (loaded) {
     LOGI("gadget loaded via %s", base);
   } else {
     // A plain name still resolves when the app lib dir is in the namespace
@@ -131,12 +335,21 @@ static void load_gadget(void) {
       LOGE("dlopen(%s) failed: %s", base, dlerror());
     } else {
       handle = dlopen(GADGET_SONAME, RTLD_NOW | RTLD_LOCAL);
-      if (handle != NULL)
+      loaded = handle != NULL;
+      if (loaded)
         LOGI("gadget loaded via namespace search");
       else
         LOGE("dlopen(%s) failed: %s", GADGET_SONAME, dlerror());
     }
   }
+  if (!loaded) return;
+  if (!config.rename && config.unhook_seconds <= 0) return;
+  // Nothing may run from this layer once the loader has dropped it.
+  if (self[0] == '\0' || !pin_self(self)) {
+    LOGE("layer not pinned; thread renaming and code restoration stay off");
+    return;
+  }
+  start_watcher(&config);
 }
 
 __attribute__((constructor)) static void parasite_frida_ctor(void) {
@@ -146,8 +359,6 @@ __attribute__((constructor)) static void parasite_frida_ctor(void) {
 }
 
 // ---- Vulkan layer interface (pass-through) ----------------------------------
-
-#include <stdlib.h>
 
 // Dispatchable Vulkan handles start with the loader's dispatch-table pointer.
 // Keying by that pointer also finds the owning instance from a VkPhysicalDevice.

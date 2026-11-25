@@ -188,7 +188,7 @@ bash scripts/build_module_zip.sh local/parasite_test.zip
   python scripts/fetch_frida_gadget.py   # 下载 + 解压 + sha256 固定校验
   ```
 
-- `tools/frida/libVkLayer_ParasiteFrida.so` — bootstrap 层，**入库**（约 7KB）。源码 `module/src/frida_bootstrap.c`，重编：
+- `tools/frida/libVkLayer_ParasiteFrida.so` — bootstrap 层，**入库**（约 17KB）。源码 `module/src/frida_bootstrap.c`，重编：
 
   ```sh
   clang --target=aarch64-linux-android23 -shared -fPIC -O2 -s \
