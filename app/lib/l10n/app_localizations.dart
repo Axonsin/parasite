@@ -418,6 +418,72 @@ abstract class AppLocalizations {
   /// **'Target process'**
   String get compatTargetProcess;
 
+  /// No description provided for @compatFridaSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Frida compatibility'**
+  String get compatFridaSectionTitle;
+
+  /// No description provided for @compatFridaSectionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings are saved per target app and apply after re-attaching and launching'**
+  String get compatFridaSectionDescription;
+
+  /// No description provided for @compatFridaRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename Frida threads'**
+  String get compatFridaRenameTitle;
+
+  /// No description provided for @compatFridaRenameOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On (recommended)'**
+  String get compatFridaRenameOn;
+
+  /// No description provided for @compatFridaRenameOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get compatFridaRenameOff;
+
+  /// No description provided for @compatFridaUnhookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Frida\'s libc hooks after load (0 = off)'**
+  String get compatFridaUnhookTitle;
+
+  /// No description provided for @compatFridaUnhookInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number of seconds from 0 to 600'**
+  String get compatFridaUnhookInvalid;
+
+  /// No description provided for @compatFridaPreloadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preload a target library before the gadget'**
+  String get compatFridaPreloadTitle;
+
+  /// No description provided for @compatFridaPreloadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'none'**
+  String get compatFridaPreloadHint;
+
+  /// No description provided for @compatFridaPreloadInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Library basename only: letters, digits, . _ -, up to 128 characters'**
+  String get compatFridaPreloadInvalid;
+
+  /// No description provided for @compatFridaUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This module version does not support these settings; update the module'**
+  String get compatFridaUnsupported;
+
   /// No description provided for @launchActivityLabel.
   ///
   /// In en, this message translates to:

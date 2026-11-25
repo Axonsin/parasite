@@ -180,6 +180,41 @@ class AppLocalizationsJa extends AppLocalizations {
   String get compatTargetProcess => 'ターゲットプロセス';
 
   @override
+  String get compatFridaSectionTitle => 'Frida の互換性';
+
+  @override
+  String get compatFridaSectionDescription =>
+      '設定はターゲットアプリごとに保存され、再アタッチして起動すると反映されます';
+
+  @override
+  String get compatFridaRenameTitle => 'Frida のスレッド名を変更';
+
+  @override
+  String get compatFridaRenameOn => '有効（推奨）';
+
+  @override
+  String get compatFridaRenameOff => '無効';
+
+  @override
+  String get compatFridaUnhookTitle =>
+      '読み込み後に Frida が libc に置いた hook を除去（0 で無効）';
+
+  @override
+  String get compatFridaUnhookInvalid => '0〜600 の秒数を入力してください';
+
+  @override
+  String get compatFridaPreloadTitle => 'gadget の前に対象ライブラリを先読み';
+
+  @override
+  String get compatFridaPreloadHint => '先読みしない';
+
+  @override
+  String get compatFridaPreloadInvalid => 'ライブラリのファイル名のみ（英数字、. _ -、最大 128 文字）';
+
+  @override
+  String get compatFridaUnsupported => 'このモジュールはこの設定に対応していません。モジュールを更新してください';
+
+  @override
   String get launchActivityLabel => '起動 Activity';
 
   @override

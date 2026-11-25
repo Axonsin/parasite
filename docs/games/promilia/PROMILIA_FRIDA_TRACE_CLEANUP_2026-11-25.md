@@ -36,6 +36,8 @@ rdoc.sh compat-set com.manjuu.promilia frida_preload libmsaoaidauth.so   # 原�
 rdoc.sh compat-set com.manjuu.promilia frida_unhook 20
 ```
 
+App 里对应「设置 → Frida → Frida 兼容」，三项都可在那里设置。
+
 ## 验证
 
 `set frida 1` + `arm` + `launch`，RenderDoc 捕获层与 Frida（listen 模式）同时投送：

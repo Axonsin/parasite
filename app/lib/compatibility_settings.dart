@@ -1,8 +1,48 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'l10n/app_localizations.dart';
 import 'settings_widgets.dart';
 import 'theme.dart';
+
+/// Shown while a disarmed edit waits for the next arm to apply it.
+Widget _pendingNotice(BuildContext context, AppLocalizations l10n) {
+  return Container(
+    width: double.infinity,
+    margin: const EdgeInsets.symmetric(vertical: Space.xs),
+    padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.errorContainer,
+      borderRadius: Radii.controlBorder,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.info_outline,
+          size: 16,
+          color: Theme.of(context).colorScheme.onErrorContainer,
+        ),
+        const SizedBox(width: Space.sm),
+        Expanded(
+          child: Text(
+            l10n.compatPendingWarning,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onErrorContainer,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Stands in for the controls while armed: the module rejects edits then.
+Widget _lockedNotice(AppLocalizations l10n) => SettingsRow(
+  title: l10n.compatLockedTitle,
+  subtitle: l10n.compatLockedSubtitle,
+);
 
 class CompatibilitySettings extends StatelessWidget {
   final Map<String, dynamic> state;
@@ -84,43 +124,8 @@ class CompatibilitySettings extends StatelessWidget {
         'khronos': l10n.compatDeployKhronos,
         'random': l10n.compatDeployRandom,
       }),
-      if (pending)
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.symmetric(vertical: Space.xs),
-          padding: const EdgeInsets.symmetric(
-            horizontal: Space.md,
-            vertical: Space.sm,
-          ),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.errorContainer,
-            borderRadius: Radii.controlBorder,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 16,
-                color: Theme.of(context).colorScheme.onErrorContainer,
-              ),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                child: Text(
-                  l10n.compatPendingWarning,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      if (armed)
-        SettingsRow(
-          title: l10n.compatLockedTitle,
-          subtitle: l10n.compatLockedSubtitle,
-        ),
+      if (pending) _pendingNotice(context, l10n),
+      if (armed) _lockedNotice(l10n),
       SettingsRow(
         title: l10n.compatDeployedFile,
         subtitle: (state['deployed_file'] ?? '').isEmpty
@@ -166,6 +171,98 @@ class CompatibilitySettings extends StatelessWidget {
     return SettingsSection(
       title: l10n.compatSectionTitle,
       description: l10n.compatSectionDescription,
+      children: children,
+    );
+  }
+}
+
+/// Per-target Frida settings. They save through the same compat-set command and
+/// share the notices with [CompatibilitySettings], but live in the Frida section.
+class FridaCompatibilitySettings extends StatelessWidget {
+  final Map<String, dynamic> state;
+  final bool disabled;
+  final bool armed;
+  final bool pending;
+
+  /// Returns the save's future so an input row can tell a rejected value from a
+  /// saved one.
+  final FutureOr<void> Function(String key, String value) onChanged;
+
+  const FridaCompatibilitySettings({
+    super.key,
+    required this.state,
+    required this.disabled,
+    required this.armed,
+    required this.onChanged,
+    this.pending = false,
+  });
+
+  // The basename rule the module's compat-set applies to frida_preload.
+  static final RegExp _libraryName = RegExp(r'^[A-Za-z0-9._-]{1,128}$');
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final enabled = !disabled && !armed;
+    // A module older than a setting omits its key from status. Sending it anyway
+    // would only draw "invalid compatibility policy", so leave the control out.
+    final renameSupported = state.containsKey('frida_rename');
+    final preloadSupported = state.containsKey('frida_preload');
+    final children = <Widget>[
+      if (!renameSupported && !preloadSupported)
+        SettingsRow(title: l10n.compatFridaUnsupported, enabled: false)
+      else ...[
+        SettingsRow(
+          title: l10n.compatCurrentTarget,
+          subtitle: '${state['package'] ?? ''}',
+        ),
+        if (renameSupported) ...[
+          SettingsChoice(
+            key: const ValueKey('frida_rename'),
+            label: l10n.compatFridaRenameTitle,
+            value: state['frida_rename'] == '0' ? '0' : '1',
+            options: {
+              '1': l10n.compatFridaRenameOn,
+              '0': l10n.compatFridaRenameOff,
+            },
+            enabled: enabled,
+            onChanged: (value) => onChanged('frida_rename', value),
+          ),
+          SettingsNumber(
+            key: const ValueKey('frida_unhook'),
+            label: l10n.compatFridaUnhookTitle,
+            value: '${int.tryParse('${state['frida_unhook'] ?? ''}') ?? 0}',
+            enabled: enabled,
+            validator: (text) {
+              final seconds = int.tryParse(text);
+              return seconds == null || seconds < 0 || seconds > 600
+                  ? l10n.compatFridaUnhookInvalid
+                  : null;
+            },
+            onSubmitted: (value) => onChanged('frida_unhook', value),
+          ),
+        ],
+        if (preloadSupported)
+          SettingsInput(
+            key: const ValueKey('frida_preload'),
+            label: l10n.compatFridaPreloadTitle,
+            value: '${state['frida_preload'] ?? ''}',
+            hint: l10n.compatFridaPreloadHint,
+            enabled: enabled,
+            compact: false,
+            width: 220,
+            validator: (text) => text.isEmpty || _libraryName.hasMatch(text)
+                ? null
+                : l10n.compatFridaPreloadInvalid,
+            onSubmitted: (value) => onChanged('frida_preload', value),
+          ),
+        if (pending) _pendingNotice(context, l10n),
+        if (armed) _lockedNotice(l10n),
+      ],
+    ];
+    return SettingsSubsection(
+      title: l10n.compatFridaSectionTitle,
+      description: l10n.compatFridaSectionDescription,
       children: children,
     );
   }

@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'l10n/app_localizations.dart';
 import 'theme.dart';
@@ -106,6 +110,7 @@ class SettingsSubsection extends StatelessWidget {
 class SettingsRow extends StatelessWidget {
   final String title;
   final String? subtitle;
+  final bool subtitleIsError;
   final Widget? leading;
   final Widget? trailing;
   final bool compactTrailing;
@@ -116,6 +121,7 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.subtitleIsError = false,
     this.leading,
     this.trailing,
     this.compactTrailing = false,
@@ -142,7 +148,9 @@ class SettingsRow extends StatelessWidget {
           Text(
             subtitle!,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: color ?? theme.colorScheme.onSurfaceVariant,
+              color: subtitleIsError
+                  ? theme.colorScheme.error
+                  : color ?? theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -317,32 +325,55 @@ class SettingsToggle extends StatelessWidget {
   );
 }
 
-class SettingsNumber extends StatefulWidget {
+/// One text field with an explicit save button. The draft survives refreshes
+/// and offscreen scrolling; a rejected command leaves it editable.
+class SettingsInput extends StatefulWidget {
   final String label;
   final String value;
   final bool enabled;
-  final Future<void> Function(String) onSubmitted;
+  final FutureOr<void> Function(String) onSubmitted;
 
-  /// Unit shown after the number; defaults to seconds (the module's trigger wait).
+  /// Unit shown after the field; null shows none.
   final String? suffix;
 
-  const SettingsNumber({
+  /// Placeholder shown while the field is empty.
+  final String? hint;
+  final TextInputType keyboardType;
+  final List<TextInputFormatter> inputFormatters;
+
+  /// Returns the complaint about an unacceptable draft, or null to save it.
+  final String? Function(String text)? validator;
+
+  /// Field width in logical pixels.
+  final double width;
+
+  /// Keep the field beside its label on narrow screens instead of below it.
+  final bool compact;
+
+  const SettingsInput({
     super.key,
     required this.label,
     required this.value,
     required this.enabled,
     required this.onSubmitted,
     this.suffix,
+    this.hint,
+    this.keyboardType = TextInputType.text,
+    this.inputFormatters = const [],
+    this.validator,
+    this.width = 104,
+    this.compact = true,
   });
 
   @override
-  State<SettingsNumber> createState() => _SettingsNumberState();
+  State<SettingsInput> createState() => _SettingsInputState();
 }
 
-class _SettingsNumberState extends State<SettingsNumber>
+class _SettingsInputState extends State<SettingsInput>
     with AutomaticKeepAliveClientMixin {
   late final TextEditingController _controller;
   bool _dirty = false;
+  String? _error;
   String? _submitted;
 
   @override
@@ -355,7 +386,7 @@ class _SettingsNumberState extends State<SettingsNumber>
   }
 
   @override
-  void didUpdateWidget(SettingsNumber oldWidget) {
+  void didUpdateWidget(SettingsInput oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_submitted == widget.value) {
       _dirty = false;
@@ -370,6 +401,9 @@ class _SettingsNumberState extends State<SettingsNumber>
     if (!widget.enabled) return;
     FocusScope.of(context).unfocus();
     final submitted = _controller.text.trim();
+    final complaint = widget.validator?.call(submitted);
+    setState(() => _error = complaint);
+    if (complaint != null) return;
     _submitted = submitted;
     await widget.onSubmitted(submitted);
     if (!mounted) return;
@@ -395,41 +429,96 @@ class _SettingsNumberState extends State<SettingsNumber>
       padding: const EdgeInsets.only(bottom: Space.sm),
       child: SettingsRow(
         title: widget.label,
-        subtitle: _dirty ? l10n.settingsNumberUnsaved : null,
+        subtitle: _error ?? (_dirty ? l10n.settingsNumberUnsaved : null),
+        subtitleIsError: _error != null,
         enabled: widget.enabled,
-        compactTrailing: true,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 104,
-              child: TextField(
-                controller: _controller,
-                enabled: widget.enabled,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.done,
-                textAlign: TextAlign.center,
-                onChanged: (_) {
-                  setState(() {
-                    _dirty = true;
-                    _submitted = null;
-                  });
-                },
-                onSubmitted: (_) => _save(),
-                decoration: InputDecoration(
-                  suffixText: widget.suffix ?? l10n.commonSecondsUnit,
+        compactTrailing: widget.compact,
+        trailing: LayoutBuilder(
+          // Below its label the row has the card's width to itself, so a wide
+          // field gives up what the save button needs. Beside the label the
+          // width is unbounded and the requested size stands.
+          builder: (context, constraints) {
+            final width = constraints.hasBoundedWidth
+                ? math.min(
+                    widget.width,
+                    math.max(
+                      0.0,
+                      constraints.maxWidth -
+                          kMinInteractiveDimension -
+                          Space.xs,
+                    ),
+                  )
+                : widget.width;
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: width,
+                  child: TextField(
+                    controller: _controller,
+                    enabled: widget.enabled,
+                    keyboardType: widget.keyboardType,
+                    inputFormatters: widget.inputFormatters,
+                    textInputAction: TextInputAction.done,
+                    textAlign: TextAlign.center,
+                    onChanged: (_) {
+                      setState(() {
+                        _dirty = true;
+                        _submitted = null;
+                        _error = null;
+                      });
+                    },
+                    onSubmitted: (_) => _save(),
+                    decoration: InputDecoration(
+                      suffixText: widget.suffix,
+                      hintText: widget.hint,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: Space.xs),
-            IconButton.filledTonal(
-              tooltip: l10n.settingsNumberConfirm(widget.label),
-              onPressed: widget.enabled ? _save : null,
-              icon: const Icon(Icons.check, size: 18),
-            ),
-          ],
+                const SizedBox(width: Space.xs),
+                IconButton.filledTonal(
+                  tooltip: l10n.settingsNumberConfirm(widget.label),
+                  onPressed: widget.enabled ? _save : null,
+                  icon: const Icon(Icons.check, size: 18),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
+}
+
+/// A [SettingsInput] for a plain number, in seconds unless told otherwise.
+class SettingsNumber extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool enabled;
+  final FutureOr<void> Function(String) onSubmitted;
+
+  /// Unit shown after the number; defaults to seconds (the module's trigger wait).
+  final String? suffix;
+  final String? Function(String text)? validator;
+
+  const SettingsNumber({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.enabled,
+    required this.onSubmitted,
+    this.suffix,
+    this.validator,
+  });
+
+  @override
+  Widget build(BuildContext context) => SettingsInput(
+    label: label,
+    value: value,
+    enabled: enabled,
+    onSubmitted: onSubmitted,
+    suffix: suffix ?? AppLocalizations.of(context).commonSecondsUnit,
+    keyboardType: TextInputType.number,
+    validator: validator,
+  );
 }

@@ -186,6 +186,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compatTargetProcess => 'Target process';
 
   @override
+  String get compatFridaSectionTitle => 'Frida compatibility';
+
+  @override
+  String get compatFridaSectionDescription =>
+      'Settings are saved per target app and apply after re-attaching and launching';
+
+  @override
+  String get compatFridaRenameTitle => 'Rename Frida threads';
+
+  @override
+  String get compatFridaRenameOn => 'On (recommended)';
+
+  @override
+  String get compatFridaRenameOff => 'Off';
+
+  @override
+  String get compatFridaUnhookTitle =>
+      'Remove Frida\'s libc hooks after load (0 = off)';
+
+  @override
+  String get compatFridaUnhookInvalid =>
+      'Enter a number of seconds from 0 to 600';
+
+  @override
+  String get compatFridaPreloadTitle =>
+      'Preload a target library before the gadget';
+
+  @override
+  String get compatFridaPreloadHint => 'none';
+
+  @override
+  String get compatFridaPreloadInvalid =>
+      'Library basename only: letters, digits, . _ -, up to 128 characters';
+
+  @override
+  String get compatFridaUnsupported =>
+      'This module version does not support these settings; update the module';
+
+  @override
   String get launchActivityLabel => 'Launch Activity';
 
   @override

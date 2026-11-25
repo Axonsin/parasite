@@ -52,6 +52,9 @@ void main() {
         'package': 'com.example.very_long_game_package_name',
         'hook_policy': 'auto',
         'deployment_name': 'khronos',
+        'frida_rename': '1',
+        'frida_unhook': '20',
+        'frida_preload': '',
         'deployed_file': '/data/app/very_long_package_path/lib/arm64/libVkLayer_khronos_validation.so',
         'runtime_hook': 'fallback',
       },
@@ -158,6 +161,7 @@ void main() {
           '捕获层管理',
           '附加行为',
           'Frida',
+          'Frida 兼容',
           '后台与通知',
           '应用信息',
         ]) {
@@ -210,6 +214,86 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'Frida compatibility controls sit in the Frida section and save per target',
+    (tester) async {
+      const target = 'com.example.very_long_game_package_name';
+      const unhookTitle = '加载后清除 Frida 留在 libc 的 hook（0 为关闭）';
+      const preloadTitle = '加载 gadget 前预加载目标库';
+      Finder field(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(TextField),
+      );
+      Iterable<List<dynamic>> compatSets(String key) => commands.where(
+        (args) => args.first == 'compat-set' && args[2] == key,
+      );
+      await show(tester);
+      final renderDoc = find.byKey(const ValueKey('renderdoc_section'));
+      final frida = find.byKey(const ValueKey('frida_section'));
+      for (final key in ['frida_rename', 'frida_unhook', 'frida_preload']) {
+        final control = find.byKey(ValueKey(key));
+        await reach(tester, control);
+        expect(find.ancestor(of: control, matching: renderDoc), findsNothing);
+        expect(find.ancestor(of: control, matching: frida), findsOneWidget);
+      }
+      expect(compatSets('frida_rename'), isEmpty);
+
+      await reach(tester, find.byKey(const ValueKey('frida_rename')));
+      await tester.tap(find.byKey(const ValueKey('frida_rename')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('关闭').last,
+          matching: find.byType(CheckedPopupMenuItem<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        compatSets('frida_rename'),
+        contains(equals(['compat-set', target, 'frida_rename', '0'])),
+      );
+
+      // Both inputs save through their confirm button, and only valid values
+      // ever reach the module.
+      final unhook = field('frida_unhook');
+      await reach(tester, unhook);
+      await tester.enterText(unhook, '601');
+      await tester.tap(find.byTooltip('确定$unhookTitle'));
+      await tester.pumpAndSettle();
+      expect(compatSets('frida_unhook'), isEmpty);
+      expect(find.text('请输入 0-600 之间的秒数'), findsOneWidget);
+      await tester.enterText(unhook, '30');
+      await tester.tap(find.byTooltip('确定$unhookTitle'));
+      await tester.pumpAndSettle();
+      expect(
+        compatSets('frida_unhook'),
+        contains(equals(['compat-set', target, 'frida_unhook', '30'])),
+      );
+
+      final preload = field('frida_preload');
+      await reach(tester, preload);
+      await tester.enterText(preload, '../libbad.so');
+      await tester.tap(find.byTooltip('确定$preloadTitle'));
+      await tester.pumpAndSettle();
+      expect(compatSets('frida_preload'), isEmpty);
+      expect(
+        find.text('只允许库文件名（字母、数字、. _ -），最长 128 个字符'),
+        findsOneWidget,
+      );
+      await tester.enterText(preload, 'libmsaoaidauth.so');
+      await tester.tap(find.byTooltip('确定$preloadTitle'));
+      await tester.pumpAndSettle();
+      expect(
+        compatSets('frida_preload'),
+        contains(equals(['compat-set', target, 'frida_preload', 'libmsaoaidauth.so'])),
+      );
+
+      // The module reads the file at the next arm, so the edits stay pending.
+      expect(appState.compatPending(target), isTrue);
+      expect(find.textContaining('兼容设置已修改'), findsWidgets);
+    },
+  );
 
   testWidgets(
     'switches send the existing 0/1 configuration keys and retain state on failure',

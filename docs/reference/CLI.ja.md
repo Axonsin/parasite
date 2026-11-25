@@ -159,6 +159,9 @@ CLI の `capture export ID` は `/sdcard/Download/RDCParasite/` に出力し、`
 | `set launch_activity ''` | 現在のターゲットの自動起動エントリを復元 |
 | `compat-set PKG hook_policy auto\|legacy` | ターゲットごとに Hook ポリシーを設定 |
 | `compat-set PKG deployment_name parasite\|original\|khronos\|random` | ターゲットごとにデプロイ名を設定 |
+| `compat-set PKG frida_preload LIB.so` | Frida gadget の前にターゲットライブラリを 1 つ先読み（空欄で解除） |
+| `compat-set PKG frida_rename 0\|1` | ターゲット内の Frida スレッド名を変更（既定 1） |
+| `compat-set PKG frida_unhook SECONDS` | 読み込み後 SECONDS 秒間、libc.so / linker64 から Frida の hook を除去し続ける。0-600（既定 0） |
 
 設定可能なキー：`targets`、`active_target`、`settings_gate`、`force_debuggable`、`trigger_wait`、`trigger_mode`、`agent`、`collect`、`layer_log_keep`、`overlay`、`launch_activity`。既定値と値の範囲は [MODULE.md](MODULE.md) の設定表を参照してください。
 

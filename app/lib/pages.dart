@@ -1666,6 +1666,20 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final s = appState.state;
+    final target = s?.activeTarget ?? '';
+    final compat =
+        (s?.snapshot['compatibility'] as Map?)?.cast<String, dynamic>() ??
+        {};
+    // Both compatibility groups save through the same per-target command. The
+    // returned future lets an input row tell a rejected value from a saved one.
+    Future<void> saveCompat(String key, String value) => appState.run(
+      l10n.settingsOpSaveCompatibility,
+      () async {
+        final result = await Bridge.moduleArgs(['compat-set', target, key, value]);
+        if (result.ok) appState.markCompatEdited(target);
+        return result;
+      },
+    );
     return SingleColumnPage(
       pageKey: const PageStorageKey<String>('settings'),
       children: [
@@ -1869,26 +1883,12 @@ class SettingsPage extends StatelessWidget {
               ),
               CompatibilitySettings(
                 embedded: true,
-                state:
-                    (s.snapshot['compatibility'] as Map?)
-                        ?.cast<String, dynamic>() ??
-                    {},
+                state: compat,
                 disabled: appState.busy,
                 armed: s.armed,
                 shortHookSupported: s.layerFeature('short_hook'),
                 pending: appState.compatPending(s.activeTarget),
-                onChanged: (key, value) {
-                  appState.run(l10n.settingsOpSaveCompatibility, () async {
-                    final result = await Bridge.moduleArgs([
-                      'compat-set',
-                      s.activeTarget,
-                      key,
-                      value,
-                    ]);
-                    if (result.ok) appState.markCompatEdited(s.activeTarget);
-                    return result;
-                  });
-                },
+                onChanged: saveCompat,
               ),
               SettingsSubsection(
                 title: l10n.settingsLayerSection,
@@ -1961,13 +1961,22 @@ class SettingsPage extends StatelessWidget {
                 description: l10n.settingsFridaPortRollDescription,
                 value: s.fridaPortRoll,
                 // The module rejects port-policy changes for every armed deployment.
-                onChanged: appState.busy || s.armed
-                    ? null
-                    : (enabled) => appState.runSet(
-                        'frida_port_roll',
-                        enabled ? '1' : '0',
-                        'frida_port_roll = ${enabled ? 1 : 0}',
-                      ),
+                  onChanged: appState.busy || s.armed
+                      ? null
+                      : (enabled) => appState.runSet(
+                            'frida_port_roll',
+                            enabled ? '1' : '0',
+                            'frida_port_roll = ${enabled ? 1 : 0}',
+                          ),
+              ),
+              // Per target, like the compatibility group above, but it belongs
+              // with the Frida switch that decides whether it is used at all.
+              FridaCompatibilitySettings(
+                state: compat,
+                disabled: appState.busy,
+                armed: s.armed,
+                pending: appState.compatPending(s.activeTarget),
+                onChanged: saveCompat,
               ),
             ],
           ),

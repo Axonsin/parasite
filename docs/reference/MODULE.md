@@ -8,11 +8,11 @@
 
 ### 按目标的高级兼容设置
 
-Flutter「设置 → 高级兼容设置」按当前目标保存 `hook_policy=auto|legacy` 与
-`deployment_name=parasite|original`，默认 `auto` / `parasite`。修改前需要解除附加，重新附加并启动生效。
-CLI 另支持 `frida_preload=<库文件名>`：每次 arm 将该目标配置写入 `parasite-frida.conf`，bootstrap 先加载目标原生 lib 目录中的这个库，再加载 Frida gadget。它用于目标库构造函数依赖单一 `linker64` 映射的兼容场景（例如 `com.manjuu.promilia` 的 `libmsaoaidauth.so`）；空值不预加载，失败时仅跳过 gadget，不影响 RenderDoc。
+App「设置」按当前目标保存兼容设置，修改前需要解除附加，重新附加并启动生效。「RenderDoc → 目标应用兼容」保存 `hook_policy=auto|legacy` 与 `deployment_name=parasite|original|khronos|random`，默认 `auto` / `parasite`；「Frida → Frida 兼容」保存下面三项 Frida 设置，模块版本不报告某项时不显示对应控件。CLI 对应 `rdoc.sh compat-set`。
 
-另有两项 Frida 进程内痕迹设置，由 bootstrap 在 gadget 加载后启动的监视线程执行，同样存于 `compat/PACKAGE` 并写入 `parasite-frida.conf`：
+`frida_preload=<库文件名>`：每次 arm 将该目标配置写入 `parasite-frida.conf`，bootstrap 先加载目标原生 lib 目录中的这个库，再加载 Frida gadget。它用于目标库构造函数依赖单一 `linker64` 映射的兼容场景（例如 `com.manjuu.promilia` 的 `libmsaoaidauth.so`）；空值不预加载，失败时仅跳过 gadget，不影响 RenderDoc。
+
+后两项由 bootstrap 在 gadget 加载后启动的监视线程执行，与预加载一起存于 `compat/PACKAGE` 并写入 `parasite-frida.conf`：
 
 - `frida_rename=1`（默认）：把带 `frida`、`gmain`、`gdbus`、`gum-js`、`pool-ggbond` 等名字的线程改名为 `Binder:<pid>_<n>`。部分安全 SDK（如 `libmsaoaidsec.so`）在启动约 4 秒后读取各线程的 `comm`，出现这些名字即退出进程。
 - `frida_unhook=<秒>`（默认 `0`）：在 gadget 加载后的这段时间内，把 `libc.so`、`linker64` 中被改写成可写的代码页按磁盘文件还原并恢复 `r-x`。Frida 启动时会在这两个文件里留内联 hook，登录后做代码完整性检查的目标（如 `com.manjuu.promilia`）需要开启，建议 `20`。窗口期内写入这些文件的其它 hook 同样会被清除，脚本里 `Interceptor` 写入的也不例外。
@@ -22,8 +22,8 @@ CLI 另支持 `frida_preload=<库文件名>`：每次 arm 将该目标配置写�
 文件名策略只影响默认层；自定义 SO 保留原名。模块 tools 中的默认 SO 名称始终不变。
 
 CLI：`rdoc.sh compat-set PACKAGE hook_policy auto` 或
-`rdoc.sh compat-set PACKAGE deployment_name parasite`，预加载配置为
-`rdoc.sh compat-set PACKAGE frida_preload libmsaoaidauth.so`。配置存于
+`rdoc.sh compat-set PACKAGE deployment_name parasite`；Frida 三项分别为
+`rdoc.sh compat-set PACKAGE frida_preload libmsaoaidauth.so`、`frida_rename 1`、`frida_unhook 20`。配置存于
 `/data/adb/parasite/compat/PACKAGE`，不会作为 shell 脚本执行；更新模块保留配置。
 附加时生成应用 lib 目录中的 `parasite-compat.conf`，层在启动注册 hooks 时读取。
 

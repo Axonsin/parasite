@@ -178,6 +178,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get compatTargetProcess => '目标进程';
 
   @override
+  String get compatFridaSectionTitle => 'Frida 兼容';
+
+  @override
+  String get compatFridaSectionDescription => '设置按目标应用保存，重新附加并启动后生效';
+
+  @override
+  String get compatFridaRenameTitle => '改名 Frida 线程';
+
+  @override
+  String get compatFridaRenameOn => '开启（推荐）';
+
+  @override
+  String get compatFridaRenameOff => '关闭';
+
+  @override
+  String get compatFridaUnhookTitle => '加载后清除 Frida 留在 libc 的 hook（0 为关闭）';
+
+  @override
+  String get compatFridaUnhookInvalid => '请输入 0-600 之间的秒数';
+
+  @override
+  String get compatFridaPreloadTitle => '加载 gadget 前预加载目标库';
+
+  @override
+  String get compatFridaPreloadHint => '不预加载';
+
+  @override
+  String get compatFridaPreloadInvalid => '只允许库文件名（字母、数字、. _ -），最长 128 个字符';
+
+  @override
+  String get compatFridaUnsupported => '当前模块不支持这些设置，请更新模块';
+
+  @override
   String get launchActivityLabel => '启动 Activity';
 
   @override
