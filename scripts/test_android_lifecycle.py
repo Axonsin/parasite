@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home()/'.gradle/caches/modules-2/files-2.1'
-if not CACHE.exists(): CACHE=Path('/mnt/c/Users/Danny/.gradle/caches/modules-2/files-2.1')
+if not CACHE.exists(): CACHE=Path(os.environ.get('GRADLE_CACHE_DIR') or Path.home()/'.gradle/caches/modules-2/files-2.1')
 HARNESS='''import com.rdcparasite.console.trimThumbnailCache
 import com.rdcparasite.console.attachPanelSafely
 import com.rdcparasite.console.PendingLaunch

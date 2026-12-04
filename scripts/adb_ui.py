@@ -1,11 +1,13 @@
 """Small ADB UI helper: coordinates always come from the live accessibility tree."""
 import argparse
 import json
+import os
 import re
 import subprocess
 import xml.etree.ElementTree as ET
 
-ADB = ['adb', '-s', 'HA29QMVJ']
+_serial = os.environ.get('ANDROID_SERIAL')
+ADB = ['adb'] + (['-s', _serial] if _serial else [])
 def adb(*args):
     return subprocess.check_output(ADB + list(args))
 

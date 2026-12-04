@@ -1,5 +1,5 @@
 """Verify or restore the pre-v0.9 module/config and same-signature versionCode 5 APK."""
-import argparse,hashlib,json,shlex,uuid
+import argparse,hashlib,json,os,shlex,uuid
 from pathlib import Path
 from validate_release import Device,APP
 ROOT=Path(__file__).resolve().parents[1]
@@ -39,7 +39,7 @@ def rebuild_archive(d,work,archive):
  if manifest_path.is_file():build_device_baseline.record_manifest(manifest_path,value)
  return value
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--apply',action='store_true');p.add_argument('--device',default='HA29QMVJ');p.add_argument('--bundle',type=Path,default=HERE if (HERE/'rollback-manifest.json').exists() else None);p.add_argument('--rebuild',action='store_true',help='capture the baseline archive from the device when the bundle has none');a=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--apply',action='store_true');p.add_argument('--device',default=os.environ.get('ANDROID_SERIAL'));p.add_argument('--bundle',type=Path,default=HERE if (HERE/'rollback-manifest.json').exists() else None);p.add_argument('--rebuild',action='store_true',help='capture the baseline archive from the device when the bundle has none');a=p.parse_args()
  w=a.bundle.resolve() if a.bundle else find_bundle()
  if w is None:raise SystemExit('no layer rollback bundle found: pass --bundle, or assemble one under local/ with rollback-manifest.json and baseline.json')
  manifest=json.loads((w/'rollback-manifest.json').read_text(encoding='utf8'));b=json.loads((w/'baseline.json').read_text(encoding='utf8'))

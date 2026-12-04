@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Observe an already running target; does not launch, tap, stop, or change it."""
 import argparse
+import os
 import datetime
 import json
 import re
@@ -11,7 +12,7 @@ import time
 p = argparse.ArgumentParser()
 p.add_argument("package")
 p.add_argument("output")
-p.add_argument("--serial", default="HA29QMVJ")
+p.add_argument("--serial", default=os.environ.get("ANDROID_SERIAL"))
 p.add_argument("--seconds", type=int, default=300)
 args = p.parse_args()
 if not re.fullmatch(r"[a-zA-Z0-9_.]+", args.package):

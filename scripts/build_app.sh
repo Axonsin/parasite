@@ -5,7 +5,7 @@
 #
 # see docs/guides/BUILD.md for prerequisites, signing and toolchain details.
 #
-# Release builds use the original keystore and key.properties tracked in this private repo.
+# Release builds use the original keystore and key.properties kept by the maintainer outside git.
 # Never generate a replacement key: retaining the release identity permits APK upgrade installs.
 set -eu
 
@@ -15,14 +15,14 @@ APP="$REPO/app"
 MODE="${1:-release}"
 
 # Check signing before invoking tools or downloading dependencies. Missing files must not silently
-# generate a new release identity; restore the originals from the private repository instead.
+# generate a new release identity; restore the originals from the maintainer's private backup instead.
 KS="$APP/android/keystore/rdoc-release.jks"
 KS_PROPS="$APP/android/key.properties"
 if [ "$MODE" = "release" ]; then
   for signing_file in "$KS" "$KS_PROPS"; do
     if [ ! -f "$signing_file" ]; then
       echo "missing original release signing file: $signing_file" >&2
-      echo "restore it from the private repository; a replacement key cannot upgrade existing installs" >&2
+      echo "restore it from the maintainer's private backup; a replacement key cannot upgrade existing installs" >&2
       exit 1
     fi
   done

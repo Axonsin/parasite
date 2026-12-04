@@ -115,7 +115,7 @@ bash scripts/build_app.sh
 
 ### 4.3 签名
 
-- 原签名文件在私有仓库中，路径为 `app/android/keystore/rdoc-release.jks` 和 `app/android/key.properties`。
+- 原签名文件不入库，由维护者私下保管；构建时放到 `app/android/keystore/rdoc-release.jks` 和 `app/android/key.properties`（两者均被 git 忽略）。
 - `storeFile=../keystore/rdoc-release.jks` 相对 Android app 目录解析，不要改成绝对路径。
 - 直接运行 `flutter build apk --release` 或 `./gradlew assembleRelease` 时，`app/android/app/build.gradle.kts` 也会检查签名；缺少文件时抛 `GradleException`，不会退回 debug 签名。
 - 不要重新生成密钥：覆盖安装依赖同一签名身份。
@@ -442,7 +442,7 @@ $NDK/toolchains/llvm/prebuilt/*/bin/llvm-readelf -h -n -d module/bin/rdoc-trigge
 | 现象 | 原因 / 处理 |
 | :--- | :--- |
 | `flutter not found` | 设置 `FLUTTER` 或把 Flutter 加入 PATH |
-| release 构建在调用 Flutter 前失败 | 缺少 `rdoc-release.jks` 或 `key.properties`；从私有仓库恢复 |
+| release 构建在调用 Flutter 前失败 | 缺少 `rdoc-release.jks` 或 `key.properties`；由维护者从私有备份恢复，其他人只能构建 debug |
 | `No version of NDK matched the requested version` | 安装 `30.0.16248370`，或改 `ndkVersion`（不建议） |
 | Gradle 找不到 wrapper | 从同版本 Flutter 模板恢复 `gradlew` / `gradle-wrapper.jar` |
 | `local.properties` 缺 `flutter.sdk` | 先运行一次 `flutter build` 或 `flutter pub get` |

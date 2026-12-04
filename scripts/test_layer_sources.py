@@ -8,7 +8,7 @@ class NativeLayerTests(unittest.TestCase):
  def setUpClass(cls):
   cls.temp=tempfile.TemporaryDirectory();cls.binary=Path(cls.temp.name)/'layer'
   command=['cc','-std=c99','-D_DEFAULT_SOURCE','-Wall','-Wextra','-Werror',str(ROOT/'module/src/rdoc_layer.c'),'-o',str(cls.binary)]
-  ndk=Path('/home/danny/android-ndk-r16b/sysroot/usr/include')
+  ndk=Path(os.environ.get('ANDROID_NDK_R16B') or os.environ.get('HOME')+'/android-ndk-r16b')/'sysroot/usr/include'
   if ndk.is_dir():command+=['-idirafter',str(ndk),'/lib/x86_64-linux-gnu/libz.so.1']
   else:command+=['-lz']
   subprocess.run(command,check=True)

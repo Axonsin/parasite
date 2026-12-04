@@ -12,7 +12,3 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
-
-# Original release identity for this private repository; other signing files stay ignored.
-!/key.properties
-!/keystore/rdoc-release.jks

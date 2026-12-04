@@ -1,5 +1,5 @@
 """Check/apply the original App/module/config backup; preserve public RDCs and all new logs."""
-import argparse,hashlib,json,shlex,tarfile,uuid
+import argparse,hashlib,json,os,shlex,tarfile,uuid
 from pathlib import Path
 from validate_release import Device,APP,ROOT
 
@@ -7,7 +7,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     here=Path(__file__).resolve().parent
     parser.add_argument('--bundle',type=Path,default=here if (here/'rollback-manifest.json').exists() else ROOT/'local/realtime-v0.10.0')
-    parser.add_argument('--device',default='HA29QMVJ');parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--device',default=os.environ.get('ANDROID_SERIAL'));parser.add_argument('--apply',action='store_true')
     args=parser.parse_args();folder=args.bundle.resolve()
     manifest=json.loads((folder/'rollback-manifest.json').read_text(encoding='utf8'))
     baseline=json.loads((folder/'baseline.json').read_text(encoding='utf8'))

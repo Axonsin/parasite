@@ -1,4 +1,5 @@
 """Back up every RDC in game and collection directories, without invoking mutating legacy status."""
+import os
 import argparse
 import datetime
 import hashlib
@@ -26,7 +27,7 @@ def digest_file(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--device', default='HA29QMVJ')
+    parser.add_argument('--device', default=os.environ.get('ANDROID_SERIAL'))
     parser.add_argument('--adb', default='adb')
     parser.add_argument('--output', required=True)
     parser.add_argument('--package')

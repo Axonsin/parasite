@@ -62,8 +62,8 @@ App 刷新只请求一次完整 status，不再为检测 agent 先重复查询�
 
 App 构建、签名前置和产物路径见 [BUILD.md](../guides/BUILD.md)；APK 安装、升级与回滚见 [INSTALL.md](../guides/INSTALL.md)。
 
-- 保留仓库现有 release keystore，以同签名覆盖安装保留数据；不要用 debug 签名覆盖 release。
-- 原签名文件为 `app/android/keystore/rdoc-release.jks` 和 `app/android/key.properties`。`storeFile=../keystore/rdoc-release.jks` 相对 Android app 目录解析，不依赖旧机器绝对路径。
+- 保留现有 release keystore，以同签名覆盖安装保留数据；不要用 debug 签名覆盖 release。
+- 原签名文件不入库，由维护者私下保管，构建时放在 `app/android/keystore/rdoc-release.jks` 和 `app/android/key.properties`。`storeFile=../keystore/rdoc-release.jks` 相对 Android app 目录解析，不依赖旧机器绝对路径。
 - 签名证书 SHA-256：`4e9573fa9d77174b0323766604497f60582360768242117eea2ef864526850fc`。
 - 构建脚本缺文件时直接失败，不自动生成密钥；直接 Flutter / Gradle release 构建也不会退回 debug 签名。
 

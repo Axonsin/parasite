@@ -1,4 +1,5 @@
 """Restore the prepared baseline while retaining RDCs and public exports. --check is read-only."""
+import os
 import argparse, datetime, hashlib, json, shlex, uuid
 from pathlib import Path
 from validate_release import Device, APP
@@ -46,7 +47,7 @@ def rebuild_archive(d,work,archive):
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--apply',action='store_true'); p.add_argument('--check',action='store_true'); p.add_argument('--device',default='HA29QMVJ')
+    p.add_argument('--apply',action='store_true'); p.add_argument('--check',action='store_true'); p.add_argument('--device',default=os.environ.get('ANDROID_SERIAL'))
     p.add_argument('--apk',type=Path,default=APK)
     p.add_argument('--bundle',type=Path,default=None,help='rollback bundle directory; located automatically when omitted')
     p.add_argument('--rebuild',action='store_true',help='capture the baseline archive from the device when the bundle has none')

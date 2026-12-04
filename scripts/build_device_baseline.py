@@ -8,6 +8,7 @@ data/adb/parasite/backups is excluded. repair-install writes package-database sn
 there, and development snapshots used to collect there too; neither belongs in a
 restorable install, and together they were what turned a ~120MB archive into ~900MB.
 """
+import os
 import argparse
 import hashlib
 import json
@@ -76,7 +77,7 @@ def record_manifest(path, digest):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--device', default='HA29QMVJ')
+    parser.add_argument('--device', default=os.environ.get('ANDROID_SERIAL'))
     parser.add_argument('--out', type=Path, required=True,
                         help='local directory to pull the archive into')
     parser.add_argument('--exclude', action='append', default=None,

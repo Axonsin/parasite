@@ -16,13 +16,13 @@ containerd:
   system: true
   user: false
 mounts:
-  - location: /Users/axon/Desktop/Projects/renderdic
+  - location: ../../../renderdic
     mountPoint: /src/renderdic
     writable: false
-  - location: /Users/axon/Desktop/Projects/parasite
+  - location: ../..
     mountPoint: /src/parasite
     writable: false
-  - location: /Users/axon/Desktop/Projects/parasite/local/lima-build
+  - location: ../../local/lima-build
     mountPoint: /export
     writable: true
 propagateProxyEnv: false

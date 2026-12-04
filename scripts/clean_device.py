@@ -10,6 +10,7 @@ leftovers and are removed with --apply; recovery snapshots are the deliberate es
 hatch for a rollback, so the newest one per family is kept unless --keep-recovery 0.
 Nothing under /data/adb is touched.
 """
+import os
 import argparse
 import shlex
 from validate_release import Device
@@ -105,7 +106,7 @@ def clean(d, keep_recovery=1, baselines=False, log=print):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--device', default='HA29QMVJ')
+    parser.add_argument('--device', default=os.environ.get('ANDROID_SERIAL'))
     parser.add_argument('--apply', action='store_true', help='delete; without it this is a report')
     parser.add_argument('--keep-recovery', type=int, default=1,
                         help='recovery snapshots to keep per family (default 1, 0 = all)')

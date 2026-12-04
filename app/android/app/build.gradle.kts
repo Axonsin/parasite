@@ -9,8 +9,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The private repository includes the original release key and relative-path configuration.
-// Direct Gradle / Flutter release builds must also refuse missing signing files.
+// The release key is not in the repository: the maintainer keeps app/android/key.properties and
+// keystore/rdoc-release.jks locally. Direct Gradle / Flutter release builds must also refuse
+// missing signing files.
 val keyProps = Properties()
 val keyPropsFile = rootProject.file("key.properties")
 if (keyPropsFile.exists()) {
@@ -24,7 +25,7 @@ val releaseRequested = gradle.startParameter.taskNames.any {
     task.contains("release", ignoreCase = true) || task in listOf("build", "assemble", "bundle")
 }
 if (releaseRequested && !releaseSigningReady) {
-    throw GradleException("Restore the original key.properties and keystore/rdoc-release.jks from the private repository; release signing cannot fall back to a new or debug key.")
+    throw GradleException("Release signing needs the maintainer's app/android/key.properties and keystore/rdoc-release.jks, which are not in the repository; release signing cannot fall back to a new or debug key.")
 }
 
 android {

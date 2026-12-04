@@ -29,4 +29,3 @@ module/bin/rdoc-trigger binary
 module/bin/rdoc-control binary
 module/bin/rdoc-layer binary
 module/bin/rdoc-capture binary
-app/android/keystore/rdoc-release.jks binary

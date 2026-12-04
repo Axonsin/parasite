@@ -1,5 +1,6 @@
 """Current API/device acceptance. Versions come from source; destructive checks use named fixtures only."""
 import argparse
+import os
 import base64
 import datetime
 import hashlib
@@ -20,7 +21,7 @@ COLLECT='/sdcard/Android/media/'+APP+'/files/RenderDoc'
 PRIVATE='/data/user/0/'+APP+'/files/captures'
 
 class Device:
-    def __init__(self,serial='HA29QMVJ',adb=None):
+    def __init__(self,serial=None,adb=None):
         binary=adb or shutil.which('adb') or r'C:\Program Files\ADB\platform-tools\adb.exe'
         self.command=[binary,'-s',serial]
     def adb(self,*args,check=True,timeout=180):
@@ -102,7 +103,7 @@ def make_publish(path,report):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--device',default='HA29QMVJ'); parser.add_argument('--adb')
+    parser.add_argument('--device',default=None); parser.add_argument('--adb')
     parser.add_argument('--output',default=str(ROOT/'local'/('repair-'+release_spec()['module_version'])/'device-validation.json'))
     parser.add_argument('--exercise',action='store_true'); parser.add_argument('--real-capture',action='store_true')
     args=parser.parse_args(argv)

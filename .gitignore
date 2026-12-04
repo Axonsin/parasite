@@ -14,8 +14,12 @@ app/.dart_tool/
 app/android/build/
 app/android/.gradle/
 app/android/.kotlin/
-# The original release keystore and its relative-path configuration are tracked in this private
-# repository. app/android/.gitignore allows only these two signing files.
+
+# Scratch space for local experiments (ripped assets, throwaway scripts)
+temp/
+
+# Machine-specific editor settings
+.vscode/
 
 # ZCode session artifacts
 .zcode/
