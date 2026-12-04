@@ -3,6 +3,8 @@
 [English](README.md) · [中文](README.zh-CN.md) · **日本語**
 
 <p align="center">
+  <img src="app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Parasite" width="128" />
+  <br />
   <strong>Parasite は、モバイル端末における RenderDoc の制限を解除するための KernelSU モジュールです。</strong>
 </p>
 

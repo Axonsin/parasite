@@ -3,6 +3,8 @@
 [English](README.md) · **中文** · [日本語](README.ja.md)
 
 <p align="center">
+  <img src="app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Parasite" width="128" />
+  <br />
   <strong>Parasite是一个帮助解除移动端RenderDoc限制的KernelSU模块。</strong>
 </p>
 

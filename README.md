@@ -3,6 +3,8 @@
 **English** · [中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 <p align="center">
+  <img src="app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="Parasite" width="128" />
+  <br />
   <strong>Parasite is a KernelSU module that helps lift RenderDoc's restrictions on mobile devices.</strong>
 </p>
 
