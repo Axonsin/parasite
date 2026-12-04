@@ -35,7 +35,9 @@ def main():
     args = parser.parse_args()
     root = pathlib.Path(args.output).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    adb = [args.adb, '-s', args.device]
+    adb = [args.adb] + (['-s', args.device] if args.device else [])
+    # the serial doubles as the backup folder name; adb's own choice has no name to record
+    label = args.device or 'default'
 
     def shell(command):
         return subprocess.check_output(adb + ['shell', 'su -c ' + shlex.quote(command)],
@@ -45,7 +47,7 @@ def main():
     if args.expected_count is not None and len(paths) != args.expected_count:
         raise RuntimeError(f'Inventory mismatch: expected {args.expected_count}, found {len(paths)}')
     manifest_path = root / 'manifest.json'
-    manifest = {'device': args.device, 'created': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    manifest = {'device': label, 'created': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 'expected_count': len(paths), 'actual_count': 0, 'complete': False, 'empty': not paths, 'files': []}
 
     def publish():
@@ -61,7 +63,7 @@ def main():
         size, mtime = map(int, fields[2:])
         device_hash = shell('sha256sum ' + shlex.quote(source)).split()[0]
         identity = hashlib.sha256((source + '\0' + signature + '\0' + device_hash).encode()).hexdigest()[:32]
-        dest = root / args.device / identity / pathlib.PurePosixPath(source).name
+        dest = root / label / identity / pathlib.PurePosixPath(source).name
         dest.parent.mkdir(parents=True, exist_ok=True)
         partial = dest.with_name(dest.name + '.partial')
         print(f'[{number}/{len(paths)}] backing up {size:,} bytes {dest.name}', flush=True)

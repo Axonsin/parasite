@@ -20,7 +20,7 @@ if not re.fullmatch(r"[a-zA-Z0-9_.]+", args.package):
 
 def root(command):
     return subprocess.check_output(
-        ["adb", "-s", args.serial, "shell", "su -c " + shlex.quote(command)],
+        ["adb"] + (["-s", args.serial] if args.serial else []) + ["shell", "su -c " + shlex.quote(command)],
         text=True, timeout=20,
     ).replace("\r", "")
 

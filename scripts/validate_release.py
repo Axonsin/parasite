@@ -23,7 +23,7 @@ PRIVATE='/data/user/0/'+APP+'/files/captures'
 class Device:
     def __init__(self,serial=None,adb=None):
         binary=adb or shutil.which('adb') or r'C:\Program Files\ADB\platform-tools\adb.exe'
-        self.command=[binary,'-s',serial]
+        self.command=[binary]+(['-s',serial] if serial else [])
     def adb(self,*args,check=True,timeout=180):
         result=subprocess.run(self.command+list(args),capture_output=True,encoding='utf-8',errors='replace',timeout=timeout)
         if check and result.returncode: raise RuntimeError(result.stdout+result.stderr)
