@@ -1,6 +1,8 @@
 #!/system/bin/sh
 # Fixed-line metadata is data, never sourced as shell. Paths/names are base64 encoded.
 INDEX=$COLLECT_DIR/.parasite-index
+# Per-package directories that captures are collected from; tests point this at a scratch tree.
+SOURCE_ROOTS=${SOURCE_ROOTS:-/sdcard/Android/media /sdcard/Android/data}
 # Fixed-line fields carry a one-char tag: "p:<text>" when the value is printable single-line
 # ASCII (decoded by a shell builtin, no process), "b:<base64>" otherwise. Bare base64 lines
 # are the legacy format and still decode; catalog_migrate rewrites them once at boot. The
@@ -157,12 +159,16 @@ catalog_entry_json() {
 # The rendered array is cached per directory-mtime key: enumerating N captures costs a stat
 # and a subshell each (~14s at 415 entries), and status is called far more often than the
 # catalog changes. Any add/remove/rename of captures or metas moves a directory mtime.
+# Source directories are part of the key too: a capture deleted outside the module leaves its
+# metadata behind on purpose, so neither the index nor the collection directory changes.
 catalog_cache_key() {
   _cck_index=$(stat -c '%y' "$INDEX" 2>/dev/null)
   _cck_collect=$(stat -c '%y' "$COLLECT_DIR" 2>/dev/null)
   _cck_metas=$(ls "$INDEX"/*.meta 2>/dev/null | wc -l)
   _cck_files=$(ls "$COLLECT_DIR"/*.rdc 2>/dev/null | wc -l)
-  printf '%s|%s|%s|%s' "$_cck_index" "$_cck_collect" "$_cck_metas" "$_cck_files"
+  # One line per directory; folded because the key is the first line of the cache file.
+  _cck_sources=$(stat -c '%y' $SOURCE_ROOTS/*/files/RenderDoc 2>/dev/null | tr '\n' ' ')
+  printf '%s|%s|%s|%s|%s' "$_cck_index" "$_cck_collect" "$_cck_metas" "$_cck_files" "$_cck_sources"
 }
 catalog_json() {
   _cj_cache=$DATADIR/catalog-cache.json

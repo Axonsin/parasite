@@ -97,6 +97,32 @@ catalog_migrate
         # second run is a no-op
         self.assertNotIn('catalog: migrated', '\n'.join(lines[4:]))
 
+    def test_source_capture_deleted_outside_module_leaves_the_cached_list(self):
+        # Metadata for a missing file is kept on purpose, so nothing under $INDEX or the
+        # collection directory changes when a source capture disappears: the rendered list
+        # must still be rebuilt, or the entry lingers forever and `capture delete` rejects it.
+        sources = self.root / 'media' / 'com.example.game' / 'files' / 'RenderDoc'
+        sources.mkdir(parents=True)
+        capture = sources / 'game_2026.11.21_frame1.rdc'
+        capture.write_bytes(b'rdc')
+        # A second package makes the key multi-line input, and a package appearing later
+        # must invalidate as well.
+        (self.root / 'media' / 'com.example.other' / 'files' / 'RenderDoc').mkdir(parents=True)
+        env = dict(self.env, SOURCE_ROOTS=str(self.root / 'media'))
+        script = f'''
+catalog_register "{capture}" com.example.game media source || exit 1
+catalog_json
+rm "{capture}"
+catalog_json
+mkdir -p "{self.root}/media/com.example.third/files/RenderDoc"
+catalog_json
+'''
+        out = subprocess.run(['sh', '-c', f'. "{PLATFORM}"\n. "{LOCKS}"\n. "{CATALOG}"\n' + script],
+                             env=env, text=True, capture_output=True, timeout=30, check=True).stdout
+        before, after, wider = (json.loads(line) for line in out.splitlines()[-3:])
+        self.assertEqual([e['name'] for e in before], ['game_2026.11.21_frame1.rdc'])
+        self.assertEqual(after, [])
+
 
 if __name__ == '__main__':
     unittest.main()
