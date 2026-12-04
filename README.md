@@ -10,7 +10,7 @@
 
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v0.10.0-blue.svg" alt="Release" />
+  <img src="https://img.shields.io/badge/Release-v0.15.4-blue.svg" alt="Release" />
   <img src="https://img.shields.io/badge/Android-8.0+_(API_26+)-brightgreen.svg" alt="Android" />
   <img src="https://img.shields.io/badge/Architecture-ARM64--v8a-orange.svg" alt="Architecture" />
   <img src="https://img.shields.io/badge/Root-KernelSU%20%7C%20APatch%20%7C%20Magisk-red.svg" alt="Root Solution" />
